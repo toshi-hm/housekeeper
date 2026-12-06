@@ -25,3 +25,17 @@ export const fetchAllPages = async <T>(
   }
   return results;
 };
+
+/** #1314: `.in("id", ids)` は URL クエリになるため、大量 ID を 1 リクエストに載せると
+ *  URL 長の上限を超える。1 リクエストあたりの ID 数の上限。 */
+export const MAX_IN_FILTER_IDS = 100;
+
+/** 配列を `size` 件ずつに分割する。`size` が 1 未満の場合は 1 として扱う。 */
+export const chunkArray = <T>(items: readonly T[], size: number = MAX_IN_FILTER_IDS): T[][] => {
+  const step = Math.max(1, Math.floor(size));
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += step) {
+    chunks.push(items.slice(i, i + step));
+  }
+  return chunks;
+};

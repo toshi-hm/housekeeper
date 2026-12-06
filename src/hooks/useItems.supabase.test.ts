@@ -91,6 +91,8 @@ const {
   escapeOrFilterValue,
   escapeIlikeWildcards,
   bulkConsumeItems,
+  bulkSoftDeleteItems,
+  bulkUpdateItems,
   useBulkItemAction,
   useItemsWithExpiry,
   countRecentExpiredWaste,
@@ -252,6 +254,40 @@ describe("bulkConsumeItems", () => {
       desired_units: 1,
       linked_item_id: "item-1",
     });
+  });
+});
+
+describe("bulkUpdateItems / bulkSoftDeleteItems (#1314)", () => {
+  const makeIds = (n: number) => Array.from({ length: n }, (_, i) => `id-${i}`);
+  const inCalls = () =>
+    callLog
+      .filter((c) => c.table === "items" && c.method === "in")
+      .map((c) => c.args[1] as string[]);
+
+  test("bulkUpdateItems は大量IDを分割して複数リクエストに分ける", async () => {
+    await bulkUpdateItems(makeIds(250), { category_id: "cat-1" });
+
+    const chunks = inCalls();
+    expect(chunks.map((c) => c.length)).toEqual([100, 100, 50]);
+    expect(chunks.flat()).toEqual(makeIds(250));
+  });
+
+  test("bulkSoftDeleteItems は大量IDを分割して複数リクエストに分ける", async () => {
+    await bulkSoftDeleteItems(makeIds(101));
+
+    expect(inCalls().map((c) => c.length)).toEqual([100, 1]);
+  });
+
+  test("途中のチャンクが失敗したら以降のチャンクは実行せずthrowする", async () => {
+    responseQueues["items"] = [{ data: null, error: { message: "boom" } }];
+    await expect(bulkSoftDeleteItems(makeIds(150))).rejects.toBeTruthy();
+    expect(inCalls().length).toBe(1);
+  });
+
+  test("空配列の場合はリクエストしない", async () => {
+    await bulkUpdateItems([], { category_id: "cat-1" });
+    await bulkSoftDeleteItems([]);
+    expect(callLog.length).toBe(0);
   });
 });
 

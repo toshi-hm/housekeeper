@@ -9,7 +9,7 @@ import { upsertItemInListCache } from "@/lib/itemCache";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { isSchemaMismatchError } from "@/lib/supabaseErrors";
-import { fetchAllPages } from "@/lib/supabasePagination";
+import { chunkArray, fetchAllPages } from "@/lib/supabasePagination";
 import { useToast } from "@/lib/toast-context";
 import {
   type Item,
@@ -823,28 +823,33 @@ export const useDeleteItemPermanently = () => {
 // --- Bulk operations (#359) ---
 
 /** 複数アイテムの保管場所 / カテゴリを一括更新する。 */
-const bulkUpdateItems = async (
+export const bulkUpdateItems = async (
   ids: string[],
   values: Pick<Partial<ItemFormValues>, "category_id" | "storage_location_id">,
 ): Promise<void> => {
   requireOnline();
   if (ids.length === 0) return;
-  const { error } = await supabase
-    .from("items")
-    .update({ ...normalizeUpdateValues(values), updated_at: new Date().toISOString() })
-    .in("id", ids);
-  if (error) throw error;
+  const patch = { ...normalizeUpdateValues(values), updated_at: new Date().toISOString() };
+  // #1314: 全選択時でも URL 長の上限を超えないよう ID を分割して更新する。
+  for (const chunk of chunkArray(ids)) {
+    const { error } = await supabase.from("items").update(patch).in("id", chunk);
+    if (error) throw error;
+  }
 };
 
 /** 複数アイテムをソフトデリートする。 */
-const bulkSoftDeleteItems = async (ids: string[], reason?: ItemDeletionReason): Promise<void> => {
+export const bulkSoftDeleteItems = async (
+  ids: string[],
+  reason?: ItemDeletionReason,
+): Promise<void> => {
   requireOnline();
   if (ids.length === 0) return;
-  const { error } = await supabase
-    .from("items")
-    .update({ deleted_at: new Date().toISOString(), deletion_reason: reason ?? null })
-    .in("id", ids);
-  if (error) throw error;
+  const patch = { deleted_at: new Date().toISOString(), deletion_reason: reason ?? null };
+  // #1314: 全選択時でも URL 長の上限を超えないよう ID を分割して更新する。
+  for (const chunk of chunkArray(ids)) {
+    const { error } = await supabase.from("items").update(patch).in("id", chunk);
+    if (error) throw error;
+  }
 };
 
 /** 複数アイテムを全消費（units=0）にする。ロットを削除して在庫を 0 にリセットする。
