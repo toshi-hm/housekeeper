@@ -5,6 +5,7 @@ import { consumeItem } from "@/hooks/useConsumeItem";
 import { LOTS_KEY } from "@/hooks/useItemLots";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
+import { fetchAllPages } from "@/lib/supabasePagination";
 import { useToast } from "@/lib/toast-context";
 import { isLotDepleted, type Item } from "@/types/item";
 import {
@@ -52,27 +53,39 @@ export const fetchFefoLotByItemId = async (
 
 const RECIPES_KEY = ["recipes"] as const;
 
-const fetchRecipes = async (): Promise<RecipeWithItems[]> => {
-  const { data: recipes, error } = await supabase
-    .from("recipes")
-    .select("*")
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
+export const fetchRecipes = async (): Promise<RecipeWithItems[]> => {
+  // #1315: 無制限 select は PostgREST の行数上限（1000）で静かに打ち切られるため、
+  // 安定した並び（id タイブレーカー付き）でページングして全件取得する。
+  const recipes = await fetchAllPages(async (from, to) => {
+    const { data, error } = await supabase
+      .from("recipes")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
 
-  const { data: items, error: itemsError } = await supabase
-    .from("recipe_items")
-    .select("*")
-    .order("created_at", { ascending: true });
-  if (itemsError) throw new Error(itemsError.message);
+  const items = await fetchAllPages(async (from, to) => {
+    const { data, error } = await supabase
+      .from("recipe_items")
+      .select("*")
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
 
   const itemsByRecipe = new Map<string, RecipeItem[]>();
-  for (const item of (items ?? []) as RecipeItem[]) {
+  for (const item of items as RecipeItem[]) {
     const list = itemsByRecipe.get(item.recipe_id) ?? [];
     list.push(item);
     itemsByRecipe.set(item.recipe_id, list);
   }
 
-  return (recipes ?? []).map((recipe) => ({
+  return recipes.map((recipe) => ({
     ...recipe,
     items: itemsByRecipe.get(recipe.id) ?? [],
   })) as RecipeWithItems[];
