@@ -33,6 +33,76 @@ export interface Database {
   };
   public: {
     Tables: {
+      agent_api_rate_limits: {
+        Row: {
+          request_count: number;
+          token_id: string;
+          window_start: string;
+        };
+        Insert: {
+          request_count?: number;
+          token_id: string;
+          window_start?: string;
+        };
+        Update: {
+          request_count?: number;
+          token_id?: string;
+          window_start?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "agent_api_rate_limits_token_id_fkey";
+            columns: ["token_id"];
+            isOneToOne: true;
+            referencedRelation: "agent_api_tokens";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      agent_api_tokens: {
+        Row: {
+          created_at: string;
+          household_id: string;
+          id: string;
+          last_used_at: string | null;
+          name: string;
+          revoked_at: string | null;
+          token_hash: string;
+          token_prefix: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          last_used_at?: string | null;
+          name: string;
+          revoked_at?: string | null;
+          token_hash: string;
+          token_prefix: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          last_used_at?: string | null;
+          name?: string;
+          revoked_at?: string | null;
+          token_hash?: string;
+          token_prefix?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "agent_api_tokens_household_id_fkey";
+            columns: ["household_id"];
+            isOneToOne: false;
+            referencedRelation: "households";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       barcode_rate_limits: {
         Row: {
           request_count: number;
@@ -822,6 +892,129 @@ export interface Database {
           },
         ];
       };
+      menu_recipe_ingredients: {
+        Row: {
+          consume_amount: number | null;
+          created_at: string;
+          household_id: string;
+          id: string;
+          item_id: string | null;
+          name: string;
+          position: number;
+          quantity: number | null;
+          recipe_id: string;
+          unit: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          consume_amount?: number | null;
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          item_id?: string | null;
+          name: string;
+          position?: number;
+          quantity?: number | null;
+          recipe_id: string;
+          unit?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          consume_amount?: number | null;
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          item_id?: string | null;
+          name?: string;
+          position?: number;
+          quantity?: number | null;
+          recipe_id?: string;
+          unit?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "menu_recipe_ingredients_household_id_fkey";
+            columns: ["household_id"];
+            isOneToOne: false;
+            referencedRelation: "households";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "menu_recipe_ingredients_item_id_fkey";
+            columns: ["item_id"];
+            isOneToOne: false;
+            referencedRelation: "items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "menu_recipe_ingredients_recipe_id_fkey";
+            columns: ["recipe_id"];
+            isOneToOne: false;
+            referencedRelation: "menu_recipes";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      menu_recipes: {
+        Row: {
+          cooked_at: string | null;
+          created_at: string;
+          description: string | null;
+          household_id: string;
+          id: string;
+          meal_slot: string;
+          name: string;
+          planned_date: string;
+          position: number;
+          servings: number | null;
+          source: string | null;
+          steps: Json;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          cooked_at?: string | null;
+          created_at?: string;
+          description?: string | null;
+          household_id?: string;
+          id?: string;
+          meal_slot: string;
+          name: string;
+          planned_date: string;
+          position?: number;
+          servings?: number | null;
+          source?: string | null;
+          steps?: Json;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          cooked_at?: string | null;
+          created_at?: string;
+          description?: string | null;
+          household_id?: string;
+          id?: string;
+          meal_slot?: string;
+          name?: string;
+          planned_date?: string;
+          position?: number;
+          servings?: number | null;
+          source?: string | null;
+          steps?: Json;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "menu_recipes_household_id_fkey";
+            columns: ["household_id"];
+            isOneToOne: false;
+            referencedRelation: "households";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       notification_failures: {
         Row: {
           channel: "push" | "email";
@@ -1461,6 +1654,31 @@ export interface Database {
       [_ in never]: never;
     };
     Functions: {
+      agent_api_check_rate_limit: {
+        Args: { p_token_id: string };
+        Returns: {
+          allowed: boolean;
+          retry_after_seconds: number;
+        }[];
+      };
+      agent_api_import_menu_plan: {
+        Args: {
+          p_default_source: string | null;
+          p_household: string;
+          p_payload: Json;
+          p_user: string;
+        };
+        Returns: Json;
+      };
+      agent_api_resolve_token: {
+        Args: { p_token_hash: string };
+        Returns: {
+          household_id: string;
+          name: string;
+          token_id: string;
+          user_id: string;
+        }[];
+      };
       archive_purchased_shopping_items: { Args: never; Returns: number };
       auto_archive_expired_items: {
         Args: never;
@@ -1526,12 +1744,14 @@ export interface Database {
           retry_after_seconds: number;
         }[];
       };
+      create_agent_api_token: { Args: { p_name: string }; Returns: Json };
       create_household: { Args: { p_name: string }; Returns: string };
       delete_category_if_unused: { Args: { p_id: string }; Returns: undefined };
       delete_storage_location_if_unused: {
         Args: { p_id: string };
         Returns: undefined;
       };
+      import_menu_plan: { Args: { p_payload: Json }; Returns: Json };
       import_items_batch: {
         Args: { p_duplicate_strategy: string; p_items: Json };
         Returns: {

@@ -1,0 +1,342 @@
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+
+import { LOTS_KEY } from "@/hooks/useItemLots";
+import { executeRecipe, type ExecuteRecipeResult } from "@/hooks/useRecipes";
+import { OfflineError, requireOnline } from "@/lib/requireOnline";
+import { supabase } from "@/lib/supabase";
+import { useToast } from "@/lib/toast-context";
+import type { Item } from "@/types/item";
+import {
+  createEmptyMenuDay,
+  MEAL_SLOTS,
+  type MealSlot,
+  type MenuDay,
+  type MenuImportPayload,
+  type MenuImportResult,
+  type MenuIngredient,
+  type MenuRecipe,
+} from "@/types/menu";
+import type { RecipeWithItems } from "@/types/recipe";
+import type { Json } from "@/types/supabase";
+
+/**
+ * AI エージェント献立（docs/specs/features/agent-menu.md §4.3）のデータ hook。
+ * 既存の `meal_plans` / `recipes` とは別テーブル（menu_recipes / menu_recipe_ingredients）。
+ */
+
+const MENUS_KEY = ["menus"] as const;
+
+export const menuDayQueryKey = (date: string) => [...MENUS_KEY, date] as const;
+
+const MENU_DAY_STALE_TIME = 30_000;
+
+const MENU_RECIPE_COLUMNS =
+  "id, planned_date, meal_slot, position, name, description, servings, steps, source, cooked_at, created_at, menu_recipe_ingredients(id, recipe_id, position, name, quantity, unit, item_id, consume_amount)";
+
+interface MenuIngredientRow {
+  id: string;
+  recipe_id: string;
+  position: number;
+  name: string;
+  quantity: number | string | null;
+  unit: string | null;
+  item_id: string | null;
+  consume_amount: number | string | null;
+}
+
+interface MenuRecipeRow {
+  id: string;
+  planned_date: string;
+  meal_slot: string;
+  position: number;
+  name: string;
+  description: string | null;
+  servings: number | string | null;
+  steps: unknown;
+  source: string | null;
+  cooked_at: string | null;
+  created_at: string;
+  menu_recipe_ingredients: MenuIngredientRow[] | null;
+}
+
+const isMealSlot = (value: string): value is MealSlot =>
+  (MEAL_SLOTS as readonly string[]).includes(value);
+
+// PostgREST は numeric を number で返すが、精度設定によっては文字列になるため揃える。
+const toNumberOrNull = (value: number | string | null): number | null => {
+  if (value === null) return null;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+const toSteps = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((step): step is string => typeof step === "string") : [];
+
+const toMenuIngredient = (row: MenuIngredientRow): MenuIngredient => ({
+  id: row.id,
+  recipe_id: row.recipe_id,
+  position: row.position,
+  name: row.name,
+  quantity: toNumberOrNull(row.quantity),
+  unit: row.unit,
+  item_id: row.item_id,
+  consume_amount: toNumberOrNull(row.consume_amount),
+});
+
+/** menu_recipes の行（食材を埋め込み済み）を枠ごとに並べた `MenuDay` にする。 */
+export const toMenuDay = (rows: readonly MenuRecipeRow[]): MenuDay => {
+  const day = createEmptyMenuDay();
+  const sorted = [...rows].sort(
+    (a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at),
+  );
+  for (const row of sorted) {
+    if (!isMealSlot(row.meal_slot)) continue;
+    const ingredients = (row.menu_recipe_ingredients ?? [])
+      .map(toMenuIngredient)
+      .sort((a, b) => a.position - b.position);
+    day[row.meal_slot].push({
+      id: row.id,
+      planned_date: row.planned_date,
+      meal_slot: row.meal_slot,
+      position: row.position,
+      name: row.name,
+      description: row.description,
+      servings: toNumberOrNull(row.servings),
+      steps: toSteps(row.steps),
+      source: row.source,
+      cooked_at: row.cooked_at,
+      ingredients,
+    });
+  }
+  return day;
+};
+
+export const fetchMenuDay = async (date: string): Promise<MenuDay> => {
+  const { data, error } = await supabase
+    .from("menu_recipes")
+    .select(MENU_RECIPE_COLUMNS)
+    .eq("planned_date", date)
+    .order("position", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  return toMenuDay((data ?? []) as unknown as MenuRecipeRow[]);
+};
+
+const menuDayQueryOptions = (date: string) => ({
+  queryKey: menuDayQueryKey(date),
+  queryFn: () => fetchMenuDay(date),
+  staleTime: MENU_DAY_STALE_TIME,
+});
+
+/** その日（YYYY-MM-DD）の献立を朝・昼・夜の枠ごとに取得する。 */
+export const useMenuDay = (date: string) => useQuery(menuDayQueryOptions(date));
+
+/** 前後の日を先読みする（日付切替を速くするため）。 */
+export const prefetchMenuDay = (qc: QueryClient, date: string): Promise<void> =>
+  qc.prefetchQuery(menuDayQueryOptions(date));
+
+const useMenuMutationErrorToast = () => {
+  const { toast } = useToast();
+  const { t } = useTranslation("common");
+  return (error: Error) => {
+    if (error instanceof OfflineError) toast(t("offlineError"), "error");
+    else toast(t("unknownError"), "error");
+  };
+};
+
+export const deleteMenuRecipe = async (recipeId: string): Promise<void> => {
+  requireOnline();
+  const { error } = await supabase.from("menu_recipes").delete().eq("id", recipeId);
+  if (error) throw new Error(error.message);
+};
+
+export const useDeleteMenuRecipe = () => {
+  const qc = useQueryClient();
+  const onError = useMenuMutationErrorToast();
+  return useMutation({
+    mutationFn: deleteMenuRecipe,
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: MENUS_KEY });
+    },
+    onError,
+  });
+};
+
+export interface UpdateMenuIngredientInput {
+  id: string;
+  quantity?: number | null;
+  unit?: string | null;
+  item_id?: string | null;
+  consume_amount?: number | null;
+}
+
+export const updateMenuIngredient = async ({
+  id,
+  ...fields
+}: UpdateMenuIngredientInput): Promise<void> => {
+  requireOnline();
+  // undefined のキーは送らない（指定した項目だけ更新する）。null は「消す」。
+  const patch: Omit<UpdateMenuIngredientInput, "id"> = {};
+  if (fields.quantity !== undefined) patch.quantity = fields.quantity;
+  if (fields.unit !== undefined) patch.unit = fields.unit;
+  if (fields.item_id !== undefined) patch.item_id = fields.item_id;
+  if (fields.consume_amount !== undefined) patch.consume_amount = fields.consume_amount;
+  if (Object.keys(patch).length === 0) return;
+
+  const { error } = await supabase.from("menu_recipe_ingredients").update(patch).eq("id", id);
+  if (error) throw new Error(error.message);
+};
+
+export const useUpdateMenuIngredient = () => {
+  const qc = useQueryClient();
+  const onError = useMenuMutationErrorToast();
+  return useMutation({
+    mutationFn: updateMenuIngredient,
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: MENUS_KEY });
+    },
+    onError,
+  });
+};
+
+export interface CookMenuRecipeParams {
+  recipe: MenuRecipe;
+  itemsById: Record<string, Item | undefined>;
+  /** true の場合、在庫不足があっても足りる分だけ減らす */
+  force?: boolean;
+}
+
+/**
+ * 献立レシピを既存 `executeRecipe` が受け取る `RecipeWithItems` に変換する。
+ * 在庫に紐づき、かつ消費量（consume_amount）がある食材だけを対象にする。
+ */
+export const toExecutableRecipe = (recipe: MenuRecipe): RecipeWithItems => ({
+  id: recipe.id,
+  user_id: "",
+  name: recipe.name,
+  created_at: "",
+  updated_at: "",
+  items: recipe.ingredients.flatMap((ingredient) =>
+    ingredient.item_id && ingredient.consume_amount !== null && ingredient.consume_amount > 0
+      ? [
+          {
+            id: ingredient.id,
+            recipe_id: recipe.id,
+            item_id: ingredient.item_id,
+            amount: ingredient.consume_amount,
+            created_at: "",
+          },
+        ]
+      : [],
+  ),
+});
+
+export interface CookMenuRecipeResult extends ExecuteRecipeResult {
+  /** 在庫は減らしたが cooked_at の記録に失敗した（再実行で二重に減らさないよう警告だけ出す） */
+  cookedAtFailed: boolean;
+  /** 在庫に紐づいているが consume_amount が無いため減らさなかった食材の ID */
+  unconsumedIngredientIds: string[];
+}
+
+/**
+ * 「作った」操作。紐づいた食材の消費量を既存 `executeRecipe` で在庫から減らし、
+ * `status === "executed"` なら `cooked_at` を記録する。紐づいた食材が 0 件でも
+ * executed になり、作った記録だけ付く。消費対象があったのに 1 件も減らせず失敗だけ
+ * だった場合は記録しない。在庫を減らした後の記録失敗では throw しない（キャッシュ更新と
+ * 二重消費の防止のため、`cookedAtFailed` で知らせる）。
+ */
+export const cookMenuRecipe = async ({
+  recipe,
+  itemsById,
+  force = false,
+}: CookMenuRecipeParams): Promise<CookMenuRecipeResult> => {
+  requireOnline();
+  const executable = toExecutableRecipe(recipe);
+  const result = await executeRecipe({ recipe: executable, itemsById, force });
+  const unconsumedIngredientIds = recipe.ingredients
+    .filter((i) => i.item_id && !(i.consume_amount !== null && i.consume_amount > 0))
+    .map((i) => i.id);
+  const allFailed =
+    executable.items.length > 0 &&
+    result.consumedItemIds.length === 0 &&
+    result.failedItemIds.length > 0;
+  if (result.status !== "executed" || allFailed) {
+    return { ...result, cookedAtFailed: false, unconsumedIngredientIds };
+  }
+
+  let cookedAtFailed = false;
+  try {
+    requireOnline();
+    const { error } = await supabase
+      .from("menu_recipes")
+      .update({ cooked_at: new Date().toISOString() })
+      .eq("id", recipe.id);
+    if (error) cookedAtFailed = true;
+  } catch {
+    cookedAtFailed = true;
+  }
+  return { ...result, cookedAtFailed, unconsumedIngredientIds };
+};
+
+export const useCookMenuRecipe = () => {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const { t } = useTranslation("common");
+  const onError = useMenuMutationErrorToast();
+  return useMutation({
+    mutationFn: cookMenuRecipe,
+    onSuccess: async (result) => {
+      if (result.status !== "executed") return;
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: MENUS_KEY }),
+        // useExecuteRecipe と同じキー群（消費で在庫・ロット・消費履歴・買い物リストが変わる）
+        ...(result.consumedItemIds.length > 0
+          ? [
+              qc.invalidateQueries({ queryKey: ["items"] }),
+              qc.invalidateQueries({ queryKey: LOTS_KEY }),
+              qc.invalidateQueries({ queryKey: ["consumption-logs-all"] }),
+              ...result.consumedItemIds.map((itemId) =>
+                qc.invalidateQueries({ queryKey: ["consumption-logs", itemId] }),
+              ),
+              qc.invalidateQueries({ queryKey: ["shopping"] }),
+            ]
+          : []),
+      ]);
+      if (result.logInsertFailed) toast(t("consumptionLogFailed"), "warning");
+    },
+    onError,
+  });
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const toCount = (value: unknown): number => (typeof value === "number" ? value : 0);
+
+export const importMenuPlan = async (payload: MenuImportPayload): Promise<MenuImportResult> => {
+  requireOnline();
+  const { data, error } = await supabase.rpc("import_menu_plan", {
+    p_payload: payload as unknown as Json,
+  });
+  if (error) throw new Error(error.message);
+  const result: unknown = data;
+  if (!isRecord(result)) throw new Error("Unexpected import_menu_plan response");
+  return {
+    days: toCount(result.days),
+    recipes: toCount(result.recipes),
+    linked: toCount(result.linked),
+  };
+};
+
+export const useImportMenuPlan = () => {
+  const qc = useQueryClient();
+  const onError = useMenuMutationErrorToast();
+  return useMutation({
+    mutationFn: importMenuPlan,
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: MENUS_KEY });
+    },
+    onError,
+  });
+};

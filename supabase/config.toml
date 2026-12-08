@@ -379,6 +379,12 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# AI エージェント献立 API（docs/specs/features/agent-menu.md §3.2）。
+# エージェントは Supabase の JWT ではなく個人用 API トークン（hkp_...）で呼ぶため、
+# ゲートウェイの JWT 検証を外し、関数内でトークンを検証する。
+[functions.menu-api]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

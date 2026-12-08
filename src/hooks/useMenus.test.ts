@@ -1,0 +1,409 @@
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+
+import type { Item } from "@/types/item";
+import type { MenuRecipe } from "@/types/menu";
+
+interface SupabaseResponse {
+  data: unknown;
+  error: unknown;
+}
+
+let callLog: Array<{ table: string; method: string; args: unknown[] }> = [];
+const responseQueues: Record<string, SupabaseResponse[]> = {};
+const defaultResponse: SupabaseResponse = { data: [], error: null };
+
+const makeBuilder = (table: string, response: SupabaseResponse) => {
+  const builder: Record<string, unknown> = {};
+  const chainMethod =
+    (method: string) =>
+    (...args: unknown[]) => {
+      callLog.push({ table, method, args });
+      return builder;
+    };
+
+  Object.assign(builder, {
+    select: chainMethod("select"),
+    eq: chainMethod("eq"),
+    is: chainMethod("is"),
+    in: chainMethod("in"),
+    order: chainMethod("order"),
+    update: chainMethod("update"),
+    delete: chainMethod("delete"),
+    then: (resolve: (v: SupabaseResponse) => void, reject?: (e: unknown) => void) =>
+      Promise.resolve(response).then(resolve, reject),
+  });
+  return builder;
+};
+
+const fromMock = mock((table: string) => {
+  const queue = responseQueues[table];
+  const response = queue && queue.length > 0 ? queue.shift()! : defaultResponse;
+  return makeBuilder(table, response);
+});
+
+let rpcResponse: SupabaseResponse = { data: null, error: null };
+const rpcMock = mock((fn: string, args: unknown) => {
+  callLog.push({ table: `rpc:${fn}`, method: "rpc", args: [args] });
+  return Promise.resolve(rpcResponse);
+});
+
+// 他のテストファイルが @/lib/requireOnline を no-op に差し替えたまま残すことがある
+// （bun の mock.module はファイルをまたいで残る）ため、このファイル用に制御できる実装を置く。
+let isOnline = true;
+class TestOfflineError extends Error {
+  readonly isOffline = true;
+  constructor() {
+    super("You are offline");
+  }
+}
+mock.module("@/lib/requireOnline", () => ({
+  OfflineError: TestOfflineError,
+  ConcurrentUpdateError: class ConcurrentUpdateError extends Error {},
+  FloorPlanConflictError: class FloorPlanConflictError extends Error {},
+  requireOnline: () => {
+    if (!isOnline) throw new TestOfflineError();
+  },
+}));
+
+mock.module("@/lib/supabase", () => ({
+  supabase: { from: fromMock, rpc: rpcMock },
+}));
+
+const {
+  cookMenuRecipe,
+  deleteMenuRecipe,
+  fetchMenuDay,
+  importMenuPlan,
+  menuDayQueryKey,
+  toExecutableRecipe,
+  toMenuDay,
+  updateMenuIngredient,
+} = await import("@/hooks/useMenus");
+
+const setOnline = (online: boolean) => {
+  isOnline = online;
+};
+
+beforeEach(() => {
+  callLog = [];
+  for (const key of Object.keys(responseQueues)) delete responseQueues[key];
+  rpcResponse = { data: null, error: null };
+  setOnline(true);
+});
+
+const recipeRow = (overrides: Record<string, unknown> = {}) => ({
+  id: "r1",
+  planned_date: "2026-12-09",
+  meal_slot: "dinner",
+  position: 0,
+  name: "鮭の塩焼き",
+  description: null,
+  servings: "2.00",
+  steps: ["焼く", 3],
+  source: "Muse",
+  cooked_at: null,
+  created_at: "2026-12-08T00:00:00Z",
+  menu_recipe_ingredients: [
+    {
+      id: "i2",
+      recipe_id: "r1",
+      position: 1,
+      name: "塩",
+      quantity: null,
+      unit: "少々",
+      item_id: null,
+      consume_amount: null,
+    },
+    {
+      id: "i1",
+      recipe_id: "r1",
+      position: 0,
+      name: "鮭",
+      quantity: 2,
+      unit: "切れ",
+      item_id: "item-1",
+      consume_amount: "2.00",
+    },
+  ],
+  ...overrides,
+});
+
+const menuRecipe = (overrides: Partial<MenuRecipe> = {}): MenuRecipe => ({
+  id: "r1",
+  planned_date: "2026-12-09",
+  meal_slot: "dinner",
+  position: 0,
+  name: "鮭の塩焼き",
+  description: null,
+  servings: 2,
+  steps: [],
+  source: null,
+  cooked_at: null,
+  ingredients: [],
+  ...overrides,
+});
+
+const item = (overrides: Partial<Item> = {}): Item =>
+  ({
+    id: "item-1",
+    name: "鮭",
+    units: 1,
+    content_amount: 1,
+    content_unit: "切れ",
+    opened_remaining: null,
+    ...overrides,
+  }) as Item;
+
+describe("menuDayQueryKey", () => {
+  test('["menus", date] を返す', () => {
+    expect(menuDayQueryKey("2026-12-09")).toEqual(["menus", "2026-12-09"]);
+  });
+});
+
+describe("toMenuDay", () => {
+  test("枠ごとに振り分け、食材を position 順に並べ、数値と手順を整える", () => {
+    const day = toMenuDay([
+      recipeRow(),
+      recipeRow({ id: "r2", meal_slot: "breakfast", menu_recipe_ingredients: null }),
+      recipeRow({ id: "r3", meal_slot: "snack" }),
+    ]);
+
+    expect(day.breakfast.map((r) => r.id)).toEqual(["r2"]);
+    expect(day.lunch).toEqual([]);
+    expect(day.dinner).toHaveLength(1);
+    const dinner = day.dinner[0]!;
+    expect(dinner.servings).toBe(2);
+    expect(dinner.steps).toEqual(["焼く"]);
+    expect(dinner.ingredients.map((i) => i.id)).toEqual(["i1", "i2"]);
+    expect(dinner.ingredients[0]?.consume_amount).toBe(2);
+    expect(day.breakfast[0]?.ingredients).toEqual([]);
+  });
+
+  test("同じ枠のレシピは position 順", () => {
+    const day = toMenuDay([
+      recipeRow({ id: "b", position: 1 }),
+      recipeRow({ id: "a", position: 0 }),
+    ]);
+    expect(day.dinner.map((r) => r.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("fetchMenuDay", () => {
+  test("planned_date で絞り、食材を埋め込んで取得する", async () => {
+    responseQueues.menu_recipes = [{ data: [recipeRow()], error: null }];
+
+    const day = await fetchMenuDay("2026-12-09");
+
+    expect(day.dinner[0]?.name).toBe("鮭の塩焼き");
+    const select = callLog.find((c) => c.method === "select");
+    expect(String(select?.args[0])).toContain("menu_recipe_ingredients(");
+    expect(callLog).toContainEqual({
+      table: "menu_recipes",
+      method: "eq",
+      args: ["planned_date", "2026-12-09"],
+    });
+  });
+
+  test("エラーなら throw", async () => {
+    responseQueues.menu_recipes = [{ data: null, error: { message: "boom" } }];
+    await expect(fetchMenuDay("2026-12-09")).rejects.toThrow("boom");
+  });
+});
+
+describe("deleteMenuRecipe", () => {
+  test("id で削除する", async () => {
+    await deleteMenuRecipe("r1");
+    expect(callLog).toEqual([
+      { table: "menu_recipes", method: "delete", args: [] },
+      { table: "menu_recipes", method: "eq", args: ["id", "r1"] },
+    ]);
+  });
+
+  test("オフラインなら何もせず throw", async () => {
+    setOnline(false);
+    await expect(deleteMenuRecipe("r1")).rejects.toThrow("You are offline");
+    expect(callLog).toEqual([]);
+  });
+});
+
+describe("updateMenuIngredient", () => {
+  test("指定した項目だけ更新する（null は消す）", async () => {
+    await updateMenuIngredient({ id: "i1", quantity: 3, item_id: null });
+    const update = callLog.find((c) => c.method === "update");
+    expect(update?.args[0]).toEqual({ quantity: 3, item_id: null });
+    expect(callLog).toContainEqual({
+      table: "menu_recipe_ingredients",
+      method: "eq",
+      args: ["id", "i1"],
+    });
+  });
+
+  test("更新項目が無ければ問い合わせない", async () => {
+    await updateMenuIngredient({ id: "i1" });
+    expect(callLog).toEqual([]);
+  });
+});
+
+describe("toExecutableRecipe", () => {
+  test("item_id と consume_amount がある食材だけを executeRecipe の形にする", () => {
+    const recipe = menuRecipe({
+      ingredients: [
+        {
+          id: "i1",
+          recipe_id: "r1",
+          position: 0,
+          name: "鮭",
+          quantity: 2,
+          unit: "切れ",
+          item_id: "item-1",
+          consume_amount: 2,
+        },
+        {
+          id: "i2",
+          recipe_id: "r1",
+          position: 1,
+          name: "塩",
+          quantity: null,
+          unit: null,
+          item_id: "item-2",
+          consume_amount: null,
+        },
+        {
+          id: "i3",
+          recipe_id: "r1",
+          position: 2,
+          name: "水",
+          quantity: 100,
+          unit: "mL",
+          item_id: null,
+          consume_amount: 100,
+        },
+      ],
+    });
+
+    expect(toExecutableRecipe(recipe).items).toEqual([
+      { id: "i1", recipe_id: "r1", item_id: "item-1", amount: 2, created_at: "" },
+    ]);
+  });
+});
+
+describe("cookMenuRecipe", () => {
+  test("紐づいた食材が無ければ在庫は減らさず cooked_at だけ記録する", async () => {
+    const result = await cookMenuRecipe({ recipe: menuRecipe(), itemsById: {} });
+
+    expect(result.status).toBe("executed");
+    expect(result.consumedItemIds).toEqual([]);
+    const update = callLog.find((c) => c.table === "menu_recipes" && c.method === "update");
+    const patch = update?.args[0] as { cooked_at?: unknown } | undefined;
+    expect(typeof patch?.cooked_at).toBe("string");
+    expect(callLog).toContainEqual({ table: "menu_recipes", method: "eq", args: ["id", "r1"] });
+  });
+
+  const shortRecipe = menuRecipe({
+    ingredients: [
+      {
+        id: "i1",
+        recipe_id: "r1",
+        position: 0,
+        name: "鮭",
+        quantity: 5,
+        unit: "切れ",
+        item_id: "item-1",
+        consume_amount: 5,
+      },
+    ],
+  });
+
+  test("在庫不足で force なしなら blocked を返し、cooked_at は更新しない", async () => {
+    const result = await cookMenuRecipe({
+      recipe: shortRecipe,
+      itemsById: { "item-1": item() },
+    });
+
+    expect(result.status).toBe("blocked");
+    expect(result.shortages).toEqual([
+      { item_id: "item-1", item_name: "鮭", required: 5, available: 1, unit: "切れ" },
+    ]);
+    expect(callLog.some((c) => c.table === "menu_recipes")).toBe(false);
+  });
+
+  test("force なら不足分はスキップして executed、cooked_at を記録する", async () => {
+    const result = await cookMenuRecipe({
+      recipe: shortRecipe,
+      itemsById: { "item-1": item() },
+      force: true,
+    });
+
+    expect(result.status).toBe("executed");
+    expect(result.skippedItemIds).toEqual(["item-1"]);
+    expect(callLog.some((c) => c.table === "menu_recipes" && c.method === "update")).toBe(true);
+  });
+
+  test("cooked_at の更新に失敗しても throw せず cookedAtFailed を返す", async () => {
+    responseQueues.menu_recipes = [{ data: null, error: { message: "denied" } }];
+    const result = await cookMenuRecipe({ recipe: menuRecipe(), itemsById: {} });
+    expect(result.status).toBe("executed");
+    expect(result.cookedAtFailed).toBe(true);
+  });
+
+  test("紐づいているが consume_amount が無い食材は unconsumedIngredientIds に入る", async () => {
+    const result = await cookMenuRecipe({
+      recipe: menuRecipe({
+        ingredients: [
+          {
+            id: "i9",
+            recipe_id: "r1",
+            position: 0,
+            name: "塩",
+            quantity: null,
+            unit: null,
+            item_id: "item-9",
+            consume_amount: null,
+          },
+        ],
+      }),
+      itemsById: {},
+    });
+    expect(result.unconsumedIngredientIds).toEqual(["i9"]);
+    expect(result.cookedAtFailed).toBe(false);
+  });
+
+  test("消費対象があったのに全件失敗したら cooked_at を記録しない", async () => {
+    // 在庫は足りるが消費処理（items の更新）がモックでは失敗する
+    const result = await cookMenuRecipe({
+      recipe: shortRecipe,
+      itemsById: { "item-1": item({ units: 10 }) },
+    });
+    expect(result.status).toBe("executed");
+    expect(result.failedItemIds).toEqual(["item-1"]);
+    expect(result.consumedItemIds).toEqual([]);
+    expect(callLog.some((c) => c.table === "menu_recipes")).toBe(false);
+  });
+});
+
+describe("importMenuPlan", () => {
+  const payload = {
+    days: [{ date: "2026-12-09", meals: { breakfast: [] } }],
+  };
+
+  test("import_menu_plan RPC を呼び、件数を返す", async () => {
+    rpcResponse = { data: { days: 1, recipes: 0, linked: 0 }, error: null };
+
+    const result = await importMenuPlan(payload);
+
+    expect(result).toEqual({ days: 1, recipes: 0, linked: 0 });
+    expect(callLog).toEqual([
+      { table: "rpc:import_menu_plan", method: "rpc", args: [{ p_payload: payload }] },
+    ]);
+  });
+
+  test("RPC エラーなら throw", async () => {
+    rpcResponse = { data: null, error: { message: "days contains duplicate dates" } };
+    await expect(importMenuPlan(payload)).rejects.toThrow("duplicate dates");
+  });
+
+  test("想定外の戻り値なら throw", async () => {
+    rpcResponse = { data: "oops", error: null };
+    await expect(importMenuPlan(payload)).rejects.toThrow("Unexpected");
+  });
+});
