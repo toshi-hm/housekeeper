@@ -1,6 +1,5 @@
 import { createFileRoute, Link, Outlet, redirect, useRouter } from "@tanstack/react-router";
 import {
-  BarChart2,
   Bot,
   CalendarDays,
   Home,
@@ -10,6 +9,7 @@ import {
   Plus,
   Settings,
   ShoppingCart,
+  UtensilsCrossed,
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,7 +28,7 @@ const NAV_ROUTES = [
   { to: "/shopping" as const, icon: ShoppingCart, labelKey: "navShopping" as const },
   { to: "/map" as const, icon: MapIcon, labelKey: "navMap" as const },
   { to: "/items/new" as const, icon: Plus, labelKey: "navAddItem" as const },
-  { to: "/stats" as const, icon: BarChart2, labelKey: "navStats" as const },
+  { to: "/menu" as const, icon: UtensilsCrossed, labelKey: "navMenu" as const },
   { to: "/settings" as const, icon: Settings, labelKey: "navSettings" as const },
   { to: "/calendar" as const, icon: CalendarDays, labelKey: "navCalendar" as const },
 ];
@@ -172,9 +172,9 @@ const AuthLayout = () => {
             </div>
             <span>{t("navAddItem")}</span>
           </Link>
-          <Link to="/stats" className={BOTTOM_NAV_LINK_CLASS}>
-            <BarChart2 className="h-5 w-5" />
-            <span>{t("navStats")}</span>
+          <Link to="/menu" className={BOTTOM_NAV_LINK_CLASS}>
+            <UtensilsCrossed className="h-5 w-5" />
+            <span>{t("navMenu")}</span>
           </Link>
           <Link to="/calendar" className={BOTTOM_NAV_LINK_CLASS}>
             <CalendarDays className="h-5 w-5" />

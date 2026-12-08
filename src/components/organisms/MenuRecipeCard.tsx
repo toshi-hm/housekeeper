@@ -1,0 +1,330 @@
+import { ChefHat, ChevronDown, Trash2 } from "lucide-react";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Spinner } from "@/components/atoms/Spinner";
+import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
+import { MenuIngredientRow } from "@/components/molecules/MenuIngredientRow";
+import {
+  MenuItemLinkPicker,
+  type MenuItemLinkValues,
+} from "@/components/molecules/MenuItemLinkPicker";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  type UpdateMenuIngredientInput,
+  useCookMenuRecipe,
+  useDeleteMenuRecipe,
+  useUpdateMenuIngredient,
+} from "@/hooks/useMenus";
+import { formatMenuAmount, formatMenuDateTime } from "@/lib/menuFormat";
+import { useToast } from "@/lib/toast-context";
+import { cn } from "@/lib/utils";
+import type { Item } from "@/types/item";
+import type { MenuIngredient, MenuRecipe } from "@/types/menu";
+import type { RecipeShortage } from "@/types/recipe";
+
+interface MenuRecipeCardProps {
+  recipe: MenuRecipe;
+  /** 在庫アイテム（未アーカイブ）。紐づけ表示・在庫確認・ピッカーの候補に使う */
+  items: Item[];
+  /** 最初から展開しておくか */
+  defaultExpanded?: boolean;
+}
+
+type PendingDialog =
+  | { kind: "delete" }
+  | { kind: "recook" }
+  | { kind: "shortage"; shortages: RecipeShortage[] };
+
+/**
+ * 献立レシピ 1 件。折りたたみ・食材（量の編集・在庫の紐づけ）・手順・
+ * 「作った」（在庫不足の確認つき）・削除を持つ（agent-menu.md §2.2）。
+ */
+export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuRecipeCardProps) => {
+  const { t, i18n } = useTranslation("menu");
+  const { toast } = useToast();
+  const detailsId = useId();
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [dialog, setDialog] = useState<PendingDialog | null>(null);
+  const [isCooking, setIsCooking] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [savingIngredientId, setSavingIngredientId] = useState<string | null>(null);
+  const [pickerIngredientId, setPickerIngredientId] = useState<string | null>(null);
+
+  const updateIngredient = useUpdateMenuIngredient();
+  const deleteRecipe = useDeleteMenuRecipe();
+  const cookRecipe = useCookMenuRecipe();
+
+  const itemsById: Record<string, Item | undefined> = Object.fromEntries(
+    items.map((item) => [item.id, item]),
+  );
+  const pickerIngredient =
+    recipe.ingredients.find((ingredient) => ingredient.id === pickerIngredientId) ?? null;
+  const cookedAtLabel = recipe.cooked_at
+    ? formatMenuDateTime(recipe.cooked_at, i18n.language)
+    : null;
+
+  const saveIngredient = async (
+    id: string,
+    patch: Omit<UpdateMenuIngredientInput, "id">,
+  ): Promise<boolean> => {
+    setSavingIngredientId(id);
+    try {
+      await updateIngredient.mutateAsync({ id, ...patch });
+      return true;
+    } catch {
+      // エラー toast は useUpdateMenuIngredient.onError が出す
+      return false;
+    } finally {
+      setSavingIngredientId(null);
+    }
+  };
+
+  const handleSaveQuantity = (
+    ingredient: MenuIngredient,
+    values: { quantity: number | null; unit: string | null },
+  ) => {
+    const item = ingredient.item_id ? itemsById[ingredient.item_id] : undefined;
+    // 減らす量が「量」と同じだった（単位が在庫アイテムと同じ）なら、量の変更に合わせて減らす量も変える
+    const syncConsume =
+      item !== undefined &&
+      values.quantity !== null &&
+      ingredient.consume_amount !== null &&
+      ingredient.consume_amount === ingredient.quantity &&
+      values.unit === item.content_unit;
+    void saveIngredient(
+      ingredient.id,
+      syncConsume ? { ...values, consume_amount: values.quantity } : values,
+    );
+  };
+
+  const handleLink = async (values: MenuItemLinkValues) => {
+    if (!pickerIngredient) return;
+    if (await saveIngredient(pickerIngredient.id, values)) setPickerIngredientId(null);
+  };
+
+  const handleUnlink = async () => {
+    if (!pickerIngredient) return;
+    const ok = await saveIngredient(pickerIngredient.id, { item_id: null, consume_amount: null });
+    if (ok) setPickerIngredientId(null);
+  };
+
+  const runCook = async (force: boolean) => {
+    setIsCooking(true);
+    try {
+      const result = await cookRecipe.mutateAsync({ recipe, itemsById, force });
+      if (result.status === "blocked") {
+        setDialog({ kind: "shortage", shortages: result.shortages });
+        return;
+      }
+      setDialog(null);
+      if (result.failedItemIds.length > 0) {
+        toast(t("cookPartial", { count: result.failedItemIds.length }), "warning");
+      } else if (result.unconsumedIngredientIds.length > 0) {
+        toast(
+          t("cookSuccessNotDeducted", { count: result.unconsumedIngredientIds.length }),
+          "warning",
+        );
+      } else {
+        toast(t("cookSuccess"), "success");
+      }
+      // 在庫は減ったが作った記録の保存に失敗した（再タップで二重に減らさないよう知らせる）
+      if (result.cookedAtFailed) {
+        toast(t("cookedAtFailed"), "warning");
+      }
+    } catch {
+      // エラー toast は useCookMenuRecipe.onError が出す
+      setDialog(null);
+    } finally {
+      setIsCooking(false);
+    }
+  };
+
+  const handleCookClick = () => {
+    if (recipe.cooked_at) {
+      setDialog({ kind: "recook" });
+      return;
+    }
+    void runCook(false);
+  };
+
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    try {
+      await deleteRecipe.mutateAsync(recipe.id);
+      setDialog(null);
+      toast(t("deleteSuccess"), "success");
+    } catch {
+      // エラー toast は useDeleteMenuRecipe.onError が出す
+      setDialog(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const shortageList = (shortages: RecipeShortage[]) =>
+    new Intl.ListFormat(i18n.language, { style: "narrow", type: "unit" }).format(
+      shortages.map((s) =>
+        t("shortageEntry", {
+          name: s.item_name,
+          required: formatMenuAmount(s.required),
+          available: formatMenuAmount(s.available),
+          unit: s.unit,
+        }),
+      ),
+    );
+
+  const dialogProps = (() => {
+    if (!dialog) return null;
+    switch (dialog.kind) {
+      case "delete":
+        return {
+          title: t("deleteTitle"),
+          message: t("deleteMessage", { name: recipe.name }),
+          confirmLabel: t("delete"),
+          variant: "destructive" as const,
+          isConfirming: isDeleting,
+          onConfirm: () => void handleDelete(),
+        };
+      case "recook":
+        return {
+          title: t("cookAgainTitle"),
+          message: t("cookAgainMessage", { date: cookedAtLabel ?? "" }),
+          confirmLabel: t("cookAgainConfirm"),
+          variant: "default" as const,
+          isConfirming: isCooking,
+          onConfirm: () => void runCook(false),
+        };
+      case "shortage":
+        return {
+          title: t("shortageTitle"),
+          message: t("shortageMessage", { list: shortageList(dialog.shortages) }),
+          confirmLabel: t("shortageConfirm"),
+          variant: "default" as const,
+          isConfirming: isCooking,
+          onConfirm: () => void runCook(true),
+        };
+    }
+  })();
+
+  return (
+    <article className="rounded-lg border bg-card">
+      <button
+        type="button"
+        className="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left"
+        aria-expanded={expanded}
+        aria-controls={detailsId}
+        aria-label={t(expanded ? "collapse" : "expand", { name: recipe.name })}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <span className="min-w-0 flex-1 truncate font-medium">{recipe.name}</span>
+        {recipe.cooked_at ? (
+          <Badge variant="secondary" className="shrink-0">
+            {t("cooked")}
+          </Badge>
+        ) : null}
+        {recipe.source ? (
+          <Badge variant="outline" className="max-w-24 shrink-0 truncate">
+            {recipe.source}
+          </Badge>
+        ) : null}
+        <ChevronDown
+          className={cn("h-4 w-4 shrink-0 transition-transform", expanded && "rotate-180")}
+          aria-hidden="true"
+        />
+      </button>
+
+      {expanded ? (
+        <div id={detailsId} className="space-y-4 border-t px-4 py-4">
+          <div className="space-y-1 text-sm">
+            {recipe.description ? <p>{recipe.description}</p> : null}
+            <p className="text-xs text-muted-foreground">
+              {[
+                recipe.servings !== null ? t("servings", { count: recipe.servings }) : null,
+                cookedAtLabel ? t("cookedAt", { date: cookedAtLabel }) : null,
+                recipe.source ? t("source", { source: recipe.source }) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+
+          <div>
+            <h3 className="mb-1 text-sm font-semibold">{t("ingredients")}</h3>
+            {recipe.ingredients.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("noIngredients")}</p>
+            ) : (
+              <ul className="divide-y">
+                {recipe.ingredients.map((ingredient) => (
+                  <MenuIngredientRow
+                    key={ingredient.id}
+                    ingredient={ingredient}
+                    linkedItem={ingredient.item_id ? itemsById[ingredient.item_id] : undefined}
+                    isSaving={savingIngredientId === ingredient.id}
+                    onSaveQuantity={(values) => handleSaveQuantity(ingredient, values)}
+                    onOpenLinkPicker={() => setPickerIngredientId(ingredient.id)}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {recipe.steps.length > 0 ? (
+            <div>
+              <h3 className="mb-1 text-sm font-semibold">{t("steps")}</h3>
+              <ol className="list-decimal space-y-1 pl-5 text-sm">
+                {recipe.steps.map((step, index) => (
+                  <li key={index}>{step}</li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+
+          <div className="flex items-center justify-between gap-2">
+            <Button className="min-h-11" onClick={handleCookClick} disabled={isCooking}>
+              {isCooking ? (
+                <Spinner className="mr-2 h-4 w-4" />
+              ) : (
+                <ChefHat className="mr-2 h-4 w-4" aria-hidden="true" />
+              )}
+              {t("cook")}
+            </Button>
+            <Button
+              variant="ghost"
+              className="min-h-11 text-destructive hover:text-destructive"
+              onClick={() => setDialog({ kind: "delete" })}
+              disabled={isDeleting}
+            >
+              <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+              {t("delete")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {pickerIngredient ? (
+        <MenuItemLinkPicker
+          open
+          ingredient={pickerIngredient}
+          items={items}
+          isSaving={savingIngredientId === pickerIngredient.id}
+          onLink={(values) => void handleLink(values)}
+          onUnlink={() => void handleUnlink()}
+          onClose={() => setPickerIngredientId(null)}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={dialogProps !== null}
+        title={dialogProps?.title ?? ""}
+        message={dialogProps?.message ?? ""}
+        confirmLabel={dialogProps?.confirmLabel}
+        variant={dialogProps?.variant}
+        isConfirming={dialogProps?.isConfirming}
+        onConfirm={() => dialogProps?.onConfirm()}
+        onCancel={() => setDialog(null)}
+      />
+    </article>
+  );
+};

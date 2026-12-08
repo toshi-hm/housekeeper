@@ -8,6 +8,7 @@ import enChat from "@/locales/en/chat.json";
 import enCommon from "@/locales/en/common.json";
 import enItems from "@/locales/en/items.json";
 import enMealPlan from "@/locales/en/mealPlan.json";
+import enMenu from "@/locales/en/menu.json";
 import enMfa from "@/locales/en/mfa.json";
 import enNotifications from "@/locales/en/notifications.json";
 import enReceiptScan from "@/locales/en/receiptScan.json";
@@ -22,6 +23,7 @@ import jaChat from "@/locales/ja/chat.json";
 import jaCommon from "@/locales/ja/common.json";
 import jaItems from "@/locales/ja/items.json";
 import jaMealPlan from "@/locales/ja/mealPlan.json";
+import jaMenu from "@/locales/ja/menu.json";
 import jaMfa from "@/locales/ja/mfa.json";
 import jaNotifications from "@/locales/ja/notifications.json";
 import jaReceiptScan from "@/locales/ja/receiptScan.json";
@@ -50,6 +52,7 @@ void i18n
       "mfa",
       "recipes",
       "mealPlan",
+      "menu",
       "receiptScan",
       "shelfScan",
     ],
@@ -69,6 +72,7 @@ void i18n
         mfa: jaMfa,
         recipes: jaRecipes,
         mealPlan: jaMealPlan,
+        menu: jaMenu,
         receiptScan: jaReceiptScan,
         shelfScan: jaShelfScan,
       },
@@ -85,6 +89,7 @@ void i18n
         mfa: enMfa,
         recipes: enRecipes,
         mealPlan: enMealPlan,
+        menu: enMenu,
         receiptScan: enReceiptScan,
         shelfScan: enShelfScan,
       },

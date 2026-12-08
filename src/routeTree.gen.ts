@@ -16,6 +16,7 @@ import { Route as AuthIndexRouteImport } from './routes/_auth.index'
 import { Route as AuthCalendarRouteImport } from './routes/_auth.calendar'
 import { Route as AuthMapRouteImport } from './routes/_auth.map'
 import { Route as AuthMealPlanRouteImport } from './routes/_auth.meal-plan'
+import { Route as AuthMenuRouteImport } from './routes/_auth.menu'
 import { Route as AuthRecipesRouteImport } from './routes/_auth.recipes'
 import { Route as AuthSettingsRouteImport } from './routes/_auth.settings'
 import { Route as AuthShoppingRouteImport } from './routes/_auth.shopping'
@@ -26,6 +27,7 @@ import { Route as AuthItemsNewRouteImport } from './routes/_auth.items.new'
 import { Route as AuthItemsReceiptScanRouteImport } from './routes/_auth.items.receipt-scan'
 import { Route as AuthItemsShelfScanRouteImport } from './routes/_auth.items.shelf-scan'
 import { Route as AuthLocationsLocationIdRouteImport } from './routes/_auth.locations.$locationId'
+import { Route as AuthSettingsAgentApiRouteImport } from './routes/_auth.settings.agent-api'
 import { Route as AuthSettingsArchivedItemsRouteImport } from './routes/_auth.settings.archived-items'
 import { Route as AuthSettingsCategoriesRouteImport } from './routes/_auth.settings.categories'
 import { Route as AuthSettingsHouseholdRouteImport } from './routes/_auth.settings.household'
@@ -68,6 +70,11 @@ const AuthMapRoute = AuthMapRouteImport.update({
 const AuthMealPlanRoute = AuthMealPlanRouteImport.update({
   id: '/meal-plan',
   path: '/meal-plan',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthMenuRoute = AuthMenuRouteImport.update({
+  id: '/menu',
+  path: '/menu',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthRecipesRoute = AuthRecipesRouteImport.update({
@@ -119,6 +126,11 @@ const AuthLocationsLocationIdRoute = AuthLocationsLocationIdRouteImport.update({
   id: '/locations/$locationId',
   path: '/locations/$locationId',
   getParentRoute: () => AuthRoute,
+} as any)
+const AuthSettingsAgentApiRoute = AuthSettingsAgentApiRouteImport.update({
+  id: '/agent-api',
+  path: '/agent-api',
+  getParentRoute: () => AuthSettingsRoute,
 } as any)
 const AuthSettingsArchivedItemsRoute =
   AuthSettingsArchivedItemsRouteImport.update({
@@ -176,6 +188,7 @@ export interface FileRoutesByFullPath {
   '/calendar': typeof AuthCalendarRoute
   '/map': typeof AuthMapRoute
   '/meal-plan': typeof AuthMealPlanRoute
+  '/menu': typeof AuthMenuRoute
   '/recipes': typeof AuthRecipesRoute
   '/settings': typeof AuthSettingsRouteWithChildren
   '/shopping': typeof AuthShoppingRoute
@@ -186,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/items/receipt-scan': typeof AuthItemsReceiptScanRoute
   '/items/shelf-scan': typeof AuthItemsShelfScanRoute
   '/locations/$locationId': typeof AuthLocationsLocationIdRouteWithChildren
+  '/settings/agent-api': typeof AuthSettingsAgentApiRoute
   '/settings/archived-items': typeof AuthSettingsArchivedItemsRoute
   '/settings/categories': typeof AuthSettingsCategoriesRoute
   '/settings/household': typeof AuthSettingsHouseholdRoute
@@ -202,6 +216,7 @@ export interface FileRoutesByTo {
   '/calendar': typeof AuthCalendarRoute
   '/map': typeof AuthMapRoute
   '/meal-plan': typeof AuthMealPlanRoute
+  '/menu': typeof AuthMenuRoute
   '/recipes': typeof AuthRecipesRoute
   '/settings': typeof AuthSettingsRouteWithChildren
   '/shopping': typeof AuthShoppingRoute
@@ -213,6 +228,7 @@ export interface FileRoutesByTo {
   '/items/receipt-scan': typeof AuthItemsReceiptScanRoute
   '/items/shelf-scan': typeof AuthItemsShelfScanRoute
   '/locations/$locationId': typeof AuthLocationsLocationIdRouteWithChildren
+  '/settings/agent-api': typeof AuthSettingsAgentApiRoute
   '/settings/archived-items': typeof AuthSettingsArchivedItemsRoute
   '/settings/categories': typeof AuthSettingsCategoriesRoute
   '/settings/household': typeof AuthSettingsHouseholdRoute
@@ -231,6 +247,7 @@ export interface FileRoutesById {
   '/_auth/calendar': typeof AuthCalendarRoute
   '/_auth/map': typeof AuthMapRoute
   '/_auth/meal-plan': typeof AuthMealPlanRoute
+  '/_auth/menu': typeof AuthMenuRoute
   '/_auth/recipes': typeof AuthRecipesRoute
   '/_auth/settings': typeof AuthSettingsRouteWithChildren
   '/_auth/shopping': typeof AuthShoppingRoute
@@ -242,6 +259,7 @@ export interface FileRoutesById {
   '/_auth/items/receipt-scan': typeof AuthItemsReceiptScanRoute
   '/_auth/items/shelf-scan': typeof AuthItemsShelfScanRoute
   '/_auth/locations/$locationId': typeof AuthLocationsLocationIdRouteWithChildren
+  '/_auth/settings/agent-api': typeof AuthSettingsAgentApiRoute
   '/_auth/settings/archived-items': typeof AuthSettingsArchivedItemsRoute
   '/_auth/settings/categories': typeof AuthSettingsCategoriesRoute
   '/_auth/settings/household': typeof AuthSettingsHouseholdRoute
@@ -261,6 +279,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/map'
     | '/meal-plan'
+    | '/menu'
     | '/recipes'
     | '/settings'
     | '/shopping'
@@ -271,6 +290,7 @@ export interface FileRouteTypes {
     | '/items/receipt-scan'
     | '/items/shelf-scan'
     | '/locations/$locationId'
+    | '/settings/agent-api'
     | '/settings/archived-items'
     | '/settings/categories'
     | '/settings/household'
@@ -287,6 +307,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/map'
     | '/meal-plan'
+    | '/menu'
     | '/recipes'
     | '/settings'
     | '/shopping'
@@ -298,6 +319,7 @@ export interface FileRouteTypes {
     | '/items/receipt-scan'
     | '/items/shelf-scan'
     | '/locations/$locationId'
+    | '/settings/agent-api'
     | '/settings/archived-items'
     | '/settings/categories'
     | '/settings/household'
@@ -315,6 +337,7 @@ export interface FileRouteTypes {
     | '/_auth/calendar'
     | '/_auth/map'
     | '/_auth/meal-plan'
+    | '/_auth/menu'
     | '/_auth/recipes'
     | '/_auth/settings'
     | '/_auth/shopping'
@@ -326,6 +349,7 @@ export interface FileRouteTypes {
     | '/_auth/items/receipt-scan'
     | '/_auth/items/shelf-scan'
     | '/_auth/locations/$locationId'
+    | '/_auth/settings/agent-api'
     | '/_auth/settings/archived-items'
     | '/_auth/settings/categories'
     | '/_auth/settings/household'
@@ -393,6 +417,13 @@ declare module '@tanstack/react-router' {
       path: '/meal-plan'
       fullPath: '/meal-plan'
       preLoaderRoute: typeof AuthMealPlanRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/menu': {
+      id: '/_auth/menu'
+      path: '/menu'
+      fullPath: '/menu'
+      preLoaderRoute: typeof AuthMenuRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/recipes': {
@@ -465,6 +496,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthLocationsLocationIdRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_auth/settings/agent-api': {
+      id: '/_auth/settings/agent-api'
+      path: '/agent-api'
+      fullPath: '/settings/agent-api'
+      preLoaderRoute: typeof AuthSettingsAgentApiRouteImport
+      parentRoute: typeof AuthSettingsRoute
+    }
     '/_auth/settings/archived-items': {
       id: '/_auth/settings/archived-items'
       path: '/archived-items'
@@ -532,6 +570,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthSettingsRouteChildren {
+  AuthSettingsAgentApiRoute: typeof AuthSettingsAgentApiRoute
   AuthSettingsArchivedItemsRoute: typeof AuthSettingsArchivedItemsRoute
   AuthSettingsCategoriesRoute: typeof AuthSettingsCategoriesRoute
   AuthSettingsHouseholdRoute: typeof AuthSettingsHouseholdRoute
@@ -541,6 +580,7 @@ interface AuthSettingsRouteChildren {
 }
 
 const AuthSettingsRouteChildren: AuthSettingsRouteChildren = {
+  AuthSettingsAgentApiRoute: AuthSettingsAgentApiRoute,
   AuthSettingsArchivedItemsRoute: AuthSettingsArchivedItemsRoute,
   AuthSettingsCategoriesRoute: AuthSettingsCategoriesRoute,
   AuthSettingsHouseholdRoute: AuthSettingsHouseholdRoute,
@@ -585,6 +625,7 @@ interface AuthRouteChildren {
   AuthCalendarRoute: typeof AuthCalendarRoute
   AuthMapRoute: typeof AuthMapRoute
   AuthMealPlanRoute: typeof AuthMealPlanRoute
+  AuthMenuRoute: typeof AuthMenuRoute
   AuthRecipesRoute: typeof AuthRecipesRoute
   AuthSettingsRoute: typeof AuthSettingsRouteWithChildren
   AuthShoppingRoute: typeof AuthShoppingRoute
@@ -601,6 +642,7 @@ const AuthRouteChildren: AuthRouteChildren = {
   AuthCalendarRoute: AuthCalendarRoute,
   AuthMapRoute: AuthMapRoute,
   AuthMealPlanRoute: AuthMealPlanRoute,
+  AuthMenuRoute: AuthMenuRoute,
   AuthRecipesRoute: AuthRecipesRoute,
   AuthSettingsRoute: AuthSettingsRouteWithChildren,
   AuthShoppingRoute: AuthShoppingRoute,

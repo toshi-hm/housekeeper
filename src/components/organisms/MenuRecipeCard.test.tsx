@@ -1,0 +1,284 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { type ReactNode } from "react";
+import { I18nextProvider } from "react-i18next";
+
+import type { CookMenuRecipeResult } from "@/hooks/useMenus";
+import * as useMenusModule from "@/hooks/useMenus";
+import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
+
+import i18n from "../../lib/i18n";
+import { expectNoA11yViolations } from "../../test/a11y";
+import {
+  ingredientWithItem,
+  ingredientWithoutItem,
+  menuFixtureItems,
+  oyakodonRecipe,
+  salmonRecipe,
+} from "./menu.fixtures";
+import { MenuRecipeCard } from "./MenuRecipeCard";
+
+const executed: CookMenuRecipeResult = {
+  status: "executed",
+  consumedItemIds: ["item-salmon"],
+  skippedItemIds: [],
+  failedItemIds: [],
+  shortages: [],
+  logInsertFailed: false,
+  cookedAtFailed: false,
+  unconsumedIngredientIds: [],
+};
+
+const blocked: CookMenuRecipeResult = {
+  status: "blocked",
+  consumedItemIds: [],
+  skippedItemIds: [],
+  failedItemIds: [],
+  shortages: [{ item_id: "item-salmon", item_name: "鮭", required: 2, available: 1, unit: "切れ" }],
+  logInsertFailed: false,
+  cookedAtFailed: false,
+  unconsumedIngredientIds: [],
+};
+
+let toastMock: ReturnType<typeof mock>;
+
+const Wrapper = ({ children }: { children: ReactNode }) => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const toastValue: ToastContextValue = {
+    toasts: [],
+    toast: toastMock as unknown as ToastContextValue["toast"],
+    dismiss: () => {},
+  };
+  return (
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <ToastContext.Provider value={toastValue}>{children}</ToastContext.Provider>
+      </I18nextProvider>
+    </QueryClientProvider>
+  );
+};
+
+describe("MenuRecipeCard", () => {
+  let cookMutateAsync: ReturnType<typeof mock>;
+  let deleteMutateAsync: ReturnType<typeof mock>;
+  let updateMutateAsync: ReturnType<typeof mock>;
+  let spies: ReturnType<typeof spyOn>[];
+
+  beforeEach(() => {
+    toastMock = mock(() => "toast-id");
+    cookMutateAsync = mock(async () => executed);
+    deleteMutateAsync = mock(async () => {});
+    updateMutateAsync = mock(async () => {});
+    spies = [
+      spyOn(useMenusModule, "useCookMenuRecipe").mockReturnValue({
+        mutateAsync: cookMutateAsync,
+      } as unknown as ReturnType<typeof useMenusModule.useCookMenuRecipe>),
+      spyOn(useMenusModule, "useDeleteMenuRecipe").mockReturnValue({
+        mutateAsync: deleteMutateAsync,
+      } as unknown as ReturnType<typeof useMenusModule.useDeleteMenuRecipe>),
+      spyOn(useMenusModule, "useUpdateMenuIngredient").mockReturnValue({
+        mutateAsync: updateMutateAsync,
+      } as unknown as ReturnType<typeof useMenusModule.useUpdateMenuIngredient>),
+    ];
+  });
+
+  afterEach(() => {
+    spies.forEach((spy) => spy.mockRestore());
+  });
+
+  it("折りたたみ時は料理名と登録元だけ。押すと展開して食材・手順を出す", async () => {
+    const { getByRole, queryByText, getByText, container } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} />,
+      { wrapper: Wrapper },
+    );
+    expect(getByText("鮭の塩焼き")).toBeDefined();
+    expect(getByText("dots")).toBeDefined();
+    expect(queryByText("グリルで 8 分焼く")).toBeNull();
+
+    const toggle = getByRole("button", { name: i18n.t("menu:expand", { name: "鮭の塩焼き" }) });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(getByText("グリルで 8 分焼く")).toBeDefined();
+    expect(getByText(i18n.t("menu:linkedItem", { name: "鮭" }))).toBeDefined();
+    expect(getByText(i18n.t("menu:servings", { count: 2 }), { exact: false })).toBeDefined();
+    await expectNoA11yViolations(container);
+  });
+
+  it("「作った」で在庫を減らし、成功 toast を出す", async () => {
+    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookSuccess"), "success"),
+    );
+    expect(toastMock).toHaveBeenCalledTimes(1);
+    const [args] = cookMutateAsync.mock.calls[0] as [Record<string, unknown>];
+    expect(args.recipe).toBe(recipe);
+    expect(args.force).toBe(false);
+    expect((args.itemsById as Record<string, unknown>)["item-salmon"]).toBeDefined();
+  });
+
+  it("減らす量が未設定で減らさなかった食材があれば、件数を toast で伝える", async () => {
+    cookMutateAsync.mockImplementationOnce(async () => ({
+      ...executed,
+      unconsumedIngredientIds: ["ing-salmon"],
+    }));
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        i18n.t("menu:cookSuccessNotDeducted", { count: 1 }),
+        "warning",
+      ),
+    );
+  });
+
+  it("作った記録の保存に失敗したら（cookedAtFailed）警告 toast を出す", async () => {
+    cookMutateAsync.mockImplementationOnce(async () => ({ ...executed, cookedAtFailed: true }));
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookedAtFailed"), "warning"),
+    );
+  });
+
+  it("量が減らす量と同じで単位が在庫と同じなら、量の変更で減らす量も変える", async () => {
+    const user = userEvent.setup();
+    const { getByRole, getByLabelText } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    await user.click(getByRole("button", { name: i18n.t("menu:editQuantity", { name: "鮭" }) }));
+    await user.type(getByLabelText(i18n.t("menu:quantity")), "3");
+    await user.click(getByRole("button", { name: i18n.t("common:save") }));
+    await waitFor(() =>
+      expect(updateMutateAsync).toHaveBeenCalledWith({
+        id: "ing-salmon",
+        quantity: 23,
+        unit: "切れ",
+        consume_amount: 23,
+      }),
+    );
+  });
+
+  it("単位が在庫と違う量の変更では減らす量を変えない", async () => {
+    const user = userEvent.setup();
+    const { getByRole, getByLabelText } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    await user.click(getByRole("button", { name: i18n.t("menu:editQuantity", { name: "鮭" }) }));
+    await user.type(getByLabelText(i18n.t("menu:unit")), "g");
+    await user.click(getByRole("button", { name: i18n.t("common:save") }));
+    await waitFor(() =>
+      expect(updateMutateAsync).toHaveBeenCalledWith({
+        id: "ing-salmon",
+        quantity: 2,
+        unit: "切れg",
+      }),
+    );
+  });
+
+  it("在庫不足なら確認ダイアログを出し、「足りる分だけ減らす」で force 実行", async () => {
+    cookMutateAsync.mockImplementationOnce(async () => blocked);
+    const { getByRole, findByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    const dialog = await findByRole("alertdialog");
+    expect(dialog.textContent).toContain(i18n.t("menu:shortageTitle"));
+    expect(dialog.textContent).toContain("鮭");
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:shortageConfirm") }));
+    await waitFor(() => expect(cookMutateAsync).toHaveBeenCalledTimes(2));
+    const [args] = cookMutateAsync.mock.calls[1] as [Record<string, unknown>];
+    expect(args.force).toBe(true);
+  });
+
+  it("作った済みのレシピは「もう一度減らしますか？」を確認してから実行する", async () => {
+    const { getByRole, findByRole } = render(
+      <MenuRecipeCard recipe={oyakodonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(
+      getByRole("button", { name: i18n.t("menu:collapse", { name: "親子丼" }) }),
+    ).toBeDefined();
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    const dialog = await findByRole("alertdialog");
+    expect(dialog.textContent).toContain(i18n.t("menu:cookAgainTitle"));
+    expect(cookMutateAsync).not.toHaveBeenCalled();
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cookAgainConfirm") }));
+    await waitFor(() => expect(cookMutateAsync).toHaveBeenCalledTimes(1));
+  });
+
+  it("削除は確認ダイアログ（在庫は戻らない旨）を経て実行する", async () => {
+    const { getByRole, findByRole, getAllByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:delete") }));
+    const dialog = await findByRole("alertdialog");
+    expect(dialog.textContent).toContain(i18n.t("menu:deleteMessage", { name: "鮭の塩焼き" }));
+    const deleteButtons = getAllByRole("button", { name: i18n.t("menu:delete") });
+    fireEvent.click(deleteButtons[deleteButtons.length - 1]);
+    await waitFor(() => expect(deleteMutateAsync).toHaveBeenCalledWith("recipe-salmon"));
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:deleteSuccess"), "success"),
+    );
+  });
+
+  it("紐づけ解除で item_id と consume_amount を null にする", async () => {
+    const { getByRole, findByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:changeLink", { name: "鮭" }) }));
+    await findByRole("dialog");
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:unlink") }));
+    await waitFor(() =>
+      expect(updateMutateAsync).toHaveBeenCalledWith({
+        id: "ing-salmon",
+        item_id: null,
+        consume_amount: null,
+      }),
+    );
+  });
+
+  it("未紐づけの食材をピッカーから紐づける", async () => {
+    const user = userEvent.setup();
+    const recipe = {
+      ...salmonRecipe,
+      ingredients: [{ ...ingredientWithoutItem, name: "米", quantity: 1, unit: "合" }],
+    };
+    const { getByRole, findByRole, queryByRole, getByLabelText } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    await user.click(getByRole("button", { name: i18n.t("menu:linkToStock") }));
+    const dialog = await findByRole("dialog");
+    // 検索語の初期値は食材名なので「米」が候補に出る
+    await user.click(within(dialog).getByRole("button", { name: /米/ }));
+    await user.type(getByLabelText(i18n.t("menu:consumeAmount", { unit: "g" })), "150");
+    await user.click(getByRole("button", { name: i18n.t("menu:link") }));
+    await waitFor(() =>
+      expect(updateMutateAsync).toHaveBeenCalledWith({
+        id: "ing-salt",
+        item_id: "item-rice",
+        consume_amount: 150,
+      }),
+    );
+    await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+  });
+});
