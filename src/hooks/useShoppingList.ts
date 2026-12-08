@@ -7,6 +7,7 @@ import { PURCHASE_HISTORY_KEY } from "@/hooks/usePurchaseHistory";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
 import { supabase } from "@/lib/supabase";
+import { fetchAllPages } from "@/lib/supabasePagination";
 import { useToast } from "@/lib/toast-context";
 import type { Item, ItemFormValues } from "@/types/item";
 import type {
@@ -27,13 +28,18 @@ export const useShoppingList = (status: ShoppingStatus = "planned") => {
       } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
 
-      const { data, error } = await supabase
-        .from("shopping_list_items")
-        .select("*")
-        .eq("status", status)
-        .order("created_at", { ascending: false });
-      if (error) throw new Error(error.message);
-      return (data ?? []) as ShoppingItem[];
+      // #1320: 1 回の select だと PostgREST の 1000 行上限で購入済み履歴が欠落する。
+      return fetchAllPages(async (from, to) => {
+        const { data, error } = await supabase
+          .from("shopping_list_items")
+          .select("*")
+          .eq("status", status)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to);
+        if (error) throw new Error(error.message);
+        return (data ?? []) as ShoppingItem[];
+      });
     },
     staleTime: 30_000,
   });
@@ -60,13 +66,18 @@ const MAX_MERGE_ATTEMPTS = 3;
 const mergeIntoDuplicatePlannedItem = async (
   input: UpsertShoppingItemInput,
 ): Promise<ShoppingItem | null> => {
-  const { data: plannedRows, error: plannedError } = await supabase
-    .from("shopping_list_items")
-    .select("*")
-    .eq("status", "planned");
-  if (plannedError) throw new Error(plannedError.message);
+  const plannedRows = await fetchAllPages(async (from, to) => {
+    const { data, error } = await supabase
+      .from("shopping_list_items")
+      .select("*")
+      .eq("status", "planned")
+      .order("id", { ascending: true })
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as ShoppingItem[];
+  });
 
-  let duplicate = findDuplicatePlannedItem((plannedRows ?? []) as ShoppingItem[], input);
+  let duplicate = findDuplicatePlannedItem(plannedRows, input);
   if (!duplicate) return null;
 
   for (let attempt = 0; attempt < MAX_MERGE_ATTEMPTS; attempt++) {
