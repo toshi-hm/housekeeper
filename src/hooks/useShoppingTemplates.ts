@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { upsertShoppingItem } from "@/hooks/useShoppingList";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
+import { fetchAllPages } from "@/lib/supabasePagination";
 import { useToast } from "@/lib/toast-context";
 import {
   filterNewTemplateItems,
@@ -122,13 +123,18 @@ export const applyShoppingTemplate = async (
 ): Promise<ApplyTemplateResult> => {
   requireOnline();
 
-  const { data: planned, error } = await supabase
-    .from("shopping_list_items")
-    .select("name")
-    .eq("status", "planned");
-  if (error) throw new Error(error.message);
+  const planned = await fetchAllPages(async (from, to) => {
+    const { data, error } = await supabase
+      .from("shopping_list_items")
+      .select("name")
+      .eq("status", "planned")
+      .order("id", { ascending: true })
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
 
-  const existingNames = (planned ?? []).map((row) => row.name);
+  const existingNames = planned.map((row) => row.name);
   const newItems = filterNewTemplateItems(template.items, existingNames);
   if (newItems.length === 0) {
     return { added: 0, skipped: template.items.length };

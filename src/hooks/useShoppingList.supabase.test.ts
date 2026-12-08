@@ -24,6 +24,8 @@ const makeBuilder = (table: string, response: SupabaseResponse) => {
   Object.assign(builder, {
     select: chainMethod("select"),
     eq: chainMethod("eq"),
+    order: chainMethod("order"),
+    range: chainMethod("range"),
     is: chainMethod("is"),
     not: chainMethod("not"),
     limit: chainMethod("limit"),

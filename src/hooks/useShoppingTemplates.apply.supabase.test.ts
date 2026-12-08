@@ -24,6 +24,8 @@ const makeBuilder = (table: string, response: SupabaseResponse) => {
   Object.assign(builder, {
     select: chainMethod("select"),
     eq: chainMethod("eq"),
+    order: chainMethod("order"),
+    range: chainMethod("range"),
     insert: chainMethod("insert"),
     update: chainMethod("update"),
     upsert: chainMethod("upsert"),
@@ -167,5 +169,24 @@ describe("applyShoppingTemplate (#852: テンプレート一括適用時の23505
     expect(
       callLog.filter((c) => c.table === "shopping_list_items" && c.method === "insert"),
     ).toHaveLength(0);
+  });
+
+  test("planned が1000行を超えても2ページ目の名前まで重複判定に使う (#1320)", async () => {
+    const firstPage = Array.from({ length: 1000 }, (_, n) => ({ name: `商品${n}` }));
+    responseQueues.shopping_list_items = [
+      { data: firstPage, error: null }, // 1ページ目（上限ちょうど）
+      { data: [{ name: "牛乳" }], error: null }, // 2ページ目に既存の牛乳がある
+    ];
+
+    const result = await applyShoppingTemplate(makeTemplate([templateItem("牛乳")]));
+
+    expect(result).toEqual({ added: 0, skipped: 1 });
+    const rangeCalls = callLog.filter(
+      (c) => c.table === "shopping_list_items" && c.method === "range",
+    );
+    expect(rangeCalls.map((c) => c.args)).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
   });
 });
