@@ -140,13 +140,29 @@ const updateLot = async (
   return data as ItemLot;
 };
 
-/** Recompute and update the item aggregate (units, expiry_date, opened_remaining, opened_at) from its lots. */
+/**
+ * 購入履歴（全ロット。在庫が尽きたロットも含む）のうち最も新しい購入日を返す。
+ * 最新ロットに購入日が無ければ、日付を持つ直近のロットまでさかのぼる。
+ * 全ロットが購入日なしなら null（#1318）。
+ */
+export const latestLotPurchaseDate = (
+  lots: ReadonlyArray<{ purchase_date?: string | null }>,
+): string | null => {
+  let latest: string | null = null;
+  for (const lot of lots) {
+    const d = lot.purchase_date;
+    if (d && (latest === null || d > latest)) latest = d;
+  }
+  return latest;
+};
+
+/** Recompute and update the item aggregate (units, expiry_date, opened_remaining, opened_at, purchase_date) from its lots. */
 export const syncItemAggregate = async (itemId: string): Promise<void> => {
   const [{ data: lots, error: lotsError }, { data: itemRow, error: itemError }] = await Promise.all(
     [
       supabase
         .from("item_lots")
-        .select("units, expiry_date, opened_remaining, opened_at")
+        .select("units, expiry_date, opened_remaining, opened_at, purchase_date")
         .eq("item_id", itemId),
       supabase.from("items").select("content_amount").eq("id", itemId).single(),
     ],
@@ -218,6 +234,11 @@ export const syncItemAggregate = async (itemId: string): Promise<void> => {
     }
   }
 
+  // #1318: 「購入順」ソートは items.purchase_date を使うため、再購入で新しい
+  // ロットが増えたらその購入日へ追従させる。全ロットが購入日なしなら
+  // 既存値を上書きしない（undefined は PostgREST のペイロードから除外される）。
+  const latestPurchase = latestLotPurchaseDate(rows as Array<{ purchase_date: string | null }>);
+
   const { error: updateError } = await supabase
     .from("items")
     .update({
@@ -225,6 +246,7 @@ export const syncItemAggregate = async (itemId: string): Promise<void> => {
       expiry_date: earliestExpiry,
       opened_remaining: aggregateOpenedRemaining,
       opened_at: earliestOpenedAt,
+      purchase_date: latestPurchase ?? undefined,
       updated_at: new Date().toISOString(),
     })
     .eq("id", itemId);
