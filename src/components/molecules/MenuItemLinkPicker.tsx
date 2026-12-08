@@ -172,7 +172,12 @@ const PickerBody = ({
                     )}
                   >
                     <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
+                    <span
+                      className={cn(
+                        "shrink-0 text-xs",
+                        isSelected ? "text-foreground" : "text-muted-foreground",
+                      )}
+                    >
                       {t("linkPickerAvailable", {
                         amount: formatMenuAmount(available),
                         unit: item.content_unit,

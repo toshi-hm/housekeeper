@@ -187,7 +187,7 @@ export const MenuIngredientRow = ({
                   "rounded-full px-2 py-0.5 font-medium",
                   status === "enough" && "bg-green-500/10 text-green-700 dark:text-green-400",
                   status === "short" && "bg-destructive/10 text-destructive",
-                  status === "unknown" && "bg-muted text-muted-foreground",
+                  status === "unknown" && "bg-warning text-warning-foreground",
                 )}
               >
                 {t(STOCK_STATUS_KEY[status])}
