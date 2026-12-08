@@ -182,6 +182,14 @@ describe("SettingsPage - expiryWarningDays validation", () => {
     expect(getAllByRole("button", { name: /追加|Add/ }).length).toBeGreaterThan(0);
   });
 
+  it("下部ナビから外した統計と、AI エージェント連携へのリンクがある (agent-menu R1)", () => {
+    const { stub } = makeToastStub();
+    const { getByRole } = render(<SettingsPage />, { wrapper: Wrapper(stub) });
+
+    expect(getByRole("link", { name: i18n.t("common:navStats") })).toBeDefined();
+    expect(getByRole("link", { name: i18n.t("menu:agentApiTitle") })).toBeDefined();
+  });
+
   it("shows error toast when value is above 30", () => {
     const { stub, toastFn } = makeToastStub();
     const { getAllByRole } = render(<SettingsPage />, { wrapper: Wrapper(stub) });

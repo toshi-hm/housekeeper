@@ -3,7 +3,9 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  BarChart2,
   Bell,
+  Bot,
   ChevronRight,
   ClipboardCheck,
   Download,
@@ -67,7 +69,8 @@ export const SettingsPage = () => {
       m.routeId === "/_auth/settings/tags" ||
       m.routeId === "/_auth/settings/archived-items" ||
       m.routeId === "/_auth/settings/purchase-history" ||
-      m.routeId === "/_auth/settings/household",
+      m.routeId === "/_auth/settings/household" ||
+      m.routeId === "/_auth/settings/agent-api",
   );
   const {
     data: settings,
@@ -773,6 +776,29 @@ export const SettingsPage = () => {
                 <div className="flex items-center gap-4">
                   <Tags className="h-5 w-5 text-muted-foreground" />
                   <span>{t("tags")}</span>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+            </div>
+          </section>
+
+          {/* Stats (moved out of the bottom nav, agent-menu.md R1) & AI agent integration */}
+          <section>
+            <div className="divide-y rounded-lg border">
+              <Link to="/stats" className="flex items-center justify-between p-4 hover:bg-muted/50">
+                <div className="flex items-center gap-4">
+                  <BarChart2 className="h-5 w-5 text-muted-foreground" />
+                  <span>{t("common:navStats")}</span>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+              <Link
+                to="/settings/agent-api"
+                className="flex items-center justify-between p-4 hover:bg-muted/50"
+              >
+                <div className="flex items-center gap-4">
+                  <Bot className="h-5 w-5 text-muted-foreground" />
+                  <span>{t("menu:agentApiTitle")}</span>
                 </div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </Link>

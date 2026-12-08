@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+
+import { createSupabaseMenuApiDb, MenuImportRejectedError } from "./db.ts";
+
+// service role クライアント（RLS なし）なので、全クエリに household_id 条件が付くことを確認する。
+
+interface Call {
+  table: string;
+  method: string;
+  args: unknown[];
+}
+
+interface Response {
+  data: unknown;
+  error: { message: string; code?: string } | null;
+}
+
+const createFakeClient = (responses: { table?: Response; rpc?: Response } = {}) => {
+  const calls: Call[] = [];
+  const tableResponse = responses.table ?? { data: [], error: null };
+  const rpcResponse = responses.rpc ?? { data: null, error: null };
+  const from = (table: string) => {
+    const builder: Record<string, unknown> = {};
+    const chain =
+      (method: string) =>
+      (...args: unknown[]) => {
+        calls.push({ table, method, args });
+        return builder;
+      };
+    for (const method of ["select", "eq", "is", "gte", "lte", "order", "range", "delete"]) {
+      builder[method] = chain(method);
+    }
+    builder.then = (resolve: (v: Response) => void, reject?: (e: unknown) => void) =>
+      Promise.resolve(tableResponse).then(resolve, reject);
+    return builder;
+  };
+  const rpc = (fn: string, args: unknown) => {
+    calls.push({ table: `rpc:${fn}`, method: "rpc", args: [args] });
+    return Promise.resolve(rpcResponse);
+  };
+  // deno-lint-ignore no-explicit-any
+  return { client: { from, rpc } as any, calls };
+};
+
+const hasEq = (calls: Call[], table: string, column: string, value: unknown) =>
+  calls.some(
+    (c) => c.table === table && c.method === "eq" && c.args[0] === column && c.args[1] === value,
+  );
+
+Deno.test("listInventory - household filter, excludes archived, maps remaining quantity", async () => {
+  const { client, calls } = createFakeClient({
+    table: {
+      data: [
+        {
+          id: "i1",
+          name: "牛乳",
+          units: 2,
+          content_amount: 1000,
+          content_unit: "mL",
+          opened_remaining: 300,
+          expiry_date: null,
+          item_type: "food",
+        },
+      ],
+      error: null,
+    },
+  });
+  const items = await createSupabaseMenuApiDb(client).listInventory("hh-1");
+  assert.ok(hasEq(calls, "items", "household_id", "hh-1"));
+  assert.ok(
+    calls.some((c) => c.method === "is" && c.args[0] === "deleted_at" && c.args[1] === null),
+  );
+  assert.deepStrictEqual(items, [
+    { id: "i1", name: "牛乳", quantity: 1300, unit: "mL", expiry_date: null, item_type: "food" },
+  ]);
+});
+
+Deno.test("listMenus - household filter and date range", async () => {
+  const { client, calls } = createFakeClient({
+    table: {
+      data: [
+        {
+          id: "r1",
+          planned_date: "2026-12-09",
+          meal_slot: "dinner",
+          position: 0,
+          name: "鮭",
+          description: null,
+          servings: "2.00",
+          steps: ["焼く"],
+          source: "Muse",
+          cooked_at: null,
+          menu_recipe_ingredients: [
+            {
+              id: "g2",
+              position: 1,
+              name: "塩",
+              quantity: null,
+              unit: null,
+              item_id: null,
+              consume_amount: null,
+            },
+            {
+              id: "g1",
+              position: 0,
+              name: "鮭",
+              quantity: "2.00",
+              unit: "切れ",
+              item_id: "i1",
+              consume_amount: 2,
+            },
+          ],
+        },
+      ],
+      error: null,
+    },
+  });
+  const records = await createSupabaseMenuApiDb(client).listMenus(
+    "hh-1",
+    "2026-12-09",
+    "2026-12-10",
+  );
+  assert.ok(hasEq(calls, "menu_recipes", "household_id", "hh-1"));
+  assert.ok(calls.some((c) => c.method === "gte" && c.args[1] === "2026-12-09"));
+  assert.ok(calls.some((c) => c.method === "lte" && c.args[1] === "2026-12-10"));
+  assert.strictEqual(records[0]?.servings, 2);
+  assert.deepStrictEqual(
+    records[0]?.ingredients.map((i) => [i.id, i.quantity]),
+    [
+      ["g1", 2],
+      ["g2", null],
+    ],
+  );
+});
+
+Deno.test("deleteMenus - household filter, slot only when given", async () => {
+  const day = createFakeClient({ table: { data: [{ id: "a" }, { id: "b" }], error: null } });
+  assert.strictEqual(
+    await createSupabaseMenuApiDb(day.client).deleteMenus("hh-1", "2026-12-09", null),
+    2,
+  );
+  assert.ok(hasEq(day.calls, "menu_recipes", "household_id", "hh-1"));
+  assert.ok(hasEq(day.calls, "menu_recipes", "planned_date", "2026-12-09"));
+  assert.ok(!day.calls.some((c) => c.args[0] === "meal_slot"));
+
+  const slot = createFakeClient();
+  await createSupabaseMenuApiDb(slot.client).deleteMenus("hh-1", "2026-12-09", "lunch");
+  assert.ok(hasEq(slot.calls, "menu_recipes", "household_id", "hh-1"));
+  assert.ok(hasEq(slot.calls, "menu_recipes", "meal_slot", "lunch"));
+});
+
+Deno.test("importMenuPlan - passes household/user/default source to the service RPC", async () => {
+  const { client, calls } = createFakeClient({
+    rpc: { data: { days: 1, recipes: 2, linked: 1 }, error: null },
+  });
+  const payload = { days: [{ date: "2026-12-09", meals: {} }] };
+  const result = await createSupabaseMenuApiDb(client).importMenuPlan(
+    "hh-1",
+    "u-1",
+    payload,
+    "Muse",
+  );
+  assert.deepStrictEqual(result, { days: 1, recipes: 2, linked: 1 });
+  assert.deepStrictEqual(calls, [
+    {
+      table: "rpc:agent_api_import_menu_plan",
+      method: "rpc",
+      args: [{ p_household: "hh-1", p_user: "u-1", p_payload: payload, p_default_source: "Muse" }],
+    },
+  ]);
+});
+
+Deno.test("importMenuPlan - 22023 / 23514 / 22003 become MenuImportRejectedError", async () => {
+  for (const code of ["22023", "23514", "22003"]) {
+    const message = 'violates check constraint "menu_recipe_ingredients_quantity_check"';
+    const { client } = createFakeClient({ rpc: { data: null, error: { message, code } } });
+    await assert.rejects(
+      createSupabaseMenuApiDb(client).importMenuPlan("hh", "u", { days: [] }, "x"),
+      (error: unknown) =>
+        error instanceof MenuImportRejectedError &&
+        // 制約名は 22023（自前の検証メッセージ）以外では外に出さない
+        (code === "22023") === error.message.includes("menu_recipe_ingredients_quantity_check"),
+    );
+  }
+  const { client } = createFakeClient({
+    rpc: { data: null, error: { message: "boom", code: "XX000" } },
+  });
+  await assert.rejects(
+    createSupabaseMenuApiDb(client).importMenuPlan("hh", "u", { days: [] }, "x"),
+    (error: unknown) => error instanceof Error && !(error instanceof MenuImportRejectedError),
+  );
+});
+
+Deno.test("resolveToken - maps the RPC row, null when not found", async () => {
+  const found = createFakeClient({
+    rpc: {
+      data: [{ token_id: "t1", user_id: "u1", household_id: "h1", name: "Muse" }],
+      error: null,
+    },
+  });
+  assert.deepStrictEqual(await createSupabaseMenuApiDb(found.client).resolveToken("hash"), {
+    tokenId: "t1",
+    userId: "u1",
+    householdId: "h1",
+    name: "Muse",
+  });
+  assert.deepStrictEqual(found.calls[0]?.args, [{ p_token_hash: "hash" }]);
+
+  const missing = createFakeClient({ rpc: { data: [], error: null } });
+  assert.strictEqual(await createSupabaseMenuApiDb(missing.client).resolveToken("hash"), null);
+});
+
+Deno.test("checkRateLimit - fails closed on RPC error", async () => {
+  const { client } = createFakeClient({ rpc: { data: null, error: { message: "down" } } });
+  assert.deepStrictEqual(await createSupabaseMenuApiDb(client).checkRateLimit("t1"), {
+    allowed: false,
+    retryAfterSeconds: 60,
+  });
+  const ok = createFakeClient({
+    rpc: { data: [{ allowed: true, retry_after_seconds: 0 }], error: null },
+  });
+  assert.deepStrictEqual(await createSupabaseMenuApiDb(ok.client).checkRateLimit("t1"), {
+    allowed: true,
+    retryAfterSeconds: 0,
+  });
+});

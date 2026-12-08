@@ -18,28 +18,32 @@ Supabase (Postgres 15+)
 
 ## テーブル一覧
 
-| テーブル                              | 役割                                     | MVP  | 削除動作（参照元 → 自身）                           |
-| ------------------------------------- | ---------------------------------------- | ---- | --------------------------------------------------- |
-| `items`                               | 在庫アイテム                             | ✅   | カテゴリ/場所マスタ削除で SET NULL                  |
-| `item_lots`                           | 購入ロット（数量・単価・期限）           | ✅   | item 削除で CASCADE                                 |
-| `categories`                          | カテゴリマスタ                           | ✅   | items.category_id = NULL                            |
-| `storage_locations`                   | 保管場所マスタ                           | ✅   | items.storage_location_id = NULL                    |
-| `custom_units`                        | カスタム単位マスタ                       | v1.1 | 削除は items に影響しない（FK ではない）            |
-| `consumption_logs`                    | 消費イベント履歴                         | ✅   | item 削除で CASCADE                                 |
-| `item_tags`                           | 世帯共通アイテムタグ                     | v1.1 | user 削除で CASCADE                                 |
-| `items_to_tags`                       | アイテムとタグの関連                     | v1.1 | item / tag / user 削除で CASCADE                    |
-| `user_settings`                       | ユーザー設定（言語/閾値/通知時刻 など）  | ✅   | user 削除で CASCADE                                 |
-| `shopping_list_items`                 | 買い物リスト                             | v1.1 | item 削除で SET NULL（補充元 / 生成先ともに）       |
-| `shopping_list_archive`               | 買い物リストの購入履歴アーカイブ         | v1.2 | user 削除で CASCADE（行自体は不変・更新なし）       |
-| `notification_preferences`            | 通知 ON/OFF                              | v1.2 | user 削除で CASCADE                                 |
-| `low_stock_notification_states`       | 日用品低在庫通知の重複抑止状態 (#1055)   | v1.2 | user/item 削除で CASCADE                            |
-| `notification_failures`               | 通知配信失敗の安全な履歴 (#1102)         | v1.2 | user 削除で CASCADE                                 |
-| `push_subscriptions`                  | Web Push 購読                            | v1.2 | user 削除で CASCADE                                 |
-| `recipes`                             | レシピ/セット消費のテンプレート          | v1.3 | user 削除で CASCADE                                 |
-| `recipe_items`                        | レシピの構成アイテムと消費量             | v1.3 | recipe 削除で CASCADE / item 削除で CASCADE         |
-| `floor_plans`                         | ユーザー共通の家全体2D間取りの意味モデル | v1.9 | user 削除で CASCADE                                 |
-| `floor_plan_storage_location_markers` | 共通間取り上の保管場所マーカー           | v1.9 | floor_plan / storage_location / user 削除で CASCADE |
-| `floor_plan_item_placements`          | 間取り上の在庫配置                       | v1.9 | floor_plan / item / user 削除で CASCADE             |
+| テーブル                              | 役割                                      | MVP   | 削除動作（参照元 → 自身）                           |
+| ------------------------------------- | ----------------------------------------- | ----- | --------------------------------------------------- |
+| `items`                               | 在庫アイテム                              | ✅    | カテゴリ/場所マスタ削除で SET NULL                  |
+| `item_lots`                           | 購入ロット（数量・単価・期限）            | ✅    | item 削除で CASCADE                                 |
+| `categories`                          | カテゴリマスタ                            | ✅    | items.category_id = NULL                            |
+| `storage_locations`                   | 保管場所マスタ                            | ✅    | items.storage_location_id = NULL                    |
+| `custom_units`                        | カスタム単位マスタ                        | v1.1  | 削除は items に影響しない（FK ではない）            |
+| `consumption_logs`                    | 消費イベント履歴                          | ✅    | item 削除で CASCADE                                 |
+| `item_tags`                           | 世帯共通アイテムタグ                      | v1.1  | user 削除で CASCADE                                 |
+| `items_to_tags`                       | アイテムとタグの関連                      | v1.1  | item / tag / user 削除で CASCADE                    |
+| `user_settings`                       | ユーザー設定（言語/閾値/通知時刻 など）   | ✅    | user 削除で CASCADE                                 |
+| `shopping_list_items`                 | 買い物リスト                              | v1.1  | item 削除で SET NULL（補充元 / 生成先ともに）       |
+| `shopping_list_archive`               | 買い物リストの購入履歴アーカイブ          | v1.2  | user 削除で CASCADE（行自体は不変・更新なし）       |
+| `notification_preferences`            | 通知 ON/OFF                               | v1.2  | user 削除で CASCADE                                 |
+| `low_stock_notification_states`       | 日用品低在庫通知の重複抑止状態 (#1055)    | v1.2  | user/item 削除で CASCADE                            |
+| `notification_failures`               | 通知配信失敗の安全な履歴 (#1102)          | v1.2  | user 削除で CASCADE                                 |
+| `push_subscriptions`                  | Web Push 購読                             | v1.2  | user 削除で CASCADE                                 |
+| `recipes`                             | レシピ/セット消費のテンプレート           | v1.3  | user 削除で CASCADE                                 |
+| `recipe_items`                        | レシピの構成アイテムと消費量              | v1.3  | recipe 削除で CASCADE / item 削除で CASCADE         |
+| `floor_plans`                         | ユーザー共通の家全体2D間取りの意味モデル  | v1.9  | user 削除で CASCADE                                 |
+| `floor_plan_storage_location_markers` | 共通間取り上の保管場所マーカー            | v1.9  | floor_plan / storage_location / user 削除で CASCADE |
+| `floor_plan_item_placements`          | 間取り上の在庫配置                        | v1.9  | floor_plan / item / user 削除で CASCADE             |
+| `menu_recipes`                        | AI エージェント献立のレシピ（朝昼夜の枠） | v1.20 | household / user 削除で CASCADE                     |
+| `menu_recipe_ingredients`             | 献立レシピの食材（在庫への紐づけ）        | v1.20 | recipe 削除で CASCADE / item 削除で SET NULL        |
+| `agent_api_tokens`                    | AI エージェント用の個人 API トークン      | v1.20 | household / user 削除で CASCADE                     |
+| `agent_api_rate_limits`               | menu-api のトークン単位レート制限         | v1.20 | token 削除で CASCADE（service_role 専用）           |
 
 ---
 
@@ -552,6 +556,88 @@ create index recipe_items_item_idx on recipe_items(item_id);
   構成アイテムごとに呼び出す。そのため実行履歴は各アイテムの
   `consumption_logs` に記録される（レシピ実行そのものをまとめて記録する
   専用ログは持たない — Backlog）。
+
+---
+
+## menu_recipes / menu_recipe_ingredients / agent_api_tokens（v1.20）
+
+AI エージェント献立（献立タブ、`docs/specs/features/agent-menu.md`）。エージェントが作る
+自由記述のレシピを日付 × 枠（`breakfast` / `lunch` / `dinner`）で持つ。既存の
+`meal_plans` / `recipes` とは別テーブル（統合は Backlog）。
+migration: `20261208100000_create_agent_menus.sql`。
+
+```sql
+create table menu_recipes (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references households(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade, -- 作成者
+  planned_date date not null,
+  meal_slot text not null check (meal_slot in ('breakfast','lunch','dinner')),
+  position integer not null default 0,
+  name text not null check (char_length(name) between 1 and 200),
+  description text check (description is null or char_length(description) <= 2000),
+  servings numeric(6,2) check (servings is null or servings > 0),
+  steps jsonb not null default '[]'::jsonb check (jsonb_typeof(steps) = 'array'),
+  source text check (source is null or char_length(source) <= 50), -- 登録元エージェント名
+  cooked_at timestamptz,                                            -- 「作った」日時
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table menu_recipe_ingredients (
+  id uuid primary key default gen_random_uuid(),
+  recipe_id uuid not null references menu_recipes(id) on delete cascade,
+  household_id uuid not null references households(id) on delete cascade,
+  position integer not null default 0,
+  name text not null check (char_length(name) between 1 and 100),
+  quantity numeric(12,2) check (quantity is null or quantity > 0),
+  unit text check (unit is null or char_length(unit) <= 20),
+  item_id uuid references items(id) on delete set null,
+  consume_amount numeric(12,2) check (consume_amount is null or consume_amount > 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table agent_api_tokens (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references households(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 50),
+  token_prefix text not null,       -- 表示用（hkp_ + 4 文字）
+  token_hash text not null unique,  -- sha256(平文) の hex。平文は保存しない
+  last_used_at timestamptz,
+  revoked_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table agent_api_rate_limits (  -- service_role 専用（ポリシーなし）
+  token_id uuid primary key references agent_api_tokens(id) on delete cascade,
+  window_start timestamptz not null default now(),
+  request_count integer not null default 0
+);
+```
+
+- `consume_amount` は `item_id` のアイテムの `content_unit` 単位（`recipe_items.amount` と同じ）。
+  「作った」は既存 `executeRecipe` に `{item_id, amount: consume_amount}` を渡して在庫を減らし、
+  `cooked_at` を記録する。
+- RLS: `menu_recipes` / `menu_recipe_ingredients` は household 共有（`household_id = private.current_household_id()`）。
+  食材は親レシピ・紐づけアイテムが同じ household であることを `with check` とトリガー
+  （`private.assign_menu_ingredient_household_id()`）で確認する。`household_id` は
+  `menu_recipes` / `agent_api_tokens` が `private.assign_current_household_id()`、食材は親レシピから埋める。
+- `agent_api_tokens` は作成者本人だけが select / update（失効）できる。authenticated への grant は
+  `token_hash` を除く列の select と `revoked_at` の update だけ（`select("*")` は不可）。insert は
+  `create_agent_api_token()` RPC 経由のみ、delete はなし。失効したトークンは復活できない（トリガー）。
+- 3 テーブルとも MFA AAL の restrictive ポリシー・明示 grant・anon revoke を適用済み。
+- RPC:
+  - `public.import_menu_plan(p_payload jsonb)`（authenticated、MFA ガード）→ `private.import_menu_plan(household, user, payload, default_source)`。
+    枠単位の置き換え・`item_id` の household 検証・自動紐づけ（未アーカイブ在庫で名前がちょうど 1 件一致）を
+    1 トランザクションで行い、`{days, recipes, linked}` を返す。不正な形は `22023`。
+  - `public.create_agent_api_token(p_name text)`（authenticated、MFA ガード）→ `{id, token, token_prefix}`。平文はここでしか返さない。
+  - `private.resolve_agent_api_token(p_token_hash text)`（service_role）: 失効しておらず、作成者がまだその
+    household のメンバーであるトークンを引き、`last_used_at` を更新する。
+  - private スキーマは Data API に公開されていないため、Edge Function `menu-api` は service_role 専用の
+    public ラッパー `agent_api_resolve_token` / `agent_api_import_menu_plan` / `agent_api_check_rate_limit`
+    （60 リクエスト/分/トークン）を呼ぶ。
 
 ---
 

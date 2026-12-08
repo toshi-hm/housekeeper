@@ -48,6 +48,7 @@ Read the relevant spec file before implementing any feature.
 - Shopping list: docs/specs/features/shopping-list.md
 - Consumption & purchase history: docs/specs/features/consumption-purchase.md
 - Weekly meal planner (planned): docs/specs/features/meal-plan.md
+- AI agent menu (献立 tab, breakfast/lunch/dinner + agent API): docs/specs/features/agent-menu.md
 - Notifications: docs/specs/features/notifications.md
 - PWA / Offline: docs/specs/features/pwa.md
 - i18n: docs/specs/features/i18n.md
