@@ -794,6 +794,21 @@ created_item_id uuid null references items(id) on delete set null  -- 購入完�
 - [x] `bunfig.toml` の `[test]` に `coverageThreshold` を追加 <!-- issue:#992 -->
 - [x] CI で意図的にカバレッジを下げて正しく失敗することを確認（ローカルで `bun test --coverage` を用いて検証） <!-- issue:#992 -->
 
+### v1.20 — AI エージェント献立（献立タブ）
+
+> 設計: `docs/specs/features/agent-menu.md`。Muse / dots などのエージェントが API で登録した献立を
+> 日ごと（朝・昼・夜）に表示し、在庫と紐づけて「作った」で在庫を減らす。下部ナビの統計タブを置き換える。
+
+- [ ] migration: `menu_recipes` / `menu_recipe_ingredients` / `agent_api_tokens` + RLS + RPC
+- [ ] Edge Function `menu-api`（トークン認証、inventory / menus の GET・PUT・DELETE）
+- [ ] `useMenus` / `useAgentApiTokens` hook
+- [ ] 献立タブ `/menu`（日付切替・スワイプ・3 枠・レシピカード・食材の在庫紐づけと量変更・作った・削除）
+- [ ] JSON 取り込みダイアログ
+- [ ] 設定 `/settings/agent-api`（トークン発行・失効・説明文コピー）
+- [ ] 下部ナビの統計 → 献立、統計は設定からリンク
+- [ ] i18n `menu` 名前空間
+- [ ] テスト / CI グリーン化
+
 ### v2 — 多人数共有（Household Sharing）+ Alexa マルチユーザー対応
 
 > 「Single user」制約を変更する根本方針変更。設計: `docs/specs/features/household-sharing.md`
