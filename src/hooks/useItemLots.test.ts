@@ -65,6 +65,7 @@ mock.module("@/lib/supabase", () => ({
 const {
   consumeLot,
   createLot,
+  latestLotPurchaseDate,
   restoreLotConsumption,
   syncItemAggregate,
   useConsumeLot,
@@ -882,7 +883,70 @@ describe("useCreateLot", () => {
   });
 });
 
+describe("latestLotPurchaseDate (#1318)", () => {
+  test("最も新しい購入日を返す（入力順に依存しない）", () => {
+    expect(
+      latestLotPurchaseDate([
+        { purchase_date: "2026-11-20" },
+        { purchase_date: "2026-12-07" },
+        { purchase_date: "2026-12-01" },
+      ]),
+    ).toBe("2026-12-07");
+  });
+
+  test("購入日なしのロットが連続しても、日付のある直近の履歴までさかのぼる", () => {
+    expect(
+      latestLotPurchaseDate([
+        { purchase_date: "2026-11-20" },
+        { purchase_date: "2026-12-07" },
+        { purchase_date: null },
+        { purchase_date: undefined },
+      ]),
+    ).toBe("2026-12-07");
+  });
+
+  test("全ロットが購入日なし・ロットなしなら null", () => {
+    expect(latestLotPurchaseDate([{ purchase_date: null }, {}])).toBeNull();
+    expect(latestLotPurchaseDate([])).toBeNull();
+  });
+});
+
 describe("syncItemAggregate", () => {
+  test("再購入したら items.purchase_date を最新の購入日へ更新する。購入日なしのロットは無視する (#1318)", async () => {
+    responseQueues.item_lots = [
+      {
+        data: [
+          { units: 0, expiry_date: null, opened_remaining: null, purchase_date: "2026-11-20" },
+          { units: 1, expiry_date: null, opened_remaining: null, purchase_date: "2026-12-07" },
+          { units: 1, expiry_date: null, opened_remaining: null, purchase_date: null },
+        ],
+        error: null,
+      },
+    ];
+    responseQueues.items = [{ data: { content_amount: 1 }, error: null }];
+
+    await syncItemAggregate("item-1");
+
+    const updateCall = callLog.find((c) => c.table === "items" && c.method === "update");
+    expect(updateCall?.args[0]).toMatchObject({ purchase_date: "2026-12-07" });
+  });
+
+  test("全ロットが購入日なしなら items.purchase_date を上書きしない (#1318)", async () => {
+    responseQueues.item_lots = [
+      {
+        data: [{ units: 1, expiry_date: null, opened_remaining: null, purchase_date: null }],
+        error: null,
+      },
+    ];
+    responseQueues.items = [{ data: { content_amount: 1 }, error: null }];
+
+    await syncItemAggregate("item-1");
+
+    const updateCall = callLog.find((c) => c.table === "items" && c.method === "update");
+    const payload = updateCall?.args[0] as Record<string, unknown>;
+    expect(payload.purchase_date).toBeUndefined();
+  });
+
   test("複数ロットが同時に開封中でも実残量の合計を正しく反映する (#438)", async () => {
     // Two lots both opened at once: lot A has 2 sealed-equivalent units with
     // 0.3 remaining in the open one, lot B has 1 unit with 0.7 remaining.
