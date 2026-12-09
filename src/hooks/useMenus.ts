@@ -157,9 +157,7 @@ export const deleteMenuRecipe = async (recipeId: string): Promise<void> => {
     .select("image_path");
   if (error) throw new Error(error.message);
   // 行を消した後に画像ファイルも消す（失敗しても孤立ファイルが残るだけ）
-  const imagePaths = ((data ?? []) as Array<{ image_path: string | null }>).flatMap((row) =>
-    row.image_path ? [row.image_path] : [],
-  );
+  const imagePaths = (data ?? []).flatMap((row) => (row.image_path ? [row.image_path] : []));
   await removeMenuRecipeImageFiles(imagePaths);
 };
 

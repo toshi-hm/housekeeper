@@ -2,7 +2,7 @@
 -- menu_recipes.image_path の形式制約と、menu-images バケットの household 分離・MFA ガード。
 begin;
 
-select plan(13);
+select plan(14);
 
 insert into auth.users (id, email) values
   ('af000000-0000-0000-0000-00000000000a', 'menu-image-a@example.com'),
@@ -50,30 +50,37 @@ set local role authenticated;
 
 select lives_ok(
   $$update public.menu_recipes
-    set image_path = (select household_id::text from menu_image_ids where key = 'a') || '/af000000-0000-0000-0000-0000000000a1.webp'
+    set image_path = (select household_id::text from menu_image_ids where key = 'a') || '/af000000-0000-0000-0000-0000000000a1/0b6f5a5e-1111-4222-8333-944455556666.webp'
     where id = 'af000000-0000-0000-0000-0000000000a1'$$,
-  'image_path can point at <household>/<recipe id>.<ext>'
+  'image_path can point at <household>/<recipe id>/<uuid>.<ext>'
 );
 select throws_ok(
   $$update public.menu_recipes
-    set image_path = (select household_id::text from menu_image_ids where key = 'b') || '/af000000-0000-0000-0000-0000000000a1.webp'
+    set image_path = (select household_id::text from menu_image_ids where key = 'b') || '/af000000-0000-0000-0000-0000000000a1/0b6f5a5e-1111-4222-8333-944455556666.webp'
     where id = 'af000000-0000-0000-0000-0000000000a1'$$,
   '23514', null,
   'image_path cannot point at another household prefix'
 );
 select throws_ok(
   $$update public.menu_recipes
-    set image_path = (select household_id::text from menu_image_ids where key = 'a') || '/af000000-0000-0000-0000-0000000000b1.webp'
+    set image_path = (select household_id::text from menu_image_ids where key = 'a') || '/af000000-0000-0000-0000-0000000000b1/0b6f5a5e-1111-4222-8333-944455556666.webp'
     where id = 'af000000-0000-0000-0000-0000000000a1'$$,
   '23514', null,
   'image_path cannot point at another recipe id'
 );
 select throws_ok(
   $$update public.menu_recipes
-    set image_path = (select household_id::text from menu_image_ids where key = 'a') || '/af000000-0000-0000-0000-0000000000a1.gif'
+    set image_path = (select household_id::text from menu_image_ids where key = 'a') || '/af000000-0000-0000-0000-0000000000a1/0b6f5a5e-1111-4222-8333-944455556666.gif'
     where id = 'af000000-0000-0000-0000-0000000000a1'$$,
   '23514', null,
   'image_path only allows jpg/jpeg/png/webp'
+);
+select throws_ok(
+  $$update public.menu_recipes
+    set image_path = (select household_id::text from menu_image_ids where key = 'a') || '/af000000-0000-0000-0000-0000000000a1/not-a-uuid.webp'
+    where id = 'af000000-0000-0000-0000-0000000000a1'$$,
+  '23514', null,
+  'image_path file name must be a uuid'
 );
 select lives_ok(
   $$update public.menu_recipes set image_path = null where id = 'af000000-0000-0000-0000-0000000000a1'$$,

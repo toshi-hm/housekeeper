@@ -120,6 +120,14 @@ export const ImageUploader = ({
             </div>
           )}
         </div>
+      ) : isUploading ? (
+        // 画像がまだ無い状態でのアップロード中。重ねて選べないよう操作を出さない
+        <div
+          role="status"
+          className="flex h-40 items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/30 text-sm text-muted-foreground"
+        >
+          {t("imageUploading")}
+        </div>
       ) : (
         <div
           className={`flex h-40 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed transition-colors ${

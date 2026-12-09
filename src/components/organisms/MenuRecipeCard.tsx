@@ -66,7 +66,9 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
   const uploadImage = useUploadMenuRecipeImage();
   const deleteImage = useDeleteMenuRecipeImage();
   // サムネイルと同じキーなので、展開してもう一度 signed URL を取りに行くことはない
-  const { data: imageUrl } = useSignedMenuRecipeImage(expanded ? recipe.image_path : null);
+  const { data: imageUrl, isError: isImageUrlError } = useSignedMenuRecipeImage(
+    expanded ? recipe.image_path : null,
+  );
   const isImageBusy = uploadImage.isPending || deleteImage.isPending;
 
   const itemsById: Record<string, Item | undefined> = Object.fromEntries(
@@ -177,6 +179,7 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
   };
 
   const handleImageFile = async (file: File) => {
+    if (isImageBusy) return;
     try {
       await uploadImage.mutateAsync({
         recipeId: recipe.id,
@@ -341,6 +344,21 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
               onDelete={recipe.image_path ? () => setDialog({ kind: "deleteImage" }) : undefined}
               deleteLabel={t("imageDelete")}
             />
+            {/* 署名 URL を取れない（オブジェクトが無い等）とプレビューが出ず削除ボタンも出ないため、別に置く */}
+            {recipe.image_path && isImageUrlError ? (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">{t("imageLoadError")}</p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-11 text-destructive hover:text-destructive"
+                  onClick={() => setDialog({ kind: "deleteImage" })}
+                  disabled={isImageBusy}
+                >
+                  {t("imageDelete")}
+                </Button>
+              </div>
+            ) : null}
           </div>
 
           <div className="flex items-center justify-between gap-2">

@@ -2,13 +2,17 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 const events: string[] = [];
 let uploadError: { message: string } | null = null;
+let recipeResult: { data: unknown; error: { message: string } | null } = {
+  data: { household_id: "hh-1" },
+  error: null,
+};
 let updateResult: { data: unknown; error: { message: string } | null } = {
   data: [{ id: "r1" }],
   error: null,
 };
 
 const uploadMock = mock((path: string, file: File, options: Record<string, unknown>) => {
-  events.push(`upload:${path}:${file.type}:${String(options.upsert)}`);
+  events.push(`upload:${path}:${file.type}:upsert=${String(options.upsert)}`);
   return Promise.resolve({ data: { path }, error: uploadError });
 });
 const removeMock = mock((paths: string[]) => {
@@ -17,11 +21,29 @@ const removeMock = mock((paths: string[]) => {
 });
 
 const buckets: string[] = [];
+
+/** update(...).eq/is(...).select() のチェーン。条件を events に残す */
+const updateChain = (patch: Record<string, unknown>) => {
+  const filters: string[] = [];
+  const chain = {
+    eq: (column: string, value: unknown) => {
+      filters.push(`${column}=${String(value)}`);
+      return chain;
+    },
+    is: (column: string, value: unknown) => {
+      filters.push(`${column} is ${String(value)}`);
+      return chain;
+    },
+    select: () => {
+      events.push(`update:${JSON.stringify(patch)}:${filters.join("&")}`);
+      return Promise.resolve(updateResult);
+    },
+  };
+  return chain;
+};
+
 mock.module("@/lib/supabase", () => ({
   supabase: {
-    auth: {
-      getUser: () => Promise.resolve({ data: { user: { id: "user-1" } }, error: null }),
-    },
     storage: {
       from: (bucket: string) => {
         buckets.push(bucket);
@@ -29,25 +51,12 @@ mock.module("@/lib/supabase", () => ({
       },
     },
     from: (table: string) => {
-      if (table === "household_members") {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => Promise.resolve({ data: { household_id: "hh-1" }, error: null }),
-            }),
-          }),
-        };
-      }
+      if (table !== "menu_recipes") throw new Error(`unexpected table ${table}`);
       return {
-        update: (patch: Record<string, unknown>) => {
-          events.push(`update:${table}:${JSON.stringify(patch)}`);
-          const result = updateResult;
-          const eqResult = {
-            select: () => Promise.resolve(result),
-            then: (resolve: (v: typeof result) => void) => Promise.resolve(result).then(resolve),
-          };
-          return { eq: () => eqResult };
-        },
+        select: () => ({
+          eq: () => ({ maybeSingle: () => Promise.resolve(recipeResult) }),
+        }),
+        update: updateChain,
       };
     },
   },
@@ -64,15 +73,26 @@ mock.module("@/lib/requireOnline", () => ({
   },
 }));
 
-const { deleteMenuRecipeImage, menuImageExtension, uploadMenuRecipeImage } =
-  await import("@/hooks/useMenuRecipeImage");
+const {
+  deleteMenuRecipeImage,
+  MenuRecipeImageConflictError,
+  menuImageExtension,
+  uploadMenuRecipeImage,
+} = await import("@/hooks/useMenuRecipeImage");
 
 const jpeg = () => new File(["x"], "photo.JPEG", { type: "image/jpeg" });
+const NEW_PATH = /^hh-1\/r1\/[0-9a-f-]{36}\.jpg$/;
+
+const uploadedPath = (): string => {
+  const entry = events.find((e) => e.startsWith("upload:"));
+  return entry?.split(":")[1] ?? "";
+};
 
 beforeEach(() => {
   events.length = 0;
   buckets.length = 0;
   uploadError = null;
+  recipeResult = { data: { household_id: "hh-1" }, error: null };
   updateResult = { data: [{ id: "r1" }], error: null };
   isOnline = true;
 });
@@ -87,43 +107,58 @@ describe("menuImageExtension", () => {
 });
 
 describe("uploadMenuRecipeImage", () => {
-  test("<household>/<recipe>.<ext> にアップロードしてから image_path を更新する", async () => {
+  test("レシピの household 配下の新しいキーに上書きなしでアップロードし、image_path が null のままなら更新する", async () => {
     const path = await uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: null });
-    expect(path).toBe("hh-1/r1.jpg");
+    expect(path).toMatch(NEW_PATH);
     expect(buckets.every((b) => b === "menu-images")).toBe(true);
     expect(events).toEqual([
-      "upload:hh-1/r1.jpg:image/jpeg:true",
-      'update:menu_recipes:{"image_path":"hh-1/r1.jpg"}',
+      `upload:${path}:image/jpeg:upsert=false`,
+      `update:{"image_path":"${path}"}:id=r1&image_path is null`,
     ]);
   });
 
-  test("拡張子が変わったら更新後に旧画像を消す", async () => {
-    await uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: "hh-1/r1.webp" });
-    expect(events.at(-1)).toBe("remove:hh-1/r1.webp");
+  test("差し替えは旧パスのままなら更新し、成功後に旧画像を消す", async () => {
+    const path = await uploadMenuRecipeImage({
+      recipeId: "r1",
+      file: jpeg(),
+      oldImagePath: "hh-1/r1/old.webp",
+    });
+    expect(events.slice(1)).toEqual([
+      `update:{"image_path":"${path}"}:id=r1&image_path=hh-1/r1/old.webp`,
+      "remove:hh-1/r1/old.webp",
+    ]);
   });
 
-  test("DB 更新に失敗したら新しい画像を戻して throw", async () => {
+  test("毎回違うキーになる（古い signed URL のキャッシュを使わない）", async () => {
+    const a = await uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: null });
+    const b = await uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: a });
+    expect(a).not.toBe(b);
+  });
+
+  test("DB 更新に失敗したら新しい画像を消して throw（旧画像は残す）", async () => {
     updateResult = { data: null, error: { message: "denied" } };
     await expect(
-      uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: "hh-1/r1.webp" }),
+      uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: "hh-1/r1/old.webp" }),
     ).rejects.toThrow("denied");
-    expect(events.at(-1)).toBe("remove:hh-1/r1.jpg");
+    expect(events.at(-1)).toBe(`remove:${uploadedPath()}`);
+    expect(events).not.toContain("remove:hh-1/r1/old.webp");
   });
 
-  test("レシピが消えていた（0 行更新）ら新しい画像を戻して throw", async () => {
+  test("0 行更新（ほかで変更された / レシピが消えた）なら新しい画像を消して競合エラー", async () => {
     updateResult = { data: [], error: null };
     await expect(
-      uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: null }),
-    ).rejects.toThrow("Menu recipe not found");
-    expect(events.at(-1)).toBe("remove:hh-1/r1.jpg");
+      uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: "hh-1/r1/old.webp" }),
+    ).rejects.toBeInstanceOf(MenuRecipeImageConflictError);
+    expect(events.at(-1)).toBe(`remove:${uploadedPath()}`);
+    expect(events).not.toContain("remove:hh-1/r1/old.webp");
   });
 
-  test("同じパスへの差し替えで DB 更新に失敗しても、そのパスは消さない", async () => {
-    updateResult = { data: null, error: { message: "denied" } };
+  test("レシピが見つからなければアップロードせずに競合エラー", async () => {
+    recipeResult = { data: null, error: null };
     await expect(
-      uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: "hh-1/r1.jpg" }),
-    ).rejects.toThrow("denied");
-    expect(events.some((e) => e.startsWith("remove:"))).toBe(false);
+      uploadMenuRecipeImage({ recipeId: "r1", file: jpeg(), oldImagePath: null }),
+    ).rejects.toBeInstanceOf(MenuRecipeImageConflictError);
+    expect(events).toEqual([]);
   });
 
   test("アップロードに失敗したら DB は更新しない", async () => {
@@ -144,15 +179,26 @@ describe("uploadMenuRecipeImage", () => {
 });
 
 describe("deleteMenuRecipeImage", () => {
-  test("image_path を null にしてから Storage の画像を消す", async () => {
-    await deleteMenuRecipeImage({ recipeId: "r1", imagePath: "hh-1/r1.webp" });
-    expect(events).toEqual(['update:menu_recipes:{"image_path":null}', "remove:hh-1/r1.webp"]);
+  test("image_path がそのパスのままなら null にしてから Storage の画像を消す", async () => {
+    await deleteMenuRecipeImage({ recipeId: "r1", imagePath: "hh-1/r1/a.webp" });
+    expect(events).toEqual([
+      'update:{"image_path":null}:id=r1&image_path=hh-1/r1/a.webp',
+      "remove:hh-1/r1/a.webp",
+    ]);
+  });
+
+  test("0 行更新（ほかで差し替え済み）なら何も消さずに競合エラー", async () => {
+    updateResult = { data: [], error: null };
+    await expect(
+      deleteMenuRecipeImage({ recipeId: "r1", imagePath: "hh-1/r1/a.webp" }),
+    ).rejects.toBeInstanceOf(MenuRecipeImageConflictError);
+    expect(events.some((e) => e.startsWith("remove:"))).toBe(false);
   });
 
   test("DB 更新に失敗したら画像は消さない", async () => {
     updateResult = { data: null, error: { message: "denied" } };
     await expect(
-      deleteMenuRecipeImage({ recipeId: "r1", imagePath: "hh-1/r1.webp" }),
+      deleteMenuRecipeImage({ recipeId: "r1", imagePath: "hh-1/r1/a.webp" }),
     ).rejects.toThrow("denied");
     expect(events.some((e) => e.startsWith("remove:"))).toBe(false);
   });

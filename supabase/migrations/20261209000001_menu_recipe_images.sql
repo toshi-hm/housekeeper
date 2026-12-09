@@ -1,7 +1,8 @@
 -- 献立レシピ 1 品ごとの画像: docs/specs/features/agent-menu.md §4.6
 --
 -- - menu_recipes.image_path: Storage バケット `menu-images` のオブジェクトキー
---   `<household_id>/<recipe_id>.<ext>`。check 制約で自分の行の household / id に一致する
+--   `<household_id>/<recipe_id>/<uuid>.<ext>`。差し替えのたびに新しいキーへ書き（上書きしない）、
+--   DB 更新が成功してから旧オブジェクトを消す。check 制約で自分の行の household / id に一致する
 --   パスしか入れられないようにし、別 household のオブジェクトを参照させない。
 -- - バケット `menu-images`（private、5MB、jpeg/png/webp）と storage.objects のポリシー。
 --   item-images / location-photos と同じく、先頭フォルダが現在の household のものだけ読み書きできる。
@@ -12,7 +13,10 @@ alter table public.menu_recipes
 alter table public.menu_recipes
   add constraint menu_recipes_image_path_format check (
     image_path is null
-    or image_path ~ ('^' || household_id::text || '/' || id::text || '[.](jpg|jpeg|png|webp)$')
+    or image_path ~ (
+      '^' || household_id::text || '/' || id::text
+      || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|jpeg|png|webp)$'
+    )
   );
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

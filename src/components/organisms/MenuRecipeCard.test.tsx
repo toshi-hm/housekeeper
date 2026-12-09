@@ -44,6 +44,7 @@ const blocked: CookMenuRecipeResult = {
 };
 
 let toastMock: ReturnType<typeof mock>;
+let signedUrlFails = false;
 
 const Wrapper = ({ children }: { children: ReactNode }) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -71,6 +72,7 @@ describe("MenuRecipeCard", () => {
 
   beforeEach(() => {
     toastMock = mock(() => "toast-id");
+    signedUrlFails = false;
     cookMutateAsync = mock(async () => executed);
     deleteMutateAsync = mock(async () => {});
     updateMutateAsync = mock(async () => {});
@@ -87,9 +89,12 @@ describe("MenuRecipeCard", () => {
       } as unknown as ReturnType<typeof useMenuRecipeImageModule.useDeleteMenuRecipeImage>),
       spyOn(useMenuRecipeImageModule, "useSignedMenuRecipeImage").mockImplementation(
         (path) =>
-          ({
-            data: path ? `https://signed.example/${path}` : undefined,
-          }) as unknown as ReturnType<typeof useMenuRecipeImageModule.useSignedMenuRecipeImage>,
+          (signedUrlFails
+            ? { data: undefined, isError: !!path }
+            : {
+                data: path ? `https://signed.example/${path}` : undefined,
+                isError: false,
+              }) as unknown as ReturnType<typeof useMenuRecipeImageModule.useSignedMenuRecipeImage>,
       ),
       spyOn(useMenusModule, "useCookMenuRecipe").mockReturnValue({
         mutateAsync: cookMutateAsync,
@@ -357,6 +362,26 @@ describe("MenuRecipeCard", () => {
       expect(deleteImageMutateAsync).toHaveBeenCalledWith({
         recipeId: "recipe-salmon",
         imagePath: "hh-1/recipe-salmon.webp",
+      }),
+    );
+  });
+
+  it("写真の署名 URL を取れなくても削除できる", async () => {
+    signedUrlFails = true;
+    const user = userEvent.setup();
+    const recipe = { ...salmonRecipe, image_path: "hh-1/recipe-salmon/missing.webp" };
+    const { getByRole, getByText, findByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(getByText(i18n.t("menu:imageLoadError"))).toBeDefined();
+    await user.click(getByRole("button", { name: i18n.t("menu:imageDelete") }));
+    const dialog = await findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: i18n.t("menu:delete") }));
+    await waitFor(() =>
+      expect(deleteImageMutateAsync).toHaveBeenCalledWith({
+        recipeId: "recipe-salmon",
+        imagePath: "hh-1/recipe-salmon/missing.webp",
       }),
     );
   });

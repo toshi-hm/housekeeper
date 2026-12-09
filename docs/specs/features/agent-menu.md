@@ -321,15 +321,19 @@ atoms / molecules / organisms にはすべて `.stories.tsx` と単体テスト�
 ### 4.6 レシピ画像（v1.20.1）
 
 - migration `20261209000001_menu_recipe_images.sql`
-  - `menu_recipes.image_path text`（null 可）。check 制約で `<household_id>/<id>.(jpg|jpeg|png|webp)` だけを許す（別 household のオブジェクトを参照させない）
+  - `menu_recipes.image_path text`（null 可）。check 制約で `<household_id>/<id>/<uuid>.(jpg|jpeg|png|webp)` だけを許す（別 household のオブジェクトを参照させない）
   - Storage バケット `menu-images`（private、5MB、jpeg/png/webp）。migration 内で `storage.buckets` に作成する
   - `storage.objects` ポリシー: 先頭フォルダが `private.current_household_id()` のものだけ select / insert / update / delete。aal2 の restrictive ポリシーにも `menu-images` を追加
 - hook `src/hooks/useMenuRecipeImage.ts`
-  - `uploadMenuRecipeImage`: `compressImageForUpload`（長辺 1280px・WebP）→ upsert アップロード → `image_path` 更新（0 行更新ならレシピが消えたとみなして新オブジェクトを戻す）→ 拡張子が変わったら旧オブジェクトを削除
-  - `deleteMenuRecipeImage`: `image_path = null` → オブジェクト削除
-  - `useSignedMenuRecipeImage`: signed URL（50 分キャッシュ）。差し替えで同じパスになるため、成功時にパス単位でも無効化する
+  - `uploadMenuRecipeImage`: レシピの `household_id` を取得 → `compressImageForUpload`（長辺 1280px・WebP）→ 毎回新しいキー（uuid）へ上書きなしでアップロード →
+    `image_path` を「画面が把握している旧パスのままなら」更新 → 成功後に旧オブジェクトを削除。
+    更新に失敗した / 0 行（他のメンバーが変更済み・レシピ削除済み）なら新オブジェクトを消す。既存オブジェクトは上書きしないので失敗しても元の写真は残る
+  - `deleteMenuRecipeImage`: `image_path` がそのパスのままなら null → オブジェクト削除。0 行なら競合として何も消さない
+  - 競合時は `MenuRecipeImageConflictError` を投げ、toast で知らせて献立を取り直す
+  - `useSignedMenuRecipeImage`: signed URL（50 分キャッシュ、retry 1 回）。キーが毎回変わるので古い URL を使い回さない
   - `deleteMenuRecipe`（レシピ削除）は消した行の `image_path` を返させ、オブジェクトも消す
-- コンポーネント: atom `MenuRecipeImage`（サムネイル。読み込み失敗時はアイコン）、`MenuRecipeCard` に既存 molecule `ImageUploader` を組み込む
+- コンポーネント: atom `MenuRecipeImage`（サムネイル。読み込み失敗時はアイコン）、`MenuRecipeCard` に既存 molecule `ImageUploader` を組み込む。
+  画像未登録でのアップロード中は選択操作を隠して二重アップロードを防ぐ。署名 URL を取れない（オブジェクト欠損など）ときも削除ボタンを出す
 - 既知の制約: API / 取り込みによる枠の置き換え、`DELETE /menu-api/menus` で消えたレシピの画像オブジェクトは Storage に残る（参照は消えるので表示されない）。掃除は Backlog
 - API（`menu-api`）・取り込み JSON は画像を扱わない（アプリからのみ登録）
 
