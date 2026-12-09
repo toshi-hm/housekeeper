@@ -65,10 +65,8 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
   const cookRecipe = useCookMenuRecipe();
   const uploadImage = useUploadMenuRecipeImage();
   const deleteImage = useDeleteMenuRecipeImage();
-  // サムネイルと同じキーなので、展開してもう一度 signed URL を取りに行くことはない
-  const { data: imageUrl, isError: isImageUrlError } = useSignedMenuRecipeImage(
-    expanded ? recipe.image_path : null,
-  );
+  // サムネイルと展開時のプレビューで同じ URL を使う
+  const { data: imageUrl, isError: isImageUrlError } = useSignedMenuRecipeImage(recipe.image_path);
   const isImageBusy = uploadImage.isPending || deleteImage.isPending;
 
   const itemsById: Record<string, Item | undefined> = Object.fromEntries(
@@ -271,7 +269,10 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
         aria-label={t(expanded ? "collapse" : "expand", { name: recipe.name })}
         onClick={() => setExpanded((v) => !v)}
       >
-        <MenuRecipeImage imagePath={recipe.image_path} className="h-12 w-12 shrink-0 rounded-md" />
+        <MenuRecipeImage
+          src={recipe.image_path ? imageUrl : null}
+          className="h-12 w-12 shrink-0 rounded-md"
+        />
         <span className="min-w-0 flex-1 truncate font-medium">{recipe.name}</span>
         {recipe.cooked_at ? (
           <Badge variant="secondary" className="shrink-0">
@@ -339,7 +340,7 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
             <h3 className="mb-1 text-sm font-semibold">{t("image")}</h3>
             <ImageUploader
               previewUrl={recipe.image_path ? (imageUrl ?? null) : null}
-              isUploading={isImageBusy}
+              isUploading={uploadImage.isPending}
               onFile={(file) => void handleImageFile(file)}
               onDelete={recipe.image_path ? () => setDialog({ kind: "deleteImage" }) : undefined}
               deleteLabel={t("imageDelete")}

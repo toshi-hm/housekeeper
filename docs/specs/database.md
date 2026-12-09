@@ -785,6 +785,8 @@ DB trigger で path spoofing と `user_id` の変更を拒否する。旧 prefix
 - RLS: 先頭フォルダが現在の household のものだけ select / insert / update / delete（旧 user prefix は無い）。
   aal2 の restrictive ポリシー対象
 - バケットは migration（`20261209000001_menu_recipe_images.sql`）で `storage.buckets` に作成する
+- 参照されなくなったオブジェクトは Edge Function `cleanup-menu-images`（pg_cron で毎日）が削除する。
+  候補は `public.list_orphan_menu_images()`（service_role 専用。作成から 24 時間以上たった未参照オブジェクト）
 
 `item-images` / `location-photos` の既存オブジェクトは Storage API で新パスへ copy し、コピー先を検証してから、DB の参照先が移行対象の旧パスのままであることを条件に `image_path` / `photo_path` を更新する。参照更新後にのみ、他の参照がない旧オブジェクトを削除する。各段階は再実行可能とし、コピー欠損・検証失敗・DB更新失敗時は旧オブジェクトを残す。DB参照のないオブジェクトは推測で削除しない。
 

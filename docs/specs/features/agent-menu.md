@@ -334,7 +334,15 @@ atoms / molecules / organisms にはすべて `.stories.tsx` と単体テスト�
   - `deleteMenuRecipe`（レシピ削除）は消した行の `image_path` を返させ、オブジェクトも消す
 - コンポーネント: atom `MenuRecipeImage`（サムネイル。読み込み失敗時はアイコン）、`MenuRecipeCard` に既存 molecule `ImageUploader` を組み込む。
   画像未登録でのアップロード中は選択操作を隠して二重アップロードを防ぐ。署名 URL を取れない（オブジェクト欠損など）ときも削除ボタンを出す
-- 既知の制約: API / 取り込みによる枠の置き換え、`DELETE /menu-api/menus` で消えたレシピの画像オブジェクトは Storage に残る（参照は消えるので表示されない）。掃除は Backlog
+- 孤立オブジェクトの掃除（migration `20261209100000_cleanup_orphan_menu_images.sql`）:
+  API / 取り込みによる枠の置き換え、`DELETE /menu-api/menus`、アップロード後の DB 更新失敗などで参照が外れたオブジェクトは
+  Edge Function `cleanup-menu-images` が毎日削除する
+  - pg_cron `cleanup-menu-images-daily`（UTC 18:23 = JST 3:23）が `X-Cron-Secret` 付きで呼ぶ（Vault secrets は通知ジョブと共用）
+  - 候補は `public.list_orphan_menu_images(p_limit, p_grace_hours)`（service_role 専用、security definer）:
+    `menu-images` のうち、どの `menu_recipes.image_path` からも参照されておらず、作成から 24 時間を過ぎたもの（古い順、最大 1000 件）。
+    猶予時間はアップロード直後でまだ `image_path` を更新していないオブジェクトを消さないため
+  - 関数は 500 件ずつ Storage API で削除し、1 回の実行で最大 20 バッチ（残りは翌日）
+  - アプリからの写真削除・差し替え・レシピ削除では従来どおりその場でも消す（掃除は取りこぼしの回収）
 - API（`menu-api`）・取り込み JSON は画像を扱わない（アプリからのみ登録）
 
 ### 4.4 テスト
