@@ -39,6 +39,7 @@ export interface Database {
           token_id: string;
           window_start: string;
         };
+        ComputedFields: never;
         Insert: {
           request_count?: number;
           token_id: string;
@@ -71,9 +72,10 @@ export interface Database {
           token_prefix: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
-          household_id?: string;
+          household_id: string;
           id?: string;
           last_used_at?: string | null;
           name: string;
@@ -109,6 +111,7 @@ export interface Database {
           user_id: string;
           window_start: string;
         };
+        ComputedFields: never;
         Insert: {
           request_count?: number;
           user_id: string;
@@ -135,6 +138,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           color?: string | null;
           created_at?: string;
@@ -177,6 +181,7 @@ export interface Database {
           user_id: string;
           window_start: string;
         };
+        ComputedFields: never;
         Insert: {
           request_count?: number;
           user_id: string;
@@ -204,6 +209,7 @@ export interface Database {
           units_before: number;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           delta_amount: number;
           delta_unit: string;
@@ -257,6 +263,7 @@ export interface Database {
           name: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           household_id?: string;
@@ -295,6 +302,7 @@ export interface Database {
           y: number;
           z: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           floor_plan_id: string;
@@ -352,6 +360,7 @@ export interface Database {
           y: number;
           z: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           floor_plan_id: string;
@@ -398,7 +407,7 @@ export interface Database {
       floor_plans: {
         Row: {
           created_at: string;
-          document: Json;
+          document: NonNullable<Json>;
           id: string;
           name: string;
           revision: number;
@@ -407,9 +416,10 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
-          document: Json;
+          document: NonNullable<Json>;
           id?: string;
           name: string;
           revision?: number;
@@ -420,7 +430,7 @@ export interface Database {
         };
         Update: {
           created_at?: string;
-          document?: Json;
+          document?: NonNullable<Json>;
           id?: string;
           name?: string;
           revision?: number;
@@ -447,6 +457,7 @@ export interface Database {
           locked_until: string | null;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           attempt_count?: number;
           first_attempt_at?: string;
@@ -474,6 +485,7 @@ export interface Database {
           redeemed_at: string | null;
           redeemed_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           code: string;
           created_at?: string;
@@ -512,6 +524,7 @@ export interface Database {
           role: Database["public"]["Enums"]["household_role"];
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           display_name?: string | null;
           household_id: string;
@@ -544,6 +557,7 @@ export interface Database {
           name: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -577,6 +591,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           expiry_date?: string | null;
@@ -635,6 +650,7 @@ export interface Database {
           name: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           color?: string | null;
           created_at?: string;
@@ -694,6 +710,7 @@ export interface Database {
           updated_at: string | null;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           auto_reorder?: boolean;
           barcode?: string | null;
@@ -789,6 +806,7 @@ export interface Database {
           tag_id: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           household_id?: string;
           item_id: string;
@@ -831,6 +849,7 @@ export interface Database {
           notified_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           item_id: string;
           notified_at?: string;
@@ -862,6 +881,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           executed_at?: string | null;
@@ -906,10 +926,11 @@ export interface Database {
           unit: string | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           consume_amount?: number | null;
           created_at?: string;
-          household_id?: string;
+          household_id: string;
           id?: string;
           item_id?: string | null;
           name: string;
@@ -970,15 +991,16 @@ export interface Database {
           position: number;
           servings: number | null;
           source: string | null;
-          steps: Json;
+          steps: NonNullable<Json>;
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           cooked_at?: string | null;
           created_at?: string;
           description?: string | null;
-          household_id?: string;
+          household_id: string;
           id?: string;
           image_path?: string | null;
           meal_slot: string;
@@ -987,7 +1009,7 @@ export interface Database {
           position?: number;
           servings?: number | null;
           source?: string | null;
-          steps?: Json;
+          steps?: NonNullable<Json>;
           updated_at?: string;
           user_id: string;
         };
@@ -1004,7 +1026,7 @@ export interface Database {
           position?: number;
           servings?: number | null;
           source?: string | null;
-          steps?: Json;
+          steps?: NonNullable<Json>;
           updated_at?: string;
           user_id?: string;
         };
@@ -1034,6 +1056,7 @@ export interface Database {
           notification_type: "expiry" | "waste_digest" | "low_stock";
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           channel: "push" | "email";
           failed_at?: string;
@@ -1074,6 +1097,7 @@ export interface Database {
           sent_on: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -1103,6 +1127,7 @@ export interface Database {
           user_id: string;
           waste_digest_enabled: boolean;
         };
+        ComputedFields: never;
         Insert: {
           email_address?: string | null;
           email_enabled?: boolean;
@@ -1139,6 +1164,7 @@ export interface Database {
           user_agent: string | null;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           auth: string;
           created_at?: string;
@@ -1165,6 +1191,7 @@ export interface Database {
           user_id: string;
           window_start: string;
         };
+        ComputedFields: never;
         Insert: {
           request_count?: number;
           user_id: string;
@@ -1186,6 +1213,7 @@ export interface Database {
           item_id: string;
           recipe_id: string;
         };
+        ComputedFields: never;
         Insert: {
           amount: number;
           created_at?: string;
@@ -1232,6 +1260,7 @@ export interface Database {
           user_id: string;
           window_start: string;
         };
+        ComputedFields: never;
         Insert: {
           request_count?: number;
           user_id: string;
@@ -1253,6 +1282,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           household_id?: string;
@@ -1288,6 +1318,7 @@ export interface Database {
           locked_until: string | null;
           scope: string;
         };
+        ComputedFields: never;
         Insert: {
           attempt_count?: number;
           first_attempt_at?: string;
@@ -1312,6 +1343,7 @@ export interface Database {
           user_id: string;
           window_start: string;
         };
+        ComputedFields: never;
         Insert: {
           request_count?: number;
           user_id: string;
@@ -1334,6 +1366,7 @@ export interface Database {
           note: string | null;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           archived_at?: string;
           desired_units?: number;
@@ -1378,6 +1411,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           auto_added?: boolean;
           created_at?: string;
@@ -1442,6 +1476,7 @@ export interface Database {
           template_id: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           desired_units?: number;
@@ -1486,6 +1521,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           household_id?: string;
@@ -1523,6 +1559,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           household_id?: string;
@@ -1562,6 +1599,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           answer_hash: string;
           created_at?: string;
@@ -1596,6 +1634,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           auto_archive_after_days?: number | null;
           created_at?: string;
@@ -1636,6 +1675,7 @@ export interface Database {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           current_streak_weeks?: number;
           last_evaluated_week?: string | null;
@@ -1666,7 +1706,7 @@ export interface Database {
       };
       agent_api_import_menu_plan: {
         Args: {
-          p_default_source: string | null;
+          p_default_source: string;
           p_household: string;
           p_payload: Json;
           p_user: string;
@@ -1682,9 +1722,12 @@ export interface Database {
           user_id: string;
         }[];
       };
-      archive_purchased_shopping_items: { Args: never; Returns: number };
+      archive_purchased_shopping_items: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
       auto_archive_expired_items: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           archived_at: string;
           id: string;
@@ -1692,35 +1735,35 @@ export interface Database {
       };
       bulk_consume_items: { Args: { p_item_ids: string[] }; Returns: undefined };
       check_barcode_rate_limit: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           allowed: boolean;
           retry_after_seconds: number;
         }[];
       };
       check_chat_rate_limit: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           allowed: boolean;
           retry_after_seconds: number;
         }[];
       };
       check_household_invite_rate_limit: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           allowed: boolean;
           retry_after_seconds: number;
         }[];
       };
       check_receipt_scan_rate_limit: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           allowed: boolean;
           retry_after_seconds: number;
         }[];
       };
       check_recipe_rate_limit: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           allowed: boolean;
           retry_after_seconds: number;
@@ -1741,7 +1784,7 @@ export interface Database {
         }[];
       };
       check_shelf_scan_rate_limit: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           allowed: boolean;
           retry_after_seconds: number;
@@ -1754,7 +1797,6 @@ export interface Database {
         Args: { p_id: string };
         Returns: undefined;
       };
-      import_menu_plan: { Args: { p_payload: Json }; Returns: Json };
       import_items_batch: {
         Args: { p_duplicate_strategy: string; p_items: Json };
         Returns: {
@@ -1762,6 +1804,7 @@ export interface Database {
           item_id: string;
         }[];
       };
+      import_menu_plan: { Args: { p_payload: Json }; Returns: Json };
       redeem_household_invite: {
         Args: { p_code: string; p_confirm_personal_data_inaccessible?: boolean };
         Returns: {
