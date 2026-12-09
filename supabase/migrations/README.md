@@ -83,7 +83,8 @@ Dashboard → Storage → New bucket（**Public bucket はオフ**）で作成�
 - `cron_secret`
 
 参照元: [20260628000003_schedule_expiry_notifications.sql](./20260628000003_schedule_expiry_notifications.sql)、
-[20260905000003_schedule_waste_digest.sql](./20260905000003_schedule_waste_digest.sql)。
+[20260905000003_schedule_waste_digest.sql](./20260905000003_schedule_waste_digest.sql)、
+[20261209100000_cleanup_orphan_menu_images.sql](./20261209100000_cleanup_orphan_menu_images.sql)。
 
 Dashboard → Project Settings → Vault で上記3つのキー名で登録する
 （`cron_secret` の値は Edge Function 側の `CRON_SECRET` シークレットと
@@ -105,7 +106,7 @@ cron ジョブが発火しない場合のみ、Database → Extensions で有効
 for fn in barcode-lookup image-proxy inventory-chat receipt-scan recipe-suggest \
           send-expiry-notifications send-test-notification send-waste-digest \
           shelf-scan subscribe-push verify-security-answer widget-data \
-          get-security-question alexa-skill; do
+          get-security-question alexa-skill menu-api cleanup-menu-images; do
   supabase functions deploy "$fn"
 done
 ```
