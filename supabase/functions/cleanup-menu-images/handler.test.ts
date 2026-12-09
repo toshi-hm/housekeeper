@@ -18,7 +18,7 @@ const fakeStore = (paths: string[]) => {
     },
     remove(p) {
       removed.push(...p);
-      return Promise.resolve();
+      return Promise.resolve(p);
     },
   };
   return { store, removed };
@@ -51,7 +51,7 @@ Deno.test("handler - returns 500 when the store fails", async () => {
   Deno.env.set("CRON_SECRET", SECRET);
   const failing: OrphanMenuImageStore = {
     listOrphans: () => Promise.reject(new Error("rpc failed")),
-    remove: () => Promise.resolve(),
+    remove: () => Promise.resolve([]),
   };
   const res = await handler(request({ "X-Cron-Secret": SECRET }), () => Promise.resolve(failing));
   assert.strictEqual(res.status, 500);

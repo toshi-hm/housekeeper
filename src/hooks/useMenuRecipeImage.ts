@@ -141,11 +141,18 @@ export const deleteMenuRecipeImage = async ({
   await removeMenuRecipeImageFiles([imagePath]);
 };
 
-const invalidateMenuImage = (qc: QueryClient, path: string | null): Promise<void> =>
-  Promise.all([
-    qc.invalidateQueries({ queryKey: MENUS_KEY }),
-    ...(path ? [qc.invalidateQueries({ queryKey: menuImageQueryKey(path) })] : []),
-  ]).then(() => undefined);
+/**
+ * 献立を取り直し、消したオブジェクトの signed URL キャッシュを捨てる。
+ * 先に献立を取り直して image_path を新しい値にしてから捨てるので、消したパスの URL を取りに行かない。
+ * （キーは差し替えのたびに変わるので、新しいパスの無効化は要らない）
+ */
+const refreshMenusAndForget = async (
+  qc: QueryClient,
+  removedPath: string | null,
+): Promise<void> => {
+  await qc.invalidateQueries({ queryKey: MENUS_KEY });
+  if (removedPath) qc.removeQueries({ queryKey: menuImageQueryKey(removedPath) });
+};
 
 const useMenuImageErrorToast = (messageKey: "imageUploadError" | "imageDeleteError") => {
   const { toast } = useToast();
@@ -163,11 +170,11 @@ export const useUploadMenuRecipeImage = () => {
   const onError = useMenuImageErrorToast("imageUploadError");
   return useMutation({
     mutationFn: uploadMenuRecipeImage,
-    onSuccess: (path) => invalidateMenuImage(qc, path),
+    onSuccess: (_path, { oldImagePath }) => refreshMenusAndForget(qc, oldImagePath),
     onError: (error) => {
       onError(error);
       // 他の端末での変更と食い違った場合に最新の image_path を取り直す
-      if (error instanceof MenuRecipeImageConflictError) void invalidateMenuImage(qc, null);
+      if (error instanceof MenuRecipeImageConflictError) void refreshMenusAndForget(qc, null);
     },
   });
 };
@@ -177,10 +184,10 @@ export const useDeleteMenuRecipeImage = () => {
   const onError = useMenuImageErrorToast("imageDeleteError");
   return useMutation({
     mutationFn: deleteMenuRecipeImage,
-    onSuccess: (_data, { imagePath }) => invalidateMenuImage(qc, imagePath),
+    onSuccess: (_data, { imagePath }) => refreshMenusAndForget(qc, imagePath),
     onError: (error) => {
       onError(error);
-      if (error instanceof MenuRecipeImageConflictError) void invalidateMenuImage(qc, null);
+      if (error instanceof MenuRecipeImageConflictError) void refreshMenusAndForget(qc, null);
     },
   });
 };

@@ -1,67 +1,33 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render } from "@testing-library/react";
-import { describe, expect, mock, test } from "bun:test";
-import { createElement, type ReactNode } from "react";
+import { describe, expect, test } from "bun:test";
 
-const signedPaths: string[] = [];
-const createSignedUrlMock = mock((path: string) => {
-  signedPaths.push(path);
-  return Promise.resolve({ data: { signedUrl: "https://signed.example/menu.webp" }, error: null });
-});
-const buckets: string[] = [];
-const storageFromMock = mock((bucket: string) => {
-  buckets.push(bucket);
-  return { createSignedUrl: createSignedUrlMock };
-});
-
-mock.module("@/lib/supabase", () => ({
-  supabase: { storage: { from: storageFromMock } },
-}));
-
-const { MenuRecipeImage } = await import("@/components/atoms/MenuRecipeImage");
-
-const wrapper = ({ children }: { children: ReactNode }) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return createElement(QueryClientProvider, { client: queryClient }, children);
-};
+import { MenuRecipeImage } from "@/components/atoms/MenuRecipeImage";
 
 describe("MenuRecipeImage", () => {
-  test("imagePath がなければアイコンを出し、signed URL は取りに行かない", () => {
-    createSignedUrlMock.mockClear();
-    const { container, getByTestId } = render(<MenuRecipeImage imagePath={null} />, { wrapper });
+  test("src がなければアイコンを出す", () => {
+    const { container, getByTestId } = render(<MenuRecipeImage src={null} />);
     expect(container.querySelector("img")).toBeNull();
     expect(getByTestId("menu-recipe-image-fallback")).toBeTruthy();
-    expect(createSignedUrlMock).not.toHaveBeenCalled();
   });
 
-  test("imagePath があれば menu-images の signed URL で表示する", async () => {
-    createSignedUrlMock.mockClear();
-    const { findByRole } = render(<MenuRecipeImage imagePath="hh/r1.webp" alt="鮭の塩焼き" />, {
-      wrapper,
-    });
-    const img = await findByRole("img", { name: "鮭の塩焼き" });
-    expect(img.getAttribute("src")).toBe("https://signed.example/menu.webp");
-    expect(buckets).toContain("menu-images");
-    expect(signedPaths).toContain("hh/r1.webp");
-  });
-
-  test("src を渡したら signed URL を取りに行かない", () => {
-    createSignedUrlMock.mockClear();
-    const { container } = render(
-      <MenuRecipeImage imagePath="hh/r1.webp" src="https://example.com/a.jpg" />,
-      { wrapper },
+  test("src があれば画像を出す", () => {
+    const { getByRole } = render(
+      <MenuRecipeImage src="https://signed.example/menu.webp" alt="鮭の塩焼き" />,
     );
-    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://example.com/a.jpg");
-    expect(createSignedUrlMock).not.toHaveBeenCalled();
+    expect(getByRole("img", { name: "鮭の塩焼き" }).getAttribute("src")).toBe(
+      "https://signed.example/menu.webp",
+    );
   });
 
-  test("読み込みに失敗したらアイコンに切り替える", () => {
-    const { container, getByTestId } = render(
-      <MenuRecipeImage imagePath="hh/r1.webp" src="https://example.com/broken.jpg" />,
-      { wrapper },
+  test("読み込みに失敗したらアイコンに切り替え、URL が変われば画像に戻る", () => {
+    const { container, getByTestId, rerender } = render(
+      <MenuRecipeImage src="https://example.com/broken.jpg" />,
     );
     fireEvent.error(container.querySelector("img")!);
     expect(container.querySelector("img")).toBeNull();
     expect(getByTestId("menu-recipe-image-fallback")).toBeTruthy();
+
+    rerender(<MenuRecipeImage src="https://example.com/ok.jpg" />);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://example.com/ok.jpg");
   });
 });

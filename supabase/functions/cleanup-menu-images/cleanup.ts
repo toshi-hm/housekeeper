@@ -6,8 +6,8 @@
 export interface OrphanMenuImageStore {
   /** 参照されておらず猶予時間を過ぎたオブジェクト名を古い順に最大 limit 件返す */
   listOrphans(limit: number): Promise<string[]>;
-  /** Storage API で削除する */
-  remove(paths: string[]): Promise<void>;
+  /** Storage API で削除し、実際に削除できたオブジェクト名を返す（消せなかったものはエラーにならず含まれない） */
+  remove(paths: string[]): Promise<string[]>;
 }
 
 export interface CleanupResult {
@@ -29,9 +29,11 @@ export const cleanupOrphanMenuImages = async (
   while (batches < maxBatches) {
     const paths = await store.listOrphans(batchSize);
     if (paths.length === 0) return { removed, batches, truncated: false };
-    await store.remove(paths);
-    removed += paths.length;
+    const deleted = await store.remove(paths);
+    removed += deleted.length;
     batches += 1;
+    // 1 件も消せなかったら次の一覧も同じになるので打ち切る（残りは翌日。ログで気づけるようにする）
+    if (deleted.length === 0) return { removed, batches, truncated: true };
     // 削除できたものは次の一覧に出ないので、件数が上限未満ならこれで終わり
     if (paths.length < batchSize) return { removed, batches, truncated: false };
   }

@@ -50,8 +50,11 @@ const createSupabaseStore = async (): Promise<OrphanMenuImageStore> => {
       );
     },
     async remove(paths) {
-      const { error } = await supabase.storage.from(BUCKET).remove(paths);
+      const { data, error } = await supabase.storage.from(BUCKET).remove(paths);
       if (error) throw new Error(error.message);
+      return ((data ?? []) as Array<{ name?: unknown }>).flatMap((object) =>
+        typeof object.name === "string" ? [object.name] : [],
+      );
     },
   };
 };

@@ -18,22 +18,18 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const NoImage: Story = {
-  args: { imagePath: null },
+  args: { src: null },
 };
 
 export const WithImage: Story = {
-  args: { imagePath: "household-id/recipe-id.webp", src: SAMPLE_IMAGE, alt: "鮭の塩焼き" },
+  args: { src: SAMPLE_IMAGE, alt: "鮭の塩焼き" },
 };
 
 export const Large: Story = {
-  args: {
-    imagePath: "household-id/recipe-id.webp",
-    src: SAMPLE_IMAGE,
-    className: "h-40 w-full rounded-lg",
-  },
+  args: { src: SAMPLE_IMAGE, className: "h-40 w-full rounded-lg" },
 };
 
 // 画像の読み込みに失敗したらアイコンに切り替わる
 export const LoadError: Story = {
-  args: { imagePath: "household-id/recipe-id.webp", src: "https://example.invalid/broken.jpg" },
+  args: { src: "https://example.invalid/broken.jpg" },
 };
