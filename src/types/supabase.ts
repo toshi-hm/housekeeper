@@ -963,6 +963,7 @@ export interface Database {
           description: string | null;
           household_id: string;
           id: string;
+          image_path: string | null;
           meal_slot: string;
           name: string;
           planned_date: string;
@@ -979,6 +980,7 @@ export interface Database {
           description?: string | null;
           household_id?: string;
           id?: string;
+          image_path?: string | null;
           meal_slot: string;
           name: string;
           planned_date: string;
@@ -995,6 +997,7 @@ export interface Database {
           description?: string | null;
           household_id?: string;
           id?: string;
+          image_path?: string | null;
           meal_slot?: string;
           name?: string;
           planned_date?: string;

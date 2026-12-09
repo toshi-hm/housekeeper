@@ -98,4 +98,27 @@ describe("ImageUploader", () => {
     // zone's own handler and fire the input click a second time.
     expect(clickCount).toBeLessThanOrEqual(1);
   });
+
+  it("shows an uploading status without pick controls while the first image uploads", () => {
+    const { getByRole, queryByRole } = render(<ImageUploader onFile={() => {}} isUploading />, {
+      wrapper,
+    });
+
+    expect(getByRole("status").textContent).toBe(i18n.t("items:imageUploading"));
+    expect(queryByRole("button")).toBeNull();
+  });
+
+  it("uses deleteLabel for the delete button when given", () => {
+    const { getByRole } = render(
+      <ImageUploader
+        previewUrl="https://example.com/a.jpg"
+        onFile={() => {}}
+        onDelete={() => {}}
+        deleteLabel="写真を削除"
+      />,
+      { wrapper },
+    );
+
+    expect(getByRole("button", { name: "写真を削除" })).toBeDefined();
+  });
 });

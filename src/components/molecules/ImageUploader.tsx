@@ -19,6 +19,8 @@ interface ImageUploaderProps {
   isUploading?: boolean;
   onFile: (file: File) => void;
   onDelete?: () => void;
+  /** 削除ボタンの aria-label（既定: 「削除」）。同じ画面に別の削除ボタンがあるときに区別する */
+  deleteLabel?: string;
 }
 
 export const ImageUploader = ({
@@ -26,6 +28,7 @@ export const ImageUploader = ({
   isUploading,
   onFile,
   onDelete,
+  deleteLabel,
 }: ImageUploaderProps) => {
   const { t } = useTranslation("items");
   const { t: tCommon } = useTranslation("common");
@@ -105,7 +108,7 @@ export const ImageUploader = ({
                 variant="destructive"
                 onClick={onDelete}
                 disabled={isUploading}
-                aria-label={tCommon("delete")}
+                aria-label={deleteLabel ?? tCommon("delete")}
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -116,6 +119,14 @@ export const ImageUploader = ({
               {t("imageUploading")}
             </div>
           )}
+        </div>
+      ) : isUploading ? (
+        // 画像がまだ無い状態でのアップロード中。重ねて選べないよう操作を出さない
+        <div
+          role="status"
+          className="flex h-40 items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/30 text-sm text-muted-foreground"
+        >
+          {t("imageUploading")}
         </div>
       ) : (
         <div
@@ -160,6 +171,7 @@ export const ImageUploader = ({
         accept="image/jpeg,image/png,image/webp"
         capture="environment"
         className="hidden"
+        aria-label={t("imageDrop")}
         onChange={handleInputChange}
       />
       {error && (

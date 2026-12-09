@@ -2,6 +2,7 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tansta
 import { useTranslation } from "react-i18next";
 
 import { LOTS_KEY } from "@/hooks/useItemLots";
+import { removeMenuRecipeImageFiles } from "@/hooks/useMenuRecipeImage";
 import { executeRecipe, type ExecuteRecipeResult } from "@/hooks/useRecipes";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
@@ -32,7 +33,7 @@ export const menuDayQueryKey = (date: string) => [...MENUS_KEY, date] as const;
 const MENU_DAY_STALE_TIME = 30_000;
 
 const MENU_RECIPE_COLUMNS =
-  "id, planned_date, meal_slot, position, name, description, servings, steps, source, cooked_at, created_at, menu_recipe_ingredients(id, recipe_id, position, name, quantity, unit, item_id, consume_amount)";
+  "id, planned_date, meal_slot, position, name, description, servings, steps, source, cooked_at, image_path, created_at, menu_recipe_ingredients(id, recipe_id, position, name, quantity, unit, item_id, consume_amount)";
 
 interface MenuIngredientRow {
   id: string;
@@ -56,6 +57,7 @@ interface MenuRecipeRow {
   steps: unknown;
   source: string | null;
   cooked_at: string | null;
+  image_path: string | null;
   created_at: string;
   menu_recipe_ingredients: MenuIngredientRow[] | null;
 }
@@ -106,6 +108,7 @@ export const toMenuDay = (rows: readonly MenuRecipeRow[]): MenuDay => {
       steps: toSteps(row.steps),
       source: row.source,
       cooked_at: row.cooked_at,
+      image_path: row.image_path ?? null,
       ingredients,
     });
   }
@@ -147,8 +150,15 @@ const useMenuMutationErrorToast = () => {
 
 export const deleteMenuRecipe = async (recipeId: string): Promise<void> => {
   requireOnline();
-  const { error } = await supabase.from("menu_recipes").delete().eq("id", recipeId);
+  const { data, error } = await supabase
+    .from("menu_recipes")
+    .delete()
+    .eq("id", recipeId)
+    .select("image_path");
   if (error) throw new Error(error.message);
+  // 行を消した後に画像ファイルも消す（失敗しても孤立ファイルが残るだけ）
+  const imagePaths = (data ?? []).flatMap((row) => (row.image_path ? [row.image_path] : []));
+  await removeMenuRecipeImageFiles(imagePaths);
 };
 
 export const useDeleteMenuRecipe = () => {

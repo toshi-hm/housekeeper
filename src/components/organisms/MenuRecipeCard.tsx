@@ -2,8 +2,10 @@ import { ChefHat, ChevronDown, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { MenuRecipeImage } from "@/components/atoms/MenuRecipeImage";
 import { Spinner } from "@/components/atoms/Spinner";
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
+import { ImageUploader } from "@/components/molecules/ImageUploader";
 import { MenuIngredientRow } from "@/components/molecules/MenuIngredientRow";
 import {
   MenuItemLinkPicker,
@@ -11,6 +13,11 @@ import {
 } from "@/components/molecules/MenuItemLinkPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  useDeleteMenuRecipeImage,
+  useSignedMenuRecipeImage,
+  useUploadMenuRecipeImage,
+} from "@/hooks/useMenuRecipeImage";
 import {
   type UpdateMenuIngredientInput,
   useCookMenuRecipe,
@@ -34,6 +41,7 @@ interface MenuRecipeCardProps {
 
 type PendingDialog =
   | { kind: "delete" }
+  | { kind: "deleteImage" }
   | { kind: "recook" }
   | { kind: "shortage"; shortages: RecipeShortage[] };
 
@@ -55,6 +63,13 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
   const updateIngredient = useUpdateMenuIngredient();
   const deleteRecipe = useDeleteMenuRecipe();
   const cookRecipe = useCookMenuRecipe();
+  const uploadImage = useUploadMenuRecipeImage();
+  const deleteImage = useDeleteMenuRecipeImage();
+  // サムネイルと同じキーなので、展開してもう一度 signed URL を取りに行くことはない
+  const { data: imageUrl, isError: isImageUrlError } = useSignedMenuRecipeImage(
+    expanded ? recipe.image_path : null,
+  );
+  const isImageBusy = uploadImage.isPending || deleteImage.isPending;
 
   const itemsById: Record<string, Item | undefined> = Object.fromEntries(
     items.map((item) => [item.id, item]),
@@ -163,6 +178,35 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
     }
   };
 
+  const handleImageFile = async (file: File) => {
+    if (isImageBusy) return;
+    try {
+      await uploadImage.mutateAsync({
+        recipeId: recipe.id,
+        file,
+        oldImagePath: recipe.image_path,
+      });
+      toast(t("imageUploadSuccess"), "success");
+    } catch {
+      // エラー toast は useUploadMenuRecipeImage.onError が出す
+    }
+  };
+
+  const handleDeleteImage = async () => {
+    if (!recipe.image_path) {
+      setDialog(null);
+      return;
+    }
+    try {
+      await deleteImage.mutateAsync({ recipeId: recipe.id, imagePath: recipe.image_path });
+      toast(t("imageDeleteSuccess"), "success");
+    } catch {
+      // エラー toast は useDeleteMenuRecipeImage.onError が出す
+    } finally {
+      setDialog(null);
+    }
+  };
+
   const shortageList = (shortages: RecipeShortage[]) =>
     new Intl.ListFormat(i18n.language, { style: "narrow", type: "unit" }).format(
       shortages.map((s) =>
@@ -186,6 +230,15 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
           variant: "destructive" as const,
           isConfirming: isDeleting,
           onConfirm: () => void handleDelete(),
+        };
+      case "deleteImage":
+        return {
+          title: t("imageDeleteTitle"),
+          message: t("imageDeleteMessage", { name: recipe.name }),
+          confirmLabel: t("delete"),
+          variant: "destructive" as const,
+          isConfirming: deleteImage.isPending,
+          onConfirm: () => void handleDeleteImage(),
         };
       case "recook":
         return {
@@ -212,12 +265,13 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
     <article className="rounded-lg border bg-card">
       <button
         type="button"
-        className="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left"
+        className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left"
         aria-expanded={expanded}
         aria-controls={detailsId}
         aria-label={t(expanded ? "collapse" : "expand", { name: recipe.name })}
         onClick={() => setExpanded((v) => !v)}
       >
+        <MenuRecipeImage imagePath={recipe.image_path} className="h-12 w-12 shrink-0 rounded-md" />
         <span className="min-w-0 flex-1 truncate font-medium">{recipe.name}</span>
         {recipe.cooked_at ? (
           <Badge variant="secondary" className="shrink-0">
@@ -280,6 +334,32 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
               </ol>
             </div>
           ) : null}
+
+          <div>
+            <h3 className="mb-1 text-sm font-semibold">{t("image")}</h3>
+            <ImageUploader
+              previewUrl={recipe.image_path ? (imageUrl ?? null) : null}
+              isUploading={isImageBusy}
+              onFile={(file) => void handleImageFile(file)}
+              onDelete={recipe.image_path ? () => setDialog({ kind: "deleteImage" }) : undefined}
+              deleteLabel={t("imageDelete")}
+            />
+            {/* 署名 URL を取れない（オブジェクトが無い等）とプレビューが出ず削除ボタンも出ないため、別に置く */}
+            {recipe.image_path && isImageUrlError ? (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">{t("imageLoadError")}</p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-11 text-destructive hover:text-destructive"
+                  onClick={() => setDialog({ kind: "deleteImage" })}
+                  disabled={isImageBusy}
+                >
+                  {t("imageDelete")}
+                </Button>
+              </div>
+            ) : null}
+          </div>
 
           <div className="flex items-center justify-between gap-2">
             <Button className="min-h-11" onClick={handleCookClick} disabled={isCooking}>

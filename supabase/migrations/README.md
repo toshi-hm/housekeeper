@@ -66,7 +66,10 @@ CLI が使えない環境に限定するのが望ましい）。
 - `item-images`（[20260430000006_item_images_bucket.sql](./20260430000006_item_images_bucket.sql)）
 - `location-photos`（[20260724010001_location_photos_bucket.sql](./20260724010001_location_photos_bucket.sql)）
 
-migration は RLS ポリシーのみを作成する。バケット自体は
+`menu-images`（[20261209000001_menu_recipe_images.sql](./20261209000001_menu_recipe_images.sql)）は
+migration 内でバケットも作成するため手動作業は不要。
+
+上記 2 つの migration は RLS ポリシーのみを作成する。バケット自体は
 Dashboard → Storage → New bucket（**Public bucket はオフ**）で作成すること。
 バケットが無いままだとポリシーだけが存在する状態になり、アップロードは
 `bucket not found` で失敗する。

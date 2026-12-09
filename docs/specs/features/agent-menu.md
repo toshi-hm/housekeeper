@@ -86,8 +86,9 @@ Muse や dots などの AI エージェントに献立を考えてもらう機�
 
 ### 2.2 レシピカード
 
-- 折りたたみ時: 料理名、登録元（エージェント名バッジ）、作った済みバッジ
-- 展開時: 説明、人数、食材リスト、手順（番号付き）、操作ボタン
+- 折りたたみ時: 写真のサムネイル（左端、48px 角。未登録なら食器アイコン）、料理名、登録元（エージェント名バッジ）、作った済みバッジ
+- 展開時: 説明、人数、食材リスト、手順（番号付き）、写真、操作ボタン
+- 写真（§4.6）: 1 品につき 1 枚。展開時の「写真」欄で選択 / 撮影して登録・差し替え、削除（ConfirmDialog）
 - 食材行: `名前 量 単位`。在庫に紐づいている場合はアイテム名と在庫状況（足りる / 不足）を表示
   - 量の編集: 鉛筆アイコン → インラインで量・単位を変更 → 保存
   - 紐づけ: 「在庫に紐づけ」→ 在庫アイテム検索ピッカー（シート）→ 選択。紐づけ時は「在庫から減らす量（アイテムの単位）」も入力する。食材の単位とアイテムの単位が同じなら量をそのまま初期値にする
@@ -317,6 +318,25 @@ atoms / molecules / organisms にはすべて `.stories.tsx` と単体テスト�
 
 新しい名前空間 `menu`（`src/locales/{ja,en}/menu.json`）。`navMenu` は既存のナビ文言と同じ名前空間に追加。
 
+### 4.6 レシピ画像（v1.20.1）
+
+- migration `20261209000001_menu_recipe_images.sql`
+  - `menu_recipes.image_path text`（null 可）。check 制約で `<household_id>/<id>/<uuid>.(jpg|jpeg|png|webp)` だけを許す（別 household のオブジェクトを参照させない）
+  - Storage バケット `menu-images`（private、5MB、jpeg/png/webp）。migration 内で `storage.buckets` に作成する
+  - `storage.objects` ポリシー: 先頭フォルダが `private.current_household_id()` のものだけ select / insert / update / delete。aal2 の restrictive ポリシーにも `menu-images` を追加
+- hook `src/hooks/useMenuRecipeImage.ts`
+  - `uploadMenuRecipeImage`: レシピの `household_id` を取得 → `compressImageForUpload`（長辺 1280px・WebP）→ 毎回新しいキー（uuid）へ上書きなしでアップロード →
+    `image_path` を「画面が把握している旧パスのままなら」更新 → 成功後に旧オブジェクトを削除。
+    更新に失敗した / 0 行（他のメンバーが変更済み・レシピ削除済み）なら新オブジェクトを消す。既存オブジェクトは上書きしないので失敗しても元の写真は残る
+  - `deleteMenuRecipeImage`: `image_path` がそのパスのままなら null → オブジェクト削除。0 行なら競合として何も消さない
+  - 競合時は `MenuRecipeImageConflictError` を投げ、toast で知らせて献立を取り直す
+  - `useSignedMenuRecipeImage`: signed URL（50 分キャッシュ、retry 1 回）。キーが毎回変わるので古い URL を使い回さない
+  - `deleteMenuRecipe`（レシピ削除）は消した行の `image_path` を返させ、オブジェクトも消す
+- コンポーネント: atom `MenuRecipeImage`（サムネイル。読み込み失敗時はアイコン）、`MenuRecipeCard` に既存 molecule `ImageUploader` を組み込む。
+  画像未登録でのアップロード中は選択操作を隠して二重アップロードを防ぐ。署名 URL を取れない（オブジェクト欠損など）ときも削除ボタンを出す
+- 既知の制約: API / 取り込みによる枠の置き換え、`DELETE /menu-api/menus` で消えたレシピの画像オブジェクトは Storage に残る（参照は消えるので表示されない）。掃除は Backlog
+- API（`menu-api`）・取り込み JSON は画像を扱わない（アプリからのみ登録）
+
 ### 4.4 テスト
 
 - DB: `supabase/tests/database/` に pgTAP（RLS の household 分離、RPC の置き換え・自動紐づけ・他 household の `item_id` 無視、トークン hash 照合・失効）
@@ -354,6 +374,7 @@ frontend は 4.3 の型・hook のシグネチャを前提に実装する。back
   - API の補足: `GET /inventory` は `{ items: [...] }`、`GET /menus` は `{ days: [...] }`（レシピのある日だけ、日付順）、
     `DELETE /menus` は `{ deleted: n }` を返す。本文は 1MB まで（超えたら 413）。Zod の任意項目は `null` も受け付ける
   - Edge Function は `db.ts`（service role のデータアクセス。全クエリに `household_id` 条件）を分け、handler はそのインターフェース越しに呼ぶ（テストで差し替え）
+- 2026-12-09: レシピ 1 品ごとの画像（§4.6）を追加
 - 2026-12-09: レビュー対応（#1323）
   - `useCookMenuRecipe` の戻り値に `cookedAtFailed`（在庫を減らした後の `cooked_at` 記録失敗。throw せずキャッシュも更新する）と
     `unconsumedIngredientIds`（紐づいているが `consume_amount` が無く減らさなかった食材）を追加。消費対象があったのに全件失敗したときは `cooked_at` を記録しない

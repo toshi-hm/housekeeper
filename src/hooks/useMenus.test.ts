@@ -65,8 +65,16 @@ mock.module("@/lib/requireOnline", () => ({
   },
 }));
 
+const storageRemoveMock = mock((paths: string[]) =>
+  Promise.resolve({ data: paths.map((name) => ({ name })), error: null }),
+);
+const storageFromMock = mock((bucket: string) => {
+  callLog.push({ table: `storage:${bucket}`, method: "from", args: [] });
+  return { remove: storageRemoveMock };
+});
+
 mock.module("@/lib/supabase", () => ({
-  supabase: { from: fromMock, rpc: rpcMock },
+  supabase: { from: fromMock, rpc: rpcMock, storage: { from: storageFromMock } },
 }));
 
 const {
@@ -88,6 +96,8 @@ beforeEach(() => {
   callLog = [];
   for (const key of Object.keys(responseQueues)) delete responseQueues[key];
   rpcResponse = { data: null, error: null };
+  storageRemoveMock.mockClear();
+  storageFromMock.mockClear();
   setOnline(true);
 });
 
@@ -102,6 +112,7 @@ const recipeRow = (overrides: Record<string, unknown> = {}) => ({
   steps: ["焼く", 3],
   source: "Muse",
   cooked_at: null,
+  image_path: null,
   created_at: "2026-12-08T00:00:00Z",
   menu_recipe_ingredients: [
     {
@@ -139,6 +150,7 @@ const menuRecipe = (overrides: Partial<MenuRecipe> = {}): MenuRecipe => ({
   steps: [],
   source: null,
   cooked_at: null,
+  image_path: null,
   ingredients: [],
   ...overrides,
 });
@@ -211,12 +223,27 @@ describe("fetchMenuDay", () => {
 });
 
 describe("deleteMenuRecipe", () => {
-  test("id で削除する", async () => {
+  test("id で削除する（画像なしなら Storage は触らない）", async () => {
     await deleteMenuRecipe("r1");
     expect(callLog).toEqual([
       { table: "menu_recipes", method: "delete", args: [] },
       { table: "menu_recipes", method: "eq", args: ["id", "r1"] },
+      { table: "menu_recipes", method: "select", args: ["image_path"] },
     ]);
+    expect(storageRemoveMock).not.toHaveBeenCalled();
+  });
+
+  test("画像があれば行の削除後に menu-images から消す", async () => {
+    responseQueues.menu_recipes = [{ data: [{ image_path: "hh-1/r1.webp" }], error: null }];
+    await deleteMenuRecipe("r1");
+    expect(storageFromMock).toHaveBeenCalledWith("menu-images");
+    expect(storageRemoveMock).toHaveBeenCalledWith(["hh-1/r1.webp"]);
+  });
+
+  test("行の削除に失敗したら画像は消さずに throw", async () => {
+    responseQueues.menu_recipes = [{ data: null, error: { message: "boom" } }];
+    await expect(deleteMenuRecipe("r1")).rejects.toThrow("boom");
+    expect(storageRemoveMock).not.toHaveBeenCalled();
   });
 
   test("オフラインなら何もせず throw", async () => {
