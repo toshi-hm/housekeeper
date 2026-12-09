@@ -12,13 +12,13 @@ import { useToast } from "@/lib/toast-context";
  * `menu_recipes.image_path` にキーを持つ。表示は signed URL。
  */
 
-export const MENU_IMAGE_BUCKET = "menu-images";
+const MENU_IMAGE_BUCKET = "menu-images";
 const SIGNED_URL_TTL = 60 * 50; // 50 minutes
 /** 圧縮後のアップロード上限（バケットの file_size_limit と同じ） */
 const MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024;
 
 const MENUS_KEY = ["menus"] as const;
-export const menuImageQueryKey = (path: string | null | undefined) => ["menu-image", path] as const;
+const menuImageQueryKey = (path: string | null | undefined) => ["menu-image", path] as const;
 
 // image_path の check 制約（jpg|jpeg|png|webp）に合わせ、拡張子は MIME から決める
 const EXTENSION_BY_TYPE: Record<string, string | undefined> = {
