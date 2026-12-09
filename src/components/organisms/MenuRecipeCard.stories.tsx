@@ -33,12 +33,17 @@ export const Cooked: Story = {
   args: { recipe: oyakodonRecipe, defaultExpanded: true },
 };
 
-// 写真は signed URL を取りに行くため、Storybook では取得に失敗してアイコン表示になる
+// 写真は signed URL を取りに行くため、Storybook では取得に失敗してアイコン表示 +「写真を読み込めませんでした」になる。
+// 失敗が確定するタイミング（再試行あり）で見た目が変わるため VRT からは外す。
 export const WithImage: Story = {
   args: {
-    recipe: { ...salmonRecipe, image_path: "household-id/recipe-salmon.webp" },
+    recipe: {
+      ...salmonRecipe,
+      image_path: "household-id/recipe-salmon/0b6f5a5e-1111-4222-8333-944455556666.webp",
+    },
     defaultExpanded: true,
   },
+  parameters: { vrt: { disable: true } },
 };
 
 export const ShortStock: Story = {
