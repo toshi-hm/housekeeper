@@ -56,14 +56,17 @@ describe("BulkActionBar", () => {
     }
   });
 
-  it("calls the matching callback for each action", () => {
+  it.each([
+    ["Change location", "onChangeLocation"],
+    ["Change category", "onChangeCategory"],
+    ["Mark as used up", "onConsume"],
+    ["Delete", "onDelete"],
+  ] as const)("calls only %s's callback when clicked", (label, handlerName) => {
     const handlers = makeHandlers();
     const { getByRole } = render(<BulkActionBar selectedCount={2} {...handlers} />, { wrapper });
-    fireEvent.click(getByRole("button", { name: "Change location" }));
-    expect(handlers.onChangeLocation).toHaveBeenCalledTimes(1);
-    fireEvent.click(getByRole("button", { name: "Delete" }));
-    expect(handlers.onDelete).toHaveBeenCalledTimes(1);
-    expect(handlers.onChangeCategory).not.toHaveBeenCalled();
-    expect(handlers.onConsume).not.toHaveBeenCalled();
+    fireEvent.click(getByRole("button", { name: label }));
+    for (const [name, handler] of Object.entries(handlers)) {
+      expect(handler).toHaveBeenCalledTimes(name === handlerName ? 1 : 0);
+    }
   });
 });
