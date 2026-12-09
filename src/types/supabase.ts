@@ -1805,12 +1805,6 @@ export interface Database {
         }[];
       };
       import_menu_plan: { Args: { p_payload: Json }; Returns: Json };
-      list_orphan_menu_images: {
-        Args: { p_grace_hours?: number; p_limit?: number };
-        Returns: {
-          name: string;
-        }[];
-      };
       redeem_household_invite: {
         Args: { p_code: string; p_confirm_personal_data_inaccessible?: boolean };
         Returns: {
