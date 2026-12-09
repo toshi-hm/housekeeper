@@ -11,6 +11,11 @@ export type MealSlot = (typeof MEAL_SLOTS)[number];
 
 export const MAX_RANGE_DAYS = 31;
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** パスのレシピ id 用（DB の uuid 列にそのまま渡せる形か） */
+export const isUuid = (value: string): boolean => UUID_PATTERN.test(value);
+
 // numeric(12,2) / numeric(6,2) に収まる範囲。0.01 未満は丸めると 0 になり check 制約に反する。
 const AMOUNT_MIN = 0.01;
 const AMOUNT_MAX = 9999999999.99;

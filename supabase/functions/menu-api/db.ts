@@ -38,6 +38,8 @@ export interface MenuRecipeOut {
   steps: string[];
   source: string | null;
   cooked_at: string | null;
+  /** 画像が登録されているか（画像そのものは返さない） */
+  has_image: boolean;
 }
 
 export interface MenuRecipeRecord extends MenuRecipeOut {
@@ -50,6 +52,15 @@ export interface ImportResult {
   days: number;
   recipes: number;
   linked: number;
+}
+
+/** PUT /menus のあとに返す、登録された枠のレシピ（画像登録に使う id を渡すため） */
+export interface MenuRecipeSummary {
+  id: string;
+  date: string;
+  slot: MealSlot;
+  position: number;
+  name: string;
 }
 
 export interface RateLimitResult {
@@ -72,7 +83,26 @@ export interface MenuApiDb {
     defaultSource: string,
   ): Promise<ImportResult>;
   deleteMenus(householdId: string, date: string, slot: MealSlot | null): Promise<number>;
+  listRecipeSummaries(householdId: string, dates: readonly string[]): Promise<MenuRecipeSummary[]>;
+  /** レシピが無ければ null。あれば現在の image_path */
+  getRecipeImagePath(
+    householdId: string,
+    recipeId: string,
+  ): Promise<{ imagePath: string | null } | null>;
+  /** menu-images バケットへ上書きなしでアップロードする */
+  uploadRecipeImage(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** image_path が expected のままなら next に更新する。更新したら true */
+  updateRecipeImagePath(
+    householdId: string,
+    recipeId: string,
+    expected: string | null,
+    next: string | null,
+  ): Promise<boolean>;
+  /** オブジェクトを消す。失敗しても throw しない（孤立ファイルは日次の掃除で回収される） */
+  removeRecipeImages(paths: readonly string[]): Promise<void>;
 }
+
+const MENU_IMAGE_BUCKET = "menu-images";
 
 const toNumberOrNull = (value: unknown): number | null => {
   if (value === null || value === undefined) return null;
@@ -122,11 +152,12 @@ interface RecipeRow {
   steps: unknown;
   source: string | null;
   cooked_at: string | null;
+  image_path?: string | null;
   menu_recipe_ingredients: IngredientRow[] | null;
 }
 
 const RECIPE_COLUMNS =
-  "id, planned_date, meal_slot, position, name, description, servings, steps, source, cooked_at, menu_recipe_ingredients(id, position, name, quantity, unit, item_id, consume_amount)";
+  "id, planned_date, meal_slot, position, name, description, servings, steps, source, cooked_at, image_path, menu_recipe_ingredients(id, position, name, quantity, unit, item_id, consume_amount)";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -154,6 +185,7 @@ export const toMenuRecipeRecord = (row: RecipeRow): MenuRecipeRecord => ({
     : [],
   source: row.source,
   cooked_at: row.cooked_at,
+  has_image: typeof row.image_path === "string" && row.image_path.length > 0,
 });
 
 export const createSupabaseMenuApiDb = (supabase: SupabaseClient): MenuApiDb => ({
@@ -274,5 +306,66 @@ export const createSupabaseMenuApiDb = (supabase: SupabaseClient): MenuApiDb => 
     const { data, error } = await query.select("id");
     if (error) throw new Error(error.message);
     return (data ?? []).length;
+  },
+
+  async listRecipeSummaries(householdId, dates) {
+    if (dates.length === 0) return [];
+    const { data, error } = await supabase
+      .from("menu_recipes")
+      .select("id, planned_date, meal_slot, position, name")
+      .eq("household_id", householdId)
+      .in("planned_date", [...dates])
+      .order("planned_date", { ascending: true })
+      .order("position", { ascending: true })
+      .order("id", { ascending: true });
+    if (error) throw new Error(error.message);
+    return (
+      (data ?? []) as Array<
+        Pick<RecipeRow, "id" | "planned_date" | "meal_slot" | "position" | "name">
+      >
+    ).map((row) => ({
+      id: row.id,
+      date: row.planned_date,
+      slot: row.meal_slot,
+      position: row.position,
+      name: row.name,
+    }));
+  },
+
+  async getRecipeImagePath(householdId, recipeId) {
+    const { data, error } = await supabase
+      .from("menu_recipes")
+      .select("image_path")
+      .eq("household_id", householdId)
+      .eq("id", recipeId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!isRecord(data)) return null;
+    return { imagePath: typeof data.image_path === "string" ? data.image_path : null };
+  },
+
+  async uploadRecipeImage(path, bytes, contentType) {
+    const { error } = await supabase.storage
+      .from(MENU_IMAGE_BUCKET)
+      .upload(path, bytes, { contentType, upsert: false });
+    if (error) throw new Error(`upload failed: ${error.message}`);
+  },
+
+  async updateRecipeImagePath(householdId, recipeId, expected, next) {
+    let query = supabase
+      .from("menu_recipes")
+      .update({ image_path: next })
+      .eq("household_id", householdId)
+      .eq("id", recipeId);
+    query = expected === null ? query.is("image_path", null) : query.eq("image_path", expected);
+    const { data, error } = await query.select("id");
+    if (error) throw new Error(error.message);
+    return (data ?? []).length > 0;
+  },
+
+  async removeRecipeImages(paths) {
+    if (paths.length === 0) return;
+    const { error } = await supabase.storage.from(MENU_IMAGE_BUCKET).remove([...paths]);
+    if (error) console.error("[menu-api] failed to remove menu images", error);
   },
 });
