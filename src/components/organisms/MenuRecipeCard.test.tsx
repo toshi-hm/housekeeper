@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:te
 import { type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
+import * as useMenuRecipeImageModule from "@/hooks/useMenuRecipeImage";
 import type { CookMenuRecipeResult } from "@/hooks/useMenus";
 import * as useMenusModule from "@/hooks/useMenus";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
@@ -64,6 +65,8 @@ describe("MenuRecipeCard", () => {
   let cookMutateAsync: ReturnType<typeof mock>;
   let deleteMutateAsync: ReturnType<typeof mock>;
   let updateMutateAsync: ReturnType<typeof mock>;
+  let uploadImageMutateAsync: ReturnType<typeof mock>;
+  let deleteImageMutateAsync: ReturnType<typeof mock>;
   let spies: ReturnType<typeof spyOn>[];
 
   beforeEach(() => {
@@ -71,7 +74,23 @@ describe("MenuRecipeCard", () => {
     cookMutateAsync = mock(async () => executed);
     deleteMutateAsync = mock(async () => {});
     updateMutateAsync = mock(async () => {});
+    uploadImageMutateAsync = mock(async () => "hh-1/recipe-salmon.webp");
+    deleteImageMutateAsync = mock(async () => {});
     spies = [
+      spyOn(useMenuRecipeImageModule, "useUploadMenuRecipeImage").mockReturnValue({
+        mutateAsync: uploadImageMutateAsync,
+        isPending: false,
+      } as unknown as ReturnType<typeof useMenuRecipeImageModule.useUploadMenuRecipeImage>),
+      spyOn(useMenuRecipeImageModule, "useDeleteMenuRecipeImage").mockReturnValue({
+        mutateAsync: deleteImageMutateAsync,
+        isPending: false,
+      } as unknown as ReturnType<typeof useMenuRecipeImageModule.useDeleteMenuRecipeImage>),
+      spyOn(useMenuRecipeImageModule, "useSignedMenuRecipeImage").mockImplementation(
+        (path) =>
+          ({
+            data: path ? `https://signed.example/${path}` : undefined,
+          }) as unknown as ReturnType<typeof useMenuRecipeImageModule.useSignedMenuRecipeImage>,
+      ),
       spyOn(useMenusModule, "useCookMenuRecipe").mockReturnValue({
         mutateAsync: cookMutateAsync,
       } as unknown as ReturnType<typeof useMenusModule.useCookMenuRecipe>),
@@ -280,5 +299,65 @@ describe("MenuRecipeCard", () => {
       }),
     );
     await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+  });
+
+  it("画像があれば料理名の左にサムネイルを出す", () => {
+    const recipe = { ...salmonRecipe, image_path: "hh-1/recipe-salmon.webp" };
+    const { getByRole } = render(<MenuRecipeCard recipe={recipe} items={menuFixtureItems} />, {
+      wrapper: Wrapper,
+    });
+    const toggle = getByRole("button", { name: i18n.t("menu:expand", { name: "鮭の塩焼き" }) });
+    const img = toggle.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("https://signed.example/hh-1/recipe-salmon.webp");
+    // サムネイルは料理名より前（左）に置く
+    expect(toggle.firstElementChild).toBe(img);
+  });
+
+  it("画像がなければサムネイルの位置にアイコンを出す", () => {
+    const { getByTestId } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} />,
+      { wrapper: Wrapper },
+    );
+    expect(getByTestId("menu-recipe-image-fallback")).toBeDefined();
+  });
+
+  it("展開して写真を選ぶとアップロードし、成功 toast を出す", async () => {
+    const { container } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(["x"], "dish.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() =>
+      expect(uploadImageMutateAsync).toHaveBeenCalledWith({
+        recipeId: "recipe-salmon",
+        file,
+        oldImagePath: null,
+      }),
+    );
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:imageUploadSuccess"), "success"),
+    );
+  });
+
+  it("写真の削除は確認ダイアログを経て実行する", async () => {
+    const user = userEvent.setup();
+    const recipe = { ...salmonRecipe, image_path: "hh-1/recipe-salmon.webp" };
+    const { getByRole, findByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    await user.click(getByRole("button", { name: i18n.t("menu:imageDelete") }));
+    const dialog = await findByRole("alertdialog");
+    expect(within(dialog).getByText(i18n.t("menu:imageDeleteTitle"))).toBeDefined();
+    expect(deleteImageMutateAsync).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: i18n.t("menu:delete") }));
+    await waitFor(() =>
+      expect(deleteImageMutateAsync).toHaveBeenCalledWith({
+        recipeId: "recipe-salmon",
+        imagePath: "hh-1/recipe-salmon.webp",
+      }),
+    );
   });
 });

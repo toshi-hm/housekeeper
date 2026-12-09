@@ -580,6 +580,7 @@ create table menu_recipes (
   steps jsonb not null default '[]'::jsonb check (jsonb_typeof(steps) = 'array'),
   source text check (source is null or char_length(source) <= 50), -- 登録元エージェント名
   cooked_at timestamptz,                                            -- 「作った」日時
+  image_path text,                                                  -- Storage バケット menu-images のキー "<household_id>/<id>.<ext>"（v1.20.1）
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -776,7 +777,16 @@ DB trigger で path spoofing と `user_id` の変更を拒否する。旧 prefix
 - アップロード上限: 5 MB（クライアント側で検証、`item-images` と共通の `ImageUploader` を流用）
 - 新規 upload / upsert / delete は現在の household prefix 内に限定する。旧 user prefix への書き込みは許可しない
 
-両バケットの既存オブジェクトは Storage API で新パスへ copy し、コピー先を検証してから、DB の参照先が移行対象の旧パスのままであることを条件に `image_path` / `photo_path` を更新する。参照更新後にのみ、他の参照がない旧オブジェクトを削除する。各段階は再実行可能とし、コピー欠損・検証失敗・DB更新失敗時は旧オブジェクトを残す。DB参照のないオブジェクトは推測で削除しない。
+### バケット `menu-images`（v1.20.1、agent-menu.md §4.6）
+
+- 種別: **private**。上限 5 MB、`image/jpeg` / `image/png` / `image/webp`（バケット設定で強制）
+- パス規約: `<household_id>/<menu_recipe_id>.<ext>`。`menu_recipes.image_path` の check 制約で、
+  行の `household_id` と `id` に一致するパスしか入れられない
+- RLS: 先頭フォルダが現在の household のものだけ select / insert / update / delete（旧 user prefix は無い）。
+  aal2 の restrictive ポリシー対象
+- バケットは migration（`20261209000001_menu_recipe_images.sql`）で `storage.buckets` に作成する
+
+`item-images` / `location-photos` の既存オブジェクトは Storage API で新パスへ copy し、コピー先を検証してから、DB の参照先が移行対象の旧パスのままであることを条件に `image_path` / `photo_path` を更新する。参照更新後にのみ、他の参照がない旧オブジェクトを削除する。各段階は再実行可能とし、コピー欠損・検証失敗・DB更新失敗時は旧オブジェクトを残す。DB参照のないオブジェクトは推測で削除しない。
 
 ---
 

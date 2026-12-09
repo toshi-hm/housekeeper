@@ -808,6 +808,8 @@ created_item_id uuid null references items(id) on delete set null  -- 購入完�
 - [x] 下部ナビの統計 → 献立、統計は設定からリンク
 - [x] i18n `menu` 名前空間
 - [x] テスト / CI グリーン化
+- [x] レシピ 1 品ごとの写真（カード左にサムネイル、`menu-images` バケット）
+- [ ] API / 取り込みの置き換えで消えたレシピの画像オブジェクトの掃除
 
 ### v2 — 多人数共有（Household Sharing）+ Alexa マルチユーザー対応
 

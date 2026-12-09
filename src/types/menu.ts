@@ -34,6 +34,8 @@ export interface MenuRecipe {
   steps: string[];
   source: string | null;
   cooked_at: string | null;
+  /** Storage バケット `menu-images` のオブジェクトキー（`<household_id>/<recipe_id>.<ext>`） */
+  image_path: string | null;
   ingredients: MenuIngredient[];
 }
 

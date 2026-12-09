@@ -64,6 +64,7 @@ export const salmonRecipe: MenuRecipe = {
   steps: ["鮭に塩をふって 10 分置く", "グリルで 8 分焼く"],
   source: "dots",
   cooked_at: null,
+  image_path: null,
   ingredients: [ingredientWithItem, ingredientWithoutItem],
 };
 
@@ -78,6 +79,7 @@ export const oyakodonRecipe: MenuRecipe = {
   steps: [],
   source: "Muse",
   cooked_at: "2026-12-08T03:30:00Z",
+  image_path: null,
   ingredients: [],
 };
 

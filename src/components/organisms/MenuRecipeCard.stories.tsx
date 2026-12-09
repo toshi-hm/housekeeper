@@ -33,6 +33,14 @@ export const Cooked: Story = {
   args: { recipe: oyakodonRecipe, defaultExpanded: true },
 };
 
+// 写真は signed URL を取りに行くため、Storybook では取得に失敗してアイコン表示になる
+export const WithImage: Story = {
+  args: {
+    recipe: { ...salmonRecipe, image_path: "household-id/recipe-salmon.webp" },
+    defaultExpanded: true,
+  },
+};
+
 export const ShortStock: Story = {
   args: {
     recipe: salmonRecipe,
