@@ -22,6 +22,15 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 const noop = () => {};
 
+/** 今日からの相対日数をローカル日付の YYYY-MM-DD で返す。 */
+const isoDaysFromToday = (offsetDays: number): string => {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate(),
+  ).padStart(2, "0")}`;
+};
+
 describe("AlreadyInStockBanner", () => {
   it("shows the units with the location when a location is given", () => {
     const { getByRole } = render(
@@ -54,28 +63,22 @@ describe("AlreadyInStockBanner", () => {
     expect(getByRole("status").textContent).not.toContain("（");
   });
 
-  it("shows a future expiry phrase for a date ahead of today", () => {
-    const future = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
-    const iso = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, "0")}-${String(
-      future.getDate(),
-    ).padStart(2, "0")}`;
+  it.each([
+    [10, "expires in about 10 days"],
+    [-10, "expired about 10 days ago"],
+    [90, "expires in about 3 months"],
+    [-90, "expired about 3 months ago"],
+  ])("shows the expiry phrase for %i days from today", (offsetDays, expected) => {
     const { getByRole } = render(
-      <AlreadyInStockBanner units={1} expiryDate={iso} onAddNewLot={noop} onViewExisting={noop} />,
+      <AlreadyInStockBanner
+        units={1}
+        expiryDate={isoDaysFromToday(offsetDays)}
+        onAddNewLot={noop}
+        onViewExisting={noop}
+      />,
       { wrapper },
     );
-    expect(getByRole("status").textContent).toContain("expires in about");
-  });
-
-  it("shows a past expiry phrase for a date before today", () => {
-    const past = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
-    const iso = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, "0")}-${String(
-      past.getDate(),
-    ).padStart(2, "0")}`;
-    const { getByRole } = render(
-      <AlreadyInStockBanner units={1} expiryDate={iso} onAddNewLot={noop} onViewExisting={noop} />,
-      { wrapper },
-    );
-    expect(getByRole("status").textContent).toContain("expired about");
+    expect(getByRole("status").textContent).toContain(`（${expected}）`);
   });
 
   it("calls the matching callback for each button", () => {
