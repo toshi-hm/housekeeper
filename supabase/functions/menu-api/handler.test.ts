@@ -38,7 +38,7 @@ interface FakeOptions {
   rateLimited?: boolean;
   menus?: MenuRecipeRecord[];
   importResult?: ImportResult | Error;
-  summaries?: MenuRecipeSummary[];
+  summaries?: MenuRecipeSummary[] | Error;
   /** recipe id → 現在の image_path（キーが無いレシピは存在しない） */
   recipeImages?: Record<string, string | null>;
   /** updateRecipeImagePath を 0 行（競合）にする */
@@ -101,7 +101,8 @@ const createFakeDb = async (options: FakeOptions = {}) => {
     },
     listRecipeSummaries: (householdId, dates) => {
       calls.listRecipeSummaries.push([householdId, dates]);
-      return Promise.resolve(options.summaries ?? []);
+      const summaries = options.summaries ?? [];
+      return summaries instanceof Error ? Promise.reject(summaries) : Promise.resolve(summaries);
     },
     getRecipeImagePath: (householdId, recipeId) =>
       Promise.resolve(
@@ -295,6 +296,8 @@ Deno.test("menu-api - PUT /menus imports with the token's household/user and def
     { id: "r1", date: "2026-12-09", slot: "dinner", position: 0, name: "鮭の塩焼き" },
     // 書き込んでいない枠（lunch）は返さない
     { id: "r9", date: "2026-12-09", slot: "lunch", position: 0, name: "うどん" },
+    { id: "r2", date: "2026-12-09", slot: "dinner", position: 1, name: "味噌汁" },
+    { id: "r0", date: "2026-12-09", slot: "breakfast", position: 1, name: "納豆" },
   ];
   const { handler, calls } = await createFakeDb({ summaries });
   const response = await handler(
@@ -304,7 +307,8 @@ Deno.test("menu-api - PUT /menus imports with the token's household/user and def
   assert.deepStrictEqual(await json(response), {
     imported: { days: 1, recipes: 2 },
     linked: 1,
-    recipes: [summaries[0]],
+    // 日付 → 朝昼夜 → 位置の順
+    recipes: [summaries[3], summaries[0], summaries[2]],
   });
   assert.deepStrictEqual(calls.listRecipeSummaries, [["household-1", ["2026-12-09"]]]);
   assert.strictEqual(calls.importMenuPlan.length, 1);
@@ -587,4 +591,17 @@ Deno.test("groupMenusByDay - groups by date and slot, keeping order", () => {
     days[0]?.meals.breakfast.map((r) => r.id),
     ["c"],
   );
+});
+
+Deno.test("menu-api - PUT /menus still returns 200 (without recipes) when listing recipes fails", async () => {
+  const { handler, calls } = await createFakeDb({ summaries: new Error("network") });
+  const response = await handler(
+    request("/menus", { method: "PUT", body: JSON.stringify(validPayload) }),
+  );
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(await json(response), {
+    imported: { days: 1, recipes: 2 },
+    linked: 1,
+  });
+  assert.strictEqual(calls.importMenuPlan.length, 1);
 });

@@ -13,8 +13,13 @@
 /** menu-images バケットの file_size_limit と同じ */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-/** JSON（base64）で送る場合の本文上限。base64 は 4/3 倍になるので余裕を持たせる。 */
-export const MAX_IMAGE_JSON_BODY_BYTES = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 64 * 1024;
+/**
+ * JSON（base64）で送る場合の本文上限。base64 は 4/3 倍、MIME 形式の改行（76 文字ごとの CRLF。
+ * JSON 文字列では `\r\n` の 4 バイト）でさらに 80/76 倍になるので、その最悪値に余裕を足す。
+ * 実際の上限はデコード後の MAX_IMAGE_BYTES で判定する。
+ */
+export const MAX_IMAGE_JSON_BODY_BYTES =
+  Math.ceil(((MAX_IMAGE_BYTES * 4) / 3) * (80 / 76)) + 64 * 1024;
 
 export type ImageExtension = "jpg" | "png" | "webp";
 

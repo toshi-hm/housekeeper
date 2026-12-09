@@ -6,6 +6,7 @@ import {
   MenuImportRejectedError,
   type MenuRecipeOut,
   type MenuRecipeRecord,
+  type MenuRecipeSummary,
 } from "./db.ts";
 import { readImageInput } from "./image.ts";
 import { deleteRecipeImage, replaceRecipeImage } from "./recipe-image.ts";
@@ -13,6 +14,7 @@ import {
   isUuid,
   MEAL_SLOTS,
   type MealSlot,
+  type MenuImportPayload,
   parseDateRange,
   parseDeleteTarget,
   parseMenuImportPayload,
@@ -193,22 +195,11 @@ export const createHandler =
           payload.value,
           agent.name,
         );
-        // 画像を続けて登録できるよう、書き込んだ枠のレシピ id を返す
-        const written = new Set(
-          payload.value.days.flatMap((day) =>
-            MEAL_SLOTS.filter((slot) => day.meals[slot] !== undefined).map(
-              (slot) => `${day.date}:${slot}`,
-            ),
-          ),
-        );
-        const summaries = await db.listRecipeSummaries(
-          agent.householdId,
-          payload.value.days.map((day) => day.date),
-        );
+        const recipes = await listWrittenRecipes(db, agent.householdId, payload.value);
         return jsonResponse({
           imported: { days: result.days, recipes: result.recipes },
           linked: result.linked,
-          recipes: summaries.filter((recipe) => written.has(`${recipe.date}:${recipe.slot}`)),
+          ...(recipes ? { recipes } : {}),
         });
       } catch (error) {
         if (error instanceof MenuImportRejectedError) {
@@ -221,6 +212,42 @@ export const createHandler =
       return jsonResponse({ error: "Internal server error" }, 500);
     }
   };
+
+/**
+ * 画像を続けて登録できるよう、書き込んだ枠のレシピを日付 → 枠（朝昼夜）→ 位置の順で返す。
+ * 取り込みはコミット済みなので、この取得に失敗しても 500 にはせず recipes を省く
+ * （500 を見たエージェントが再送すると、レシピが作り直されて id が変わるため）。
+ */
+const listWrittenRecipes = async (
+  db: MenuApiDb,
+  householdId: string,
+  payload: MenuImportPayload,
+): Promise<MenuRecipeSummary[] | null> => {
+  const written = new Set(
+    payload.days.flatMap((day) =>
+      MEAL_SLOTS.filter((slot) => day.meals[slot] !== undefined).map(
+        (slot) => `${day.date}:${slot}`,
+      ),
+    ),
+  );
+  try {
+    const summaries = await db.listRecipeSummaries(
+      householdId,
+      payload.days.map((day) => day.date),
+    );
+    return summaries
+      .filter((recipe) => written.has(`${recipe.date}:${recipe.slot}`))
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot) ||
+          a.position - b.position,
+      );
+  } catch (error) {
+    console.error("[menu-api] failed to list imported recipes", error);
+    return null;
+  }
+};
 
 const handleRecipeImage = async (
   req: Request,

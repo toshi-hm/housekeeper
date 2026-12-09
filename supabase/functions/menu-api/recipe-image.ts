@@ -14,10 +14,10 @@ import type { DetectedImage } from "./image.ts";
  * 消し損ねたオブジェクトは cleanup-menu-images が日次で回収する。
  */
 
-type ImageDb = Pick<
+interface ImageDb extends Pick<
   MenuApiDb,
   "getRecipeImagePath" | "uploadRecipeImage" | "updateRecipeImagePath" | "removeRecipeImages"
->;
+> {}
 
 export type ReplaceRecipeImageResult =
   | { status: "ok"; imagePath: string }
@@ -80,7 +80,10 @@ export const deleteRecipeImage = async (
   const updated = await db.updateRecipeImagePath(householdId, recipeId, current.imagePath, null);
   if (!updated) {
     const after = await db.getRecipeImagePath(householdId, recipeId);
-    return after ? { status: "conflict" } : { status: "not_found" };
+    if (!after) return { status: "not_found" };
+    // 別の操作が先に消していた: 望んだ状態なので成功扱い
+    if (after.imagePath === null) return { status: "ok", deleted: false };
+    return { status: "conflict" };
   }
   await db.removeRecipeImages([current.imagePath]);
   return { status: "ok", deleted: true };
