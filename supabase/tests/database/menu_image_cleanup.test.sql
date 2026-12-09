@@ -19,6 +19,11 @@ select
   household_id::text || '/b0000000-0000-0000-0000-0000000000a1/11111111-1111-4111-8111-111111111111.webp'
 from cleanup_ids;
 
+-- item-images はダッシュボードで作る運用のためテスト環境には無い（rls_household_storage.test.sql と同じく用意する）
+insert into storage.buckets (id, name, public)
+values ('item-images', 'item-images', false)
+on conflict (id) do nothing;
+
 insert into storage.objects (bucket_id, name, owner_id, created_at)
 select bucket_id, (select household_id::text from cleanup_ids) || name, 'b0000000-0000-0000-0000-00000000000a', created_at
 from (values
