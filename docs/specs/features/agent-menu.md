@@ -159,15 +159,35 @@ Muse や dots などの AI エージェントに献立を考えてもらう機�
 ベース URL: `${SUPABASE_URL}/functions/v1/menu-api`
 認証: `Authorization: Bearer hkp_<token>`（`verify_jwt = false`。関数内でトークンを検証）
 
-| メソッド・パス                       | 内容                                                                                                   |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `GET  /menu-api/inventory`           | 在庫一覧（`id, name, quantity, unit, expiry_date, item_type`）。献立作りの材料にする。未アーカイブのみ |
-| `GET  /menu-api/menus?from=&to=`     | 期間の献立（最大 31 日）。3.1 の形式 + 各レシピ・食材の `id`、`cooked_at`                              |
-| `PUT  /menu-api/menus`               | 3.1 の形式で登録（枠単位の置き換え）。`200 { "imported": { "days": n, "recipes": m }, "linked": k }`   |
-| `DELETE /menu-api/menus?date=&slot=` | その日（slot 指定時はその枠）の献立を削除                                                              |
+| メソッド・パス                        | 内容                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET  /menu-api/inventory`            | 在庫一覧（`id, name, quantity, unit, expiry_date, item_type`）。献立作りの材料にする。未アーカイブのみ |
+| `GET  /menu-api/menus?from=&to=`      | 期間の献立（最大 31 日）。3.1 の形式 + 各レシピ・食材の `id`、`cooked_at`                              |
+| `PUT  /menu-api/menus`                | 3.1 の形式で登録（枠単位の置き換え）。`200 { "imported": { "days": n, "recipes": m }, "linked": k }`   |
+| `DELETE /menu-api/menus?date=&slot=`  | その日（slot 指定時はその枠）の献立を削除                                                              |
+| `PUT  /menu-api/recipes/{id}/image`   | レシピ画像の登録・差し替え（§3.2.1）                                                                   |
+| `DELETE /menu-api/recipes/{id}/image` | レシピ画像の削除。`200 { "deleted": true \| false }`（画像が無ければ false）                           |
 
 エラー: 401（トークンなし・無効・失効）、400（検証エラー、`{ error, issues: [{path, message}] }`）、
 404（パス不明）、405、429（レート制限: 1 トークンあたり 60 リクエスト/分）、500。
+
+- `PUT /menus` の応答には、書き込んだ枠のレシピ `recipes: [{ id, date, slot, position, name }]` も含める（画像登録に使う id を渡すため）。
+  並びは日付 → 朝昼夜 → 位置。取り込み後の取得に失敗したときは 500 にせず `recipes` を省く（再送でレシピが作り直され id が変わるのを避ける）
+- `GET /menus` の各レシピには `has_image`（画像の有無）を付ける。画像そのもの・パスは返さない
+
+#### 3.2.1 レシピ画像（v1.20.2）
+
+エージェントが生成した画像をそのまま登録する。
+
+- 本文は次のどちらか
+  - 画像そのもの（`Content-Type: image/jpeg | image/png | image/webp | application/octet-stream`）
+  - JSON `{ "data": "<base64>" }`（`application/json`。標準 / URL-safe base64、`data:image/...;base64,` 付き、改行混じりも可）
+- 形式は Content-Type ではなく先頭バイトで判定する（JPEG / PNG / WebP のみ）。5MB まで（バケットの上限と同じ）。再エンコードはしない
+- URL を渡して関数に取りに行かせる形は受け付けない（任意の URL を取得すると SSRF の口になるため）
+- 応答: `200 { "recipe_id", "content_type", "size" }`。
+  エラー: 400（空・base64 不正・`data` なし）、404（レシピがない / 他の household）、409（同時に別の更新があった）、413（5MB 超）、415（未対応の Content-Type / 形式）
+- 保存の手順はアプリの hook と同じ（§4.6）: 現在の `image_path` を読む → 新しいキーへ上書きなしでアップロード →
+  `image_path` が読んだ値のままなら更新 → 失敗・競合なら新オブジェクトを消し、成功なら旧オブジェクトを消す
 
 ### 3.3 画面・ルート
 
@@ -343,7 +363,7 @@ atoms / molecules / organisms にはすべて `.stories.tsx` と単体テスト�
     猶予時間はアップロード直後でまだ `image_path` を更新していないオブジェクトを消さないため
   - 関数は 500 件ずつ Storage API で削除し、1 回の実行で最大 20 バッチ（残りは翌日）
   - アプリからの写真削除・差し替え・レシピ削除では従来どおりその場でも消す（掃除は取りこぼしの回収）
-- API（`menu-api`）・取り込み JSON は画像を扱わない（アプリからのみ登録）
+- API（`menu-api`）は `PUT|DELETE /recipes/{id}/image` で画像を扱う（§3.2.1、v1.20.2）。取り込み JSON（貼り付け画面）は画像を扱わない
 
 ### 4.4 テスト
 
@@ -383,6 +403,7 @@ frontend は 4.3 の型・hook のシグネチャを前提に実装する。back
     `DELETE /menus` は `{ deleted: n }` を返す。本文は 1MB まで（超えたら 413）。Zod の任意項目は `null` も受け付ける
   - Edge Function は `db.ts`（service role のデータアクセス。全クエリに `household_id` 条件）を分け、handler はそのインターフェース越しに呼ぶ（テストで差し替え）
 - 2026-12-09: レシピ 1 品ごとの画像（§4.6）を追加
+- 2026-12-09: エージェント API から画像を登録・削除できるようにした（§3.2.1）。`PUT /menus` の応答にレシピ id、`GET /menus` に `has_image` を追加
 - 2026-12-09: レビュー対応（#1323）
   - `useCookMenuRecipe` の戻り値に `cookedAtFailed`（在庫を減らした後の `cooked_at` 記録失敗。throw せずキャッシュも更新する）と
     `unconsumedIngredientIds`（紐づいているが `consume_amount` が無く減らさなかった食材）を追加。消費対象があったのに全件失敗したときは `cooked_at` を記録しない

@@ -6,10 +6,15 @@ import {
   MenuImportRejectedError,
   type MenuRecipeOut,
   type MenuRecipeRecord,
+  type MenuRecipeSummary,
 } from "./db.ts";
+import { readImageInput } from "./image.ts";
+import { deleteRecipeImage, replaceRecipeImage } from "./recipe-image.ts";
 import {
+  isUuid,
   MEAL_SLOTS,
   type MealSlot,
+  type MenuImportPayload,
   parseDateRange,
   parseDeleteTarget,
   parseMenuImportPayload,
@@ -23,6 +28,7 @@ import {
  *   verify_jwt = false（supabase/config.toml）で、関数内でトークンを検証する。
  * - データアクセスは service role。RLS が効かないため、db.ts の全クエリに household_id 条件を付ける。
  * - レート制限: 1 トークンあたり 60 リクエスト/分（agent_api_check_rate_limit）。
+ * - レシピ画像: `PUT|DELETE /recipes/{id}/image`（§4.6。本文は画像そのもの or JSON の base64）。
  */
 
 const corsHeaders = {
@@ -43,21 +49,38 @@ const jsonResponse = (body: unknown, status = 200, extraHeaders: HeadersInit = {
 const badRequest = (error: string, issues: ValidationIssue[] = []): Response =>
   jsonResponse({ error, issues }, 400);
 
-type Route = "inventory" | "menus";
+type RouteName = "inventory" | "menus" | "recipeImage";
 
-const ALLOWED_METHODS: Record<Route, readonly string[]> = {
+export type Route =
+  | { name: "inventory" }
+  | { name: "menus" }
+  | { name: "recipeImage"; recipeId: string };
+
+const ALLOWED_METHODS: Record<RouteName, readonly string[]> = {
   inventory: ["GET"],
   menus: ["GET", "PUT", "DELETE"],
+  recipeImage: ["PUT", "DELETE"],
 };
 
-/** `/functions/v1/menu-api/menus` や `/menu-api/menus` から `menus` を取り出す。 */
+/**
+ * `/functions/v1/menu-api/menus` や `/menu-api/menus` からルートを取り出す。
+ * `/recipes/{uuid}/image` はレシピ画像。uuid でなければ null（404）。
+ */
 export const resolveRoute = (pathname: string): Route | null => {
   const parts = pathname.split("/").filter(Boolean);
   const base = parts.lastIndexOf("menu-api");
   const rest = base >= 0 ? parts.slice(base + 1) : parts;
-  if (rest.length !== 1) return null;
-  const [route] = rest;
-  return route === "inventory" || route === "menus" ? route : null;
+  if (rest.length === 1) {
+    const [route] = rest;
+    if (route === "inventory") return { name: "inventory" };
+    if (route === "menus") return { name: "menus" };
+    return null;
+  }
+  if (rest.length === 3 && rest[0] === "recipes" && rest[2] === "image") {
+    const recipeId = rest[1] ?? "";
+    return isUuid(recipeId) ? { name: "recipeImage", recipeId: recipeId.toLowerCase() } : null;
+  }
+  return null;
 };
 
 interface MenuDayOut {
@@ -123,13 +146,17 @@ export const createHandler =
       const url = new URL(req.url);
       const route = resolveRoute(url.pathname);
       if (!route) return jsonResponse({ error: "Not found" }, 404);
-      if (!ALLOWED_METHODS[route].includes(req.method)) {
+      if (!ALLOWED_METHODS[route.name].includes(req.method)) {
         return jsonResponse({ error: "Method not allowed" }, 405, {
-          Allow: ALLOWED_METHODS[route].join(", "),
+          Allow: ALLOWED_METHODS[route.name].join(", "),
         });
       }
 
-      if (route === "inventory") {
+      if (route.name === "recipeImage") {
+        return await handleRecipeImage(req, db, agent.householdId, route.recipeId);
+      }
+
+      if (route.name === "inventory") {
         const items = await db.listInventory(agent.householdId);
         return jsonResponse({ items });
       }
@@ -168,9 +195,11 @@ export const createHandler =
           payload.value,
           agent.name,
         );
+        const recipes = await listWrittenRecipes(db, agent.householdId, payload.value);
         return jsonResponse({
           imported: { days: result.days, recipes: result.recipes },
           linked: result.linked,
+          ...(recipes ? { recipes } : {}),
         });
       } catch (error) {
         if (error instanceof MenuImportRejectedError) {
@@ -183,6 +212,67 @@ export const createHandler =
       return jsonResponse({ error: "Internal server error" }, 500);
     }
   };
+
+/**
+ * 画像を続けて登録できるよう、書き込んだ枠のレシピを日付 → 枠（朝昼夜）→ 位置の順で返す。
+ * 取り込みはコミット済みなので、この取得に失敗しても 500 にはせず recipes を省く
+ * （500 を見たエージェントが再送すると、レシピが作り直されて id が変わるため）。
+ */
+const listWrittenRecipes = async (
+  db: MenuApiDb,
+  householdId: string,
+  payload: MenuImportPayload,
+): Promise<MenuRecipeSummary[] | null> => {
+  const written = new Set(
+    payload.days.flatMap((day) =>
+      MEAL_SLOTS.filter((slot) => day.meals[slot] !== undefined).map(
+        (slot) => `${day.date}:${slot}`,
+      ),
+    ),
+  );
+  try {
+    const summaries = await db.listRecipeSummaries(
+      householdId,
+      payload.days.map((day) => day.date),
+    );
+    return summaries
+      .filter((recipe) => written.has(`${recipe.date}:${recipe.slot}`))
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot) ||
+          a.position - b.position,
+      );
+  } catch (error) {
+    console.error("[menu-api] failed to list imported recipes", error);
+    return null;
+  }
+};
+
+const handleRecipeImage = async (
+  req: Request,
+  db: MenuApiDb,
+  householdId: string,
+  recipeId: string,
+): Promise<Response> => {
+  if (req.method === "DELETE") {
+    const result = await deleteRecipeImage(db, householdId, recipeId);
+    if (result.status === "not_found") return jsonResponse({ error: "Recipe not found" }, 404);
+    if (result.status === "conflict") return jsonResponse({ error: "conflict" }, 409);
+    return jsonResponse({ deleted: result.deleted });
+  }
+
+  const input = await readImageInput(req);
+  if (!input.ok) return jsonResponse({ error: input.error }, input.status);
+  const result = await replaceRecipeImage(db, householdId, recipeId, input.bytes, input.image);
+  if (result.status === "not_found") return jsonResponse({ error: "Recipe not found" }, 404);
+  if (result.status === "conflict") return jsonResponse({ error: "conflict" }, 409);
+  return jsonResponse({
+    recipe_id: recipeId,
+    content_type: input.image.contentType,
+    size: input.bytes.byteLength,
+  });
+};
 
 let cachedDb: MenuApiDb | null = null;
 

@@ -15,7 +15,9 @@ interface Response {
   error: { message: string; code?: string } | null;
 }
 
-const createFakeClient = (responses: { table?: Response; rpc?: Response } = {}) => {
+const createFakeClient = (
+  responses: { table?: Response; rpc?: Response; storage?: Response } = {},
+) => {
   const calls: Call[] = [];
   const tableResponse = responses.table ?? { data: [], error: null };
   const rpcResponse = responses.rpc ?? { data: null, error: null };
@@ -27,9 +29,24 @@ const createFakeClient = (responses: { table?: Response; rpc?: Response } = {}) 
         calls.push({ table, method, args });
         return builder;
       };
-    for (const method of ["select", "eq", "is", "gte", "lte", "order", "range", "delete"]) {
+    for (const method of [
+      "select",
+      "eq",
+      "is",
+      "in",
+      "gte",
+      "lte",
+      "order",
+      "range",
+      "delete",
+      "update",
+    ]) {
       builder[method] = chain(method);
     }
+    builder.maybeSingle = () => {
+      calls.push({ table, method: "maybeSingle", args: [] });
+      return Promise.resolve(tableResponse);
+    };
     builder.then = (resolve: (v: Response) => void, reject?: (e: unknown) => void) =>
       Promise.resolve(tableResponse).then(resolve, reject);
     return builder;
@@ -38,8 +55,21 @@ const createFakeClient = (responses: { table?: Response; rpc?: Response } = {}) 
     calls.push({ table: `rpc:${fn}`, method: "rpc", args: [args] });
     return Promise.resolve(rpcResponse);
   };
+  const storageResponse = responses.storage ?? { data: {}, error: null };
+  const storage = {
+    from: (bucket: string) => ({
+      upload: (...args: unknown[]) => {
+        calls.push({ table: `storage:${bucket}`, method: "upload", args });
+        return Promise.resolve(storageResponse);
+      },
+      remove: (...args: unknown[]) => {
+        calls.push({ table: `storage:${bucket}`, method: "remove", args });
+        return Promise.resolve(storageResponse);
+      },
+    }),
+  };
   // deno-lint-ignore no-explicit-any
-  return { client: { from, rpc } as any, calls };
+  return { client: { from, rpc, storage } as any, calls };
 };
 
 const hasEq = (calls: Call[], table: string, column: string, value: unknown) =>
@@ -223,4 +253,131 @@ Deno.test("checkRateLimit - fails closed on RPC error", async () => {
     allowed: true,
     retryAfterSeconds: 0,
   });
+});
+
+Deno.test("listMenus - has_image reflects image_path without exposing it", async () => {
+  const base = {
+    planned_date: "2026-12-09",
+    meal_slot: "dinner",
+    position: 0,
+    name: "鮭",
+    description: null,
+    servings: null,
+    steps: [],
+    source: null,
+    cooked_at: null,
+    menu_recipe_ingredients: [],
+  };
+  const { client, calls } = createFakeClient({
+    table: {
+      data: [
+        { ...base, id: "r1", image_path: "hh-1/r1/a.webp" },
+        { ...base, id: "r2", image_path: null },
+      ],
+      error: null,
+    },
+  });
+  const records = await createSupabaseMenuApiDb(client).listMenus(
+    "hh-1",
+    "2026-12-09",
+    "2026-12-09",
+  );
+  assert.deepStrictEqual(
+    records.map((r) => [r.id, r.has_image]),
+    [
+      ["r1", true],
+      ["r2", false],
+    ],
+  );
+  assert.ok(!("image_path" in (records[0] as unknown as Record<string, unknown>)));
+  assert.ok(calls.some((c) => c.method === "select" && String(c.args[0]).includes("image_path")));
+});
+
+Deno.test("listRecipeSummaries - household filter and dates, no query for empty dates", async () => {
+  const { client, calls } = createFakeClient({
+    table: {
+      data: [
+        { id: "r1", planned_date: "2026-12-09", meal_slot: "dinner", position: 0, name: "鮭" },
+      ],
+      error: null,
+    },
+  });
+  const db = createSupabaseMenuApiDb(client);
+  assert.deepStrictEqual(await db.listRecipeSummaries("hh-1", ["2026-12-09"]), [
+    { id: "r1", date: "2026-12-09", slot: "dinner", position: 0, name: "鮭" },
+  ]);
+  assert.ok(hasEq(calls, "menu_recipes", "household_id", "hh-1"));
+  assert.ok(
+    calls.some(
+      (c) => c.method === "in" && c.args[0] === "planned_date" && Array.isArray(c.args[1]),
+    ),
+  );
+  const before = calls.length;
+  assert.deepStrictEqual(await db.listRecipeSummaries("hh-1", []), []);
+  assert.strictEqual(calls.length, before);
+});
+
+Deno.test("getRecipeImagePath - household filter, null when the recipe is missing", async () => {
+  const found = createFakeClient({ table: { data: { image_path: "hh-1/r1/a.png" }, error: null } });
+  assert.deepStrictEqual(
+    await createSupabaseMenuApiDb(found.client).getRecipeImagePath("hh-1", "r1"),
+    { imagePath: "hh-1/r1/a.png" },
+  );
+  assert.ok(hasEq(found.calls, "menu_recipes", "household_id", "hh-1"));
+  assert.ok(hasEq(found.calls, "menu_recipes", "id", "r1"));
+
+  const missing = createFakeClient({ table: { data: null, error: null } });
+  assert.strictEqual(
+    await createSupabaseMenuApiDb(missing.client).getRecipeImagePath("hh-1", "r1"),
+    null,
+  );
+});
+
+Deno.test("updateRecipeImagePath - conditional on the expected path and household", async () => {
+  const fromNull = createFakeClient({ table: { data: [{ id: "r1" }], error: null } });
+  assert.strictEqual(
+    await createSupabaseMenuApiDb(fromNull.client).updateRecipeImagePath("hh-1", "r1", null, "p"),
+    true,
+  );
+  assert.ok(hasEq(fromNull.calls, "menu_recipes", "household_id", "hh-1"));
+  assert.ok(
+    fromNull.calls.some(
+      (c) => c.method === "is" && c.args[0] === "image_path" && c.args[1] === null,
+    ),
+  );
+
+  const fromOld = createFakeClient({ table: { data: [], error: null } });
+  assert.strictEqual(
+    await createSupabaseMenuApiDb(fromOld.client).updateRecipeImagePath("hh-1", "r1", "old", null),
+    false,
+  );
+  assert.ok(hasEq(fromOld.calls, "menu_recipes", "image_path", "old"));
+  assert.ok(
+    fromOld.calls.some(
+      (c) => c.method === "update" && (c.args[0] as Record<string, unknown>).image_path === null,
+    ),
+  );
+});
+
+Deno.test("uploadRecipeImage / removeRecipeImages - menu-images bucket, no upsert", async () => {
+  const { client, calls } = createFakeClient();
+  const db = createSupabaseMenuApiDb(client);
+  await db.uploadRecipeImage("hh-1/r1/a.png", new Uint8Array([1]), "image/png");
+  const upload = calls.find((c) => c.method === "upload");
+  assert.strictEqual(upload?.table, "storage:menu-images");
+  assert.deepStrictEqual(upload?.args[2], { contentType: "image/png", upsert: false });
+
+  await db.removeRecipeImages(["hh-1/r1/a.png"]);
+  assert.deepStrictEqual(calls.find((c) => c.method === "remove")?.args, [["hh-1/r1/a.png"]]);
+
+  const failing = createFakeClient({ storage: { data: null, error: { message: "denied" } } });
+  await assert.rejects(
+    createSupabaseMenuApiDb(failing.client).uploadRecipeImage(
+      "p",
+      new Uint8Array([1]),
+      "image/png",
+    ),
+  );
+  // 削除失敗は throw しない（日次の掃除で回収する）
+  await createSupabaseMenuApiDb(failing.client).removeRecipeImages(["p"]);
 });
