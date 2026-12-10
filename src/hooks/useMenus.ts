@@ -217,18 +217,42 @@ export interface CookMenuRecipeParams {
   force?: boolean;
 }
 
+/** 在庫に紐づき、かつ消費量（consume_amount）がある食材か */
+const isDeductible = (
+  ingredient: MenuIngredient,
+): ingredient is MenuIngredient & { item_id: string; consume_amount: number } =>
+  ingredient.item_id !== null &&
+  ingredient.consume_amount !== null &&
+  ingredient.consume_amount > 0;
+
+/**
+ * 紐づけた在庫アイテムが一覧に無い（削除済み）食材の ID（#1334）。
+ * 在庫はソフトデリートのため `item_id` は残り続ける。
+ */
+export const findMissingLinkedIngredientIds = (
+  recipe: MenuRecipe,
+  itemsById: Record<string, Item | undefined>,
+): string[] =>
+  recipe.ingredients
+    .filter((ingredient) => ingredient.item_id !== null && !itemsById[ingredient.item_id])
+    .map((ingredient) => ingredient.id);
+
 /**
  * 献立レシピを既存 `executeRecipe` が受け取る `RecipeWithItems` に変換する。
  * 在庫に紐づき、かつ消費量（consume_amount）がある食材だけを対象にする。
+ * `itemsById` を渡すと、紐づけ先の在庫が見つからない（削除済み）食材も除く（#1334）。
  */
-export const toExecutableRecipe = (recipe: MenuRecipe): RecipeWithItems => ({
+export const toExecutableRecipe = (
+  recipe: MenuRecipe,
+  itemsById?: Record<string, Item | undefined>,
+): RecipeWithItems => ({
   id: recipe.id,
   user_id: "",
   name: recipe.name,
   created_at: "",
   updated_at: "",
   items: recipe.ingredients.flatMap((ingredient) =>
-    ingredient.item_id && ingredient.consume_amount !== null && ingredient.consume_amount > 0
+    isDeductible(ingredient) && (itemsById === undefined || itemsById[ingredient.item_id])
       ? [
           {
             id: ingredient.id,
@@ -247,6 +271,8 @@ export interface CookMenuRecipeResult extends ExecuteRecipeResult {
   cookedAtFailed: boolean;
   /** 在庫に紐づいているが consume_amount が無いため減らさなかった食材の ID */
   unconsumedIngredientIds: string[];
+  /** 紐づけた在庫が削除済みのため減らさなかった食材の ID（#1334） */
+  missingItemIngredientIds: string[];
 }
 
 /**
@@ -262,17 +288,19 @@ export const cookMenuRecipe = async ({
   force = false,
 }: CookMenuRecipeParams): Promise<CookMenuRecipeResult> => {
   requireOnline();
-  const executable = toExecutableRecipe(recipe);
+  const executable = toExecutableRecipe(recipe, itemsById);
   const result = await executeRecipe({ recipe: executable, itemsById, force });
+  const missingItemIngredientIds = findMissingLinkedIngredientIds(recipe, itemsById);
+  const missing = new Set(missingItemIngredientIds);
   const unconsumedIngredientIds = recipe.ingredients
-    .filter((i) => i.item_id && !(i.consume_amount !== null && i.consume_amount > 0))
+    .filter((i) => i.item_id && !missing.has(i.id) && !isDeductible(i))
     .map((i) => i.id);
   const allFailed =
     executable.items.length > 0 &&
     result.consumedItemIds.length === 0 &&
     result.failedItemIds.length > 0;
   if (result.status !== "executed" || allFailed) {
-    return { ...result, cookedAtFailed: false, unconsumedIngredientIds };
+    return { ...result, cookedAtFailed: false, unconsumedIngredientIds, missingItemIngredientIds };
   }
 
   let cookedAtFailed = false;
@@ -286,7 +314,7 @@ export const cookMenuRecipe = async ({
   } catch {
     cookedAtFailed = true;
   }
-  return { ...result, cookedAtFailed, unconsumedIngredientIds };
+  return { ...result, cookedAtFailed, unconsumedIngredientIds, missingItemIngredientIds };
 };
 
 export const useCookMenuRecipe = () => {

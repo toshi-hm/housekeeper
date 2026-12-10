@@ -43,6 +43,11 @@ export const Unlinked: Story = {
   args: { ingredient: ingredientWithoutItem },
 };
 
+/** 紐づけ先の在庫が削除済み（#1334） */
+export const LinkedItemMissing: Story = {
+  args: { ingredient: ingredientWithItem, isLinkedItemMissing: true },
+};
+
 export const Saving: Story = {
   args: { ingredient: ingredientWithItem, linkedItem: salmonItem, isSaving: true },
 };

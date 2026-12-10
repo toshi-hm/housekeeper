@@ -23,6 +23,8 @@ interface MenuIngredientRowProps {
     Item,
     "name" | "units" | "content_amount" | "content_unit" | "opened_remaining"
   >;
+  /** 紐づけ先の在庫が削除済み（在庫一覧に無い）。在庫一覧の取得前は false にする（#1334） */
+  isLinkedItemMissing?: boolean;
   isSaving?: boolean;
   onSaveQuantity: (values: MenuIngredientQuantityValues) => void;
   onOpenLinkPicker: () => void;
@@ -55,6 +57,7 @@ const resolveStockStatus = (
 export const MenuIngredientRow = ({
   ingredient,
   linkedItem,
+  isLinkedItemMissing = false,
   isSaving = false,
   onSaveQuantity,
   onOpenLinkPicker,
@@ -180,7 +183,13 @@ export const MenuIngredientRow = ({
             className="mt-0.5 inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           >
             <Link2 className="h-3 w-3" aria-hidden="true" />
-            <span>{t("linkedItem", { name: linkedItem?.name ?? "—" })}</span>
+            {isLinkedItemMissing ? (
+              <span className="rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-destructive">
+                {t("linkedItemMissing")}
+              </span>
+            ) : (
+              <span>{t("linkedItem", { name: linkedItem?.name ?? "—" })}</span>
+            )}
             {status ? (
               <span
                 className={cn(
