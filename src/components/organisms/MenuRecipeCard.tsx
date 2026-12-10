@@ -141,16 +141,23 @@ export const MenuRecipeCard = ({
       setDialog(null);
       if (result.failedItemIds.length > 0) {
         toast(t("cookPartial", { count: result.failedItemIds.length }), "warning");
-      } else if (result.missingItemIngredientIds.length > 0) {
-        toast(
-          t("cookSuccessMissingItem", { count: result.missingItemIngredientIds.length }),
-          "warning",
-        );
-      } else if (result.unconsumedIngredientIds.length > 0) {
-        toast(
-          t("cookSuccessNotDeducted", { count: result.unconsumedIngredientIds.length }),
-          "warning",
-        );
+      } else if (
+        result.missingItemIngredientIds.length > 0 ||
+        result.unconsumedIngredientIds.length > 0
+      ) {
+        // 削除済み在庫・減らす量未設定はそれぞれ独立した「減らしていない」理由なので両方伝える
+        if (result.missingItemIngredientIds.length > 0) {
+          toast(
+            t("cookSuccessMissingItem", { count: result.missingItemIngredientIds.length }),
+            "warning",
+          );
+        }
+        if (result.unconsumedIngredientIds.length > 0) {
+          toast(
+            t("cookSuccessNotDeducted", { count: result.unconsumedIngredientIds.length }),
+            "warning",
+          );
+        }
       } else {
         toast(t("cookSuccess"), "success");
       }

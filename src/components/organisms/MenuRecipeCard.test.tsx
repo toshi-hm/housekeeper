@@ -186,6 +186,30 @@ describe("MenuRecipeCard", () => {
     );
   });
 
+  it("削除済み在庫と減らす量未設定の食材が両方あれば、両方の警告 toast を出す (#1334)", async () => {
+    cookMutateAsync.mockImplementationOnce(async () => ({
+      ...executed,
+      missingItemIngredientIds: ["ing-salmon"],
+      unconsumedIngredientIds: ["ing-other"],
+    }));
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith(
+        i18n.t("menu:cookSuccessMissingItem", { count: 1 }),
+        "warning",
+      );
+      expect(toastMock).toHaveBeenCalledWith(
+        i18n.t("menu:cookSuccessNotDeducted", { count: 1 }),
+        "warning",
+      );
+    });
+    expect(toastMock).not.toHaveBeenCalledWith(i18n.t("menu:cookSuccess"), "success");
+  });
+
   it("在庫一覧に無いアイテムに紐づいた食材は削除済みと表示する (#1334)", () => {
     const { getByText } = render(
       <MenuRecipeCard recipe={salmonRecipe} items={[]} defaultExpanded />,
