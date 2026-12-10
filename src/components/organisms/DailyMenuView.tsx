@@ -47,7 +47,7 @@ export const DailyMenuView = ({ date, today, onDateChange }: DailyMenuViewProps)
   const { t: tCommon } = useTranslation("common");
   const qc = useQueryClient();
   const { data: menuDay, isLoading, isError, refetch } = useMenuDay(date);
-  const { data: items = [] } = useItems();
+  const { data: items = [], isSuccess: itemsLoaded } = useItems();
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const prevDate = addDaysToKey(date, -1);
@@ -125,7 +125,12 @@ export const DailyMenuView = ({ date, today, onDateChange }: DailyMenuViewProps)
           {MEAL_SLOTS.map((slot) => (
             <MenuMealSection key={slot} slot={slot} isEmpty={menuDay[slot].length === 0}>
               {menuDay[slot].map((recipe) => (
-                <MenuRecipeCard key={recipe.id} recipe={recipe} items={items} />
+                <MenuRecipeCard
+                  key={recipe.id}
+                  recipe={recipe}
+                  items={items}
+                  itemsLoaded={itemsLoaded}
+                />
               ))}
             </MenuMealSection>
           ))}

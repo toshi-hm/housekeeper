@@ -35,6 +35,8 @@ interface MenuRecipeCardProps {
   recipe: MenuRecipe;
   /** 在庫アイテム（未アーカイブ）。紐づけ表示・在庫確認・ピッカーの候補に使う */
   items: Item[];
+  /** 在庫一覧を取得済みか。取得前は削除済み判定をせず「作った」も押せない（#1334） */
+  itemsLoaded?: boolean;
   /** 最初から展開しておくか */
   defaultExpanded?: boolean;
 }
@@ -49,7 +51,12 @@ type PendingDialog =
  * 献立レシピ 1 件。折りたたみ・食材（量の編集・在庫の紐づけ）・手順・
  * 「作った」（在庫不足の確認つき）・削除を持つ（agent-menu.md §2.2）。
  */
-export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuRecipeCardProps) => {
+export const MenuRecipeCard = ({
+  recipe,
+  items,
+  itemsLoaded = true,
+  defaultExpanded = false,
+}: MenuRecipeCardProps) => {
   const { t, i18n } = useTranslation("menu");
   const { toast } = useToast();
   const detailsId = useId();
@@ -134,6 +141,11 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
       setDialog(null);
       if (result.failedItemIds.length > 0) {
         toast(t("cookPartial", { count: result.failedItemIds.length }), "warning");
+      } else if (result.missingItemIngredientIds.length > 0) {
+        toast(
+          t("cookSuccessMissingItem", { count: result.missingItemIngredientIds.length }),
+          "warning",
+        );
       } else if (result.unconsumedIngredientIds.length > 0) {
         toast(
           t("cookSuccessNotDeducted", { count: result.unconsumedIngredientIds.length }),
@@ -316,6 +328,11 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
                     key={ingredient.id}
                     ingredient={ingredient}
                     linkedItem={ingredient.item_id ? itemsById[ingredient.item_id] : undefined}
+                    isLinkedItemMissing={
+                      itemsLoaded &&
+                      ingredient.item_id !== null &&
+                      itemsById[ingredient.item_id] === undefined
+                    }
                     isSaving={savingIngredientId === ingredient.id}
                     onSaveQuantity={(values) => handleSaveQuantity(ingredient, values)}
                     onOpenLinkPicker={() => setPickerIngredientId(ingredient.id)}
@@ -363,7 +380,11 @@ export const MenuRecipeCard = ({ recipe, items, defaultExpanded = false }: MenuR
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <Button className="min-h-11" onClick={handleCookClick} disabled={isCooking}>
+            <Button
+              className="min-h-11"
+              onClick={handleCookClick}
+              disabled={isCooking || !itemsLoaded}
+            >
               {isCooking ? (
                 <Spinner className="mr-2 h-4 w-4" />
               ) : (

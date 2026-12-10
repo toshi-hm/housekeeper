@@ -37,6 +37,24 @@ describe("MenuIngredientRow", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("紐づけ先の在庫が削除済みなら、その旨を出して紐づけし直せる (#1334)", async () => {
+    const onOpenLinkPicker = mock(() => {});
+    const { container, getByText, getByRole, queryByText } = render(
+      <MenuIngredientRow
+        ingredient={ingredientWithItem}
+        isLinkedItemMissing
+        onSaveQuantity={() => {}}
+        onOpenLinkPicker={onOpenLinkPicker}
+      />,
+      { wrapper },
+    );
+    expect(getByText(i18n.t("menu:linkedItemMissing"))).toBeDefined();
+    expect(queryByText(i18n.t("menu:linkedItem", { name: "—" }))).toBeNull();
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:changeLink", { name: "鮭" }) }));
+    expect(onOpenLinkPicker).toHaveBeenCalledTimes(1);
+    await expectNoA11yViolations(container);
+  });
+
   it("紐づいた食材は作ったときに在庫から減らす量を在庫アイテムの単位で出す", () => {
     const { getByText } = render(
       <MenuIngredientRow

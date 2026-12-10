@@ -30,6 +30,7 @@ const executed: CookMenuRecipeResult = {
   logInsertFailed: false,
   cookedAtFailed: false,
   unconsumedIngredientIds: [],
+  missingItemIngredientIds: [],
 };
 
 const blocked: CookMenuRecipeResult = {
@@ -41,6 +42,7 @@ const blocked: CookMenuRecipeResult = {
   logInsertFailed: false,
   cookedAtFailed: false,
   unconsumedIngredientIds: [],
+  missingItemIngredientIds: [],
 };
 
 let toastMock: ReturnType<typeof mock>;
@@ -164,6 +166,41 @@ describe("MenuRecipeCard", () => {
         "warning",
       ),
     );
+  });
+
+  it("紐づけ先の在庫が削除済みで減らさなかった食材があれば、件数を toast で伝える (#1334)", async () => {
+    cookMutateAsync.mockImplementationOnce(async () => ({
+      ...executed,
+      missingItemIngredientIds: ["ing-salmon"],
+    }));
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        i18n.t("menu:cookSuccessMissingItem", { count: 1 }),
+        "warning",
+      ),
+    );
+  });
+
+  it("在庫一覧に無いアイテムに紐づいた食材は削除済みと表示する (#1334)", () => {
+    const { getByText } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={[]} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(getByText(i18n.t("menu:linkedItemMissing"))).toBeDefined();
+  });
+
+  it("在庫一覧の取得前は削除済み表示をせず「作った」も押せない (#1334)", () => {
+    const { getByRole, queryByText } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={[]} itemsLoaded={false} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(queryByText(i18n.t("menu:linkedItemMissing"))).toBeNull();
+    expect(getByRole("button", { name: i18n.t("menu:cook") }).hasAttribute("disabled")).toBe(true);
   });
 
   it("作った記録の保存に失敗したら（cookedAtFailed）警告 toast を出す", async () => {

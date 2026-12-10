@@ -81,6 +81,7 @@ const {
   cookMenuRecipe,
   deleteMenuRecipe,
   fetchMenuDay,
+  findMissingLinkedIngredientIds,
   importMenuPlan,
   menuDayQueryKey,
   toExecutableRecipe,
@@ -312,6 +313,38 @@ describe("toExecutableRecipe", () => {
       { id: "i1", recipe_id: "r1", item_id: "item-1", amount: 2, created_at: "" },
     ]);
   });
+
+  test("itemsById を渡すと紐づけ先が見つからない食材を除く (#1334)", () => {
+    const recipe = menuRecipe({
+      ingredients: [
+        {
+          id: "i1",
+          recipe_id: "r1",
+          position: 0,
+          name: "鮭",
+          quantity: 2,
+          unit: "切れ",
+          item_id: "item-1",
+          consume_amount: 2,
+        },
+        {
+          id: "i2",
+          recipe_id: "r1",
+          position: 1,
+          name: "卵",
+          quantity: 1,
+          unit: "個",
+          item_id: "deleted-item",
+          consume_amount: 1,
+        },
+      ],
+    });
+
+    expect(toExecutableRecipe(recipe, { "item-1": item() }).items).toEqual([
+      { id: "i1", recipe_id: "r1", item_id: "item-1", amount: 2, created_at: "" },
+    ]);
+    expect(findMissingLinkedIngredientIds(recipe, { "item-1": item() })).toEqual(["i2"]);
+  });
 });
 
 describe("cookMenuRecipe", () => {
@@ -389,10 +422,46 @@ describe("cookMenuRecipe", () => {
           },
         ],
       }),
-      itemsById: {},
+      itemsById: { "item-9": item({ id: "item-9", name: "塩" }) },
     });
     expect(result.unconsumedIngredientIds).toEqual(["i9"]);
+    expect(result.missingItemIngredientIds).toEqual([]);
     expect(result.cookedAtFailed).toBe(false);
+  });
+
+  test("紐づけ先の在庫が削除済みなら不足扱いせず missingItemIngredientIds に入れて記録する (#1334)", async () => {
+    const result = await cookMenuRecipe({
+      recipe: menuRecipe({
+        ingredients: [
+          {
+            id: "i1",
+            recipe_id: "r1",
+            position: 0,
+            name: "鮭",
+            quantity: 2,
+            unit: "切れ",
+            item_id: "deleted-item",
+            consume_amount: 2,
+          },
+          {
+            id: "i2",
+            recipe_id: "r1",
+            position: 1,
+            name: "塩",
+            quantity: null,
+            unit: null,
+            item_id: "deleted-item-2",
+            consume_amount: null,
+          },
+        ],
+      }),
+      itemsById: {},
+    });
+    expect(result.status).toBe("executed");
+    expect(result.shortages).toEqual([]);
+    expect(result.missingItemIngredientIds).toEqual(["i1", "i2"]);
+    expect(result.unconsumedIngredientIds).toEqual([]);
+    expect(callLog.some((c) => c.table === "menu_recipes" && c.method === "update")).toBe(true);
   });
 
   test("消費対象があったのに全件失敗したら cooked_at を記録しない", async () => {
