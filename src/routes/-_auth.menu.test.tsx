@@ -127,6 +127,20 @@ describe("/menu ルート", () => {
     expect(shownDate(container)).toBe("2026-12-09");
   });
 
+  it("開いたまま日付をまたぐと、タブ復帰時に新しい今日を表示する (#1335)", async () => {
+    setSystemTime(new Date("2026-12-20T14:00:00Z")); // JST 12/20 23:00
+    const { container, findByRole } = setup("/menu");
+    await findByRole("heading", { level: 1 });
+    expect(shownDate(container)).toBe("2026-12-20");
+
+    setSystemTime(new Date("2026-12-21T00:00:00Z")); // JST 12/21 09:00
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(shownDate(container)).toBe("2026-12-21"));
+    expect(useMenuDaySpy).toHaveBeenCalledWith("2026-12-21");
+  });
+
   it("< > ボタンで URL の date が前日・翌日になる", async () => {
     const { getByRole, findByRole, searchDate, container } = setup("/menu?date=2026-12-10");
     await findByRole("heading", { level: 1 });

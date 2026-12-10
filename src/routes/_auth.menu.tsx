@@ -7,7 +7,8 @@ import { z } from "zod";
 import { DailyMenuView } from "@/components/organisms/DailyMenuView";
 import { MenuImportDialog } from "@/components/organisms/MenuImportDialog";
 import { Button } from "@/components/ui/button";
-import { isValidDateKey, todayJst } from "@/lib/menuFormat";
+import { useTodayJst } from "@/hooks/useTodayJst";
+import { isValidDateKey } from "@/lib/menuFormat";
 
 /** `?date=YYYY-MM-DD`。省略・不正な値は undefined（= 今日、JST）にする。 */
 export const menuSearchSchema = z.object({
@@ -25,7 +26,8 @@ export const MenuPage = () => {
   const navigate = useNavigate();
   const [importOpen, setImportOpen] = useState(false);
 
-  const today = todayJst();
+  // 開いたまま日付をまたいでも「今日」を更新する（#1335）
+  const today = useTodayJst();
   const date = search.date ?? today;
 
   const goTo = (next: string) => {
