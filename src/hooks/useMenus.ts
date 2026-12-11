@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { LOTS_KEY } from "@/hooks/useItemLots";
 import { removeMenuRecipeImageFiles } from "@/hooks/useMenuRecipeImage";
 import { executeRecipe, type ExecuteRecipeResult } from "@/hooks/useRecipes";
+import { QUERY_KEY as SHOPPING_QUERY_KEY, upsertShoppingItem } from "@/hooks/useShoppingList";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast-context";
@@ -19,6 +20,7 @@ import {
   type MenuRecipe,
 } from "@/types/menu";
 import type { RecipeWithItems } from "@/types/recipe";
+import type { UpsertShoppingItemInput } from "@/types/shopping";
 import type { Json } from "@/types/supabase";
 
 /**
@@ -374,6 +376,60 @@ export const useImportMenuPlan = () => {
     mutationFn: importMenuPlan,
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: MENUS_KEY });
+    },
+    onError,
+  });
+};
+
+export interface AddMenuShoppingItemsParams {
+  items: readonly { name: string; linkedItemId: string | null }[];
+  /** 買い物リストの行に付けるメモ（例: 「献立: 鮭の塩焼き」） */
+  note: string | null;
+}
+
+export interface AddMenuShoppingItemsResult {
+  added: number;
+  failed: number;
+}
+
+/**
+ * 献立の不足食材を買い物リスト（未購入）へ追加する（#1336）。既存の `upsertShoppingItem` を
+ * 1 件ずつ呼ぶため、同名・同じ在庫の未購入行があれば新規作成せず統合される。
+ * 一部だけ失敗しても続け、件数で返す（オフラインは最初に throw）。
+ */
+export const createAddMenuShoppingItems =
+  (upsert: (input: UpsertShoppingItemInput) => Promise<unknown>) =>
+  async ({ items, note }: AddMenuShoppingItemsParams): Promise<AddMenuShoppingItemsResult> => {
+    requireOnline();
+    let added = 0;
+    let failed = 0;
+    // 同じ行への並行マージ競合を避けるため順番に処理する
+    for (const item of items) {
+      try {
+        await upsert({
+          name: item.name,
+          desired_units: 1,
+          note,
+          linked_item_id: item.linkedItemId,
+        });
+        added++;
+      } catch (error) {
+        if (error instanceof OfflineError) throw error;
+        failed++;
+      }
+    }
+    return { added, failed };
+  };
+
+const addMenuShoppingItems = createAddMenuShoppingItems(upsertShoppingItem);
+
+export const useAddMenuShoppingItems = () => {
+  const qc = useQueryClient();
+  const onError = useMenuMutationErrorToast();
+  return useMutation({
+    mutationFn: addMenuShoppingItems,
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: [SHOPPING_QUERY_KEY] });
     },
     onError,
   });

@@ -1,0 +1,188 @@
+import { ShoppingCart, X } from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Spinner } from "@/components/atoms/Spinner";
+import { Button } from "@/components/ui/button";
+import { useDialogA11y } from "@/hooks/useDialogA11y";
+import {
+  isDefaultSelectedCandidate,
+  type MenuShoppingCandidate,
+  type MenuShoppingReason,
+} from "@/lib/menuShopping";
+import { cn } from "@/lib/utils";
+
+interface MenuShoppingSheetProps {
+  open: boolean;
+  /** レシピ名（見出しに使う） */
+  recipeName: string;
+  candidates: MenuShoppingCandidate[];
+  isSaving?: boolean;
+  /** 選んだ候補（`key`）を買い物リストへ追加する */
+  onSubmit: (keys: string[]) => void;
+  onClose: () => void;
+}
+
+const REASON_KEY = {
+  short: "shoppingReasonShort",
+  missing: "shoppingReasonMissing",
+  unlinked: "shoppingReasonUnlinked",
+} as const satisfies Record<MenuShoppingReason, string>;
+
+type SheetBodyProps = Omit<MenuShoppingSheetProps, "open">;
+
+const SheetBody = ({
+  recipeName,
+  candidates,
+  isSaving = false,
+  onSubmit,
+  onClose,
+}: SheetBodyProps) => {
+  const { t } = useTranslation("menu");
+  const { t: tCommon } = useTranslation("common");
+  const baseId = useId();
+  const titleId = `${baseId}-title`;
+  const descriptionId = `${baseId}-description`;
+  const containerRef = useDialogA11y<HTMLDivElement>({
+    open: true,
+    onClose,
+    disableClose: isSaving,
+  });
+  const [selected, setSelected] = useState<ReadonlySet<string>>(
+    () => new Set(candidates.filter(isDefaultSelectedCandidate).map((c) => c.key)),
+  );
+
+  const toggle = (key: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    // 追加済みの候補は選べないが、念のため除く
+    const keys = candidates
+      .filter((c) => !c.alreadyPlanned && selected.has(c.key))
+      .map((c) => c.key);
+    if (keys.length > 0) onSubmit(keys);
+  };
+
+  const selectedCount = candidates.filter((c) => !c.alreadyPlanned && selected.has(c.key)).length;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center"
+      onClick={() => !isSaving && onClose()}
+    >
+      <div
+        ref={containerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+        tabIndex={-1}
+        className="flex max-h-[85vh] w-full flex-col rounded-t-2xl bg-background p-4 shadow-xl sm:max-w-md sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-2 flex items-start justify-between gap-2">
+          <h2 id={titleId} className="text-lg font-bold">
+            {t("shoppingSheetTitle", { name: recipeName })}
+          </h2>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-11 w-11 shrink-0"
+            onClick={onClose}
+            disabled={isSaving}
+            aria-label={tCommon("close")}
+          >
+            <X className="h-5 w-5" />
+          </Button>
+        </div>
+        <p id={descriptionId} className="mb-4 text-sm text-muted-foreground">
+          {t("shoppingSheetDescription")}
+        </p>
+
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <fieldset className="min-h-0 flex-1 overflow-y-auto">
+            <legend className="sr-only">{t("shoppingSheetLegend")}</legend>
+            <ul className="divide-y rounded-md border">
+              {candidates.map((candidate) => {
+                const inputId = `${baseId}-${candidate.key}`;
+                const checked = !candidate.alreadyPlanned && selected.has(candidate.key);
+                return (
+                  <li key={candidate.key}>
+                    <label
+                      htmlFor={inputId}
+                      className={cn(
+                        "flex min-h-11 w-full items-center gap-3 px-4 py-2 text-sm",
+                        candidate.alreadyPlanned
+                          ? "cursor-not-allowed text-muted-foreground"
+                          : "cursor-pointer hover:bg-muted/50",
+                      )}
+                    >
+                      <input
+                        id={inputId}
+                        type="checkbox"
+                        className="h-5 w-5 shrink-0 accent-primary"
+                        checked={checked}
+                        disabled={candidate.alreadyPlanned || isSaving}
+                        onChange={() => toggle(candidate.key)}
+                      />
+                      <span className="min-w-0 flex-1 truncate font-medium">{candidate.name}</span>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                          candidate.alreadyPlanned
+                            ? "bg-muted text-muted-foreground"
+                            : candidate.reason === "unlinked"
+                              ? "bg-muted text-foreground"
+                              : "bg-destructive/10 text-destructive",
+                        )}
+                      >
+                        {candidate.alreadyPlanned
+                          ? t("shoppingAlreadyPlanned")
+                          : t(REASON_KEY[candidate.reason])}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={onClose}
+              disabled={isSaving}
+            >
+              {tCommon("cancel")}
+            </Button>
+            <Button type="submit" className="min-h-11" disabled={selectedCount === 0 || isSaving}>
+              {isSaving ? (
+                <Spinner className="mr-2 h-4 w-4" />
+              ) : (
+                <ShoppingCart className="mr-2 h-4 w-4" aria-hidden="true" />
+              )}
+              {t("shoppingSheetSubmit", { count: selectedCount })}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * 献立の不足食材を選んで買い物リストへ追加するシート（#1336）。
+ * 不足・在庫削除済みの食材は最初から選択し、未紐づけの食材（調味料など）は選択しない。
+ * すでに買い物リストにある食材は「追加済み」として選べない。
+ * props のみで動く表示 molecule。開くたびに選択状態を初期化するため、開いている間だけ中身をマウントする。
+ */
+export const MenuShoppingSheet = ({ open, ...rest }: MenuShoppingSheetProps) =>
+  open ? <SheetBody {...rest} /> : null;

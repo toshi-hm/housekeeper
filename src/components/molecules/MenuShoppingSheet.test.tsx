@@ -1,0 +1,108 @@
+import { fireEvent, render } from "@testing-library/react";
+import { describe, expect, it, mock } from "bun:test";
+import { type ReactNode } from "react";
+import { I18nextProvider } from "react-i18next";
+
+import type { MenuShoppingCandidate } from "@/lib/menuShopping";
+
+import i18n from "../../lib/i18n";
+import { expectNoA11yViolations } from "../../test/a11y";
+import { MenuShoppingSheet } from "./MenuShoppingSheet";
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <I18nextProvider i18n={i18n}>{children}</I18nextProvider>
+);
+
+const candidates: MenuShoppingCandidate[] = [
+  { key: "egg", name: "卵", linkedItemId: "item-egg", reason: "short", alreadyPlanned: false },
+  { key: "salmon", name: "鮭", linkedItemId: null, reason: "missing", alreadyPlanned: false },
+  { key: "salt", name: "塩", linkedItemId: null, reason: "unlinked", alreadyPlanned: false },
+  { key: "milk", name: "牛乳", linkedItemId: "item-milk", reason: "short", alreadyPlanned: true },
+];
+
+const renderSheet = (props: Partial<Parameters<typeof MenuShoppingSheet>[0]> = {}) => {
+  const onSubmit = mock((keys: string[]) => keys.length);
+  const onClose = mock(() => {});
+  const utils = render(
+    <MenuShoppingSheet
+      open
+      recipeName="親子丼"
+      candidates={candidates}
+      onSubmit={onSubmit}
+      onClose={onClose}
+      {...props}
+    />,
+    { wrapper },
+  );
+  return { ...utils, onSubmit, onClose };
+};
+
+const checkbox = (getByRole: ReturnType<typeof render>["getByRole"], name: string) =>
+  getByRole("checkbox", { name: new RegExp(name) }) as HTMLInputElement;
+
+describe("MenuShoppingSheet", () => {
+  it("open=false なら何も描画しない", () => {
+    const { container } = render(
+      <MenuShoppingSheet
+        open={false}
+        recipeName="親子丼"
+        candidates={candidates}
+        onSubmit={() => {}}
+        onClose={() => {}}
+      />,
+      { wrapper },
+    );
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("不足・在庫削除済みは選択済み、未紐づけは未選択、追加済みは選べない", async () => {
+    const { getByRole, getByText, baseElement } = renderSheet();
+    expect(
+      getByRole("dialog", { name: i18n.t("menu:shoppingSheetTitle", { name: "親子丼" }) }),
+    ).toBeDefined();
+    expect(checkbox(getByRole, "卵").checked).toBe(true);
+    expect(checkbox(getByRole, "鮭").checked).toBe(true);
+    expect(checkbox(getByRole, "塩").checked).toBe(false);
+    expect(checkbox(getByRole, "牛乳").checked).toBe(false);
+    expect(checkbox(getByRole, "牛乳").disabled).toBe(true);
+    expect(getByText(i18n.t("menu:shoppingAlreadyPlanned"))).toBeDefined();
+    expect(getByText(i18n.t("menu:shoppingReasonMissing"))).toBeDefined();
+    expect(getByText(i18n.t("menu:shoppingReasonUnlinked"))).toBeDefined();
+    await expectNoA11yViolations(baseElement);
+  });
+
+  it("選択を切り替えて、選んだ候補の key で onSubmit する", () => {
+    const { getByRole, onSubmit } = renderSheet();
+    fireEvent.click(checkbox(getByRole, "鮭"));
+    fireEvent.click(checkbox(getByRole, "塩"));
+    fireEvent.click(
+      getByRole("button", { name: i18n.t("menu:shoppingSheetSubmit", { count: 2 }) }),
+    );
+    expect(onSubmit).toHaveBeenCalledWith(["egg", "salt"]);
+  });
+
+  it("何も選んでいなければ追加ボタンは押せない", () => {
+    const { getByRole, onSubmit } = renderSheet();
+    fireEvent.click(checkbox(getByRole, "卵"));
+    fireEvent.click(checkbox(getByRole, "鮭"));
+    const submit = getByRole("button", {
+      name: i18n.t("menu:shoppingSheetSubmit", { count: 0 }),
+    }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.closest("form")!);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("キャンセルで onClose、保存中は閉じられない", () => {
+    const { getByRole, onClose, unmount } = renderSheet();
+    fireEvent.click(getByRole("button", { name: i18n.t("common:cancel") }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const saving = renderSheet({ isSaving: true });
+    expect(
+      (saving.getByRole("button", { name: i18n.t("common:cancel") }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(checkbox(saving.getByRole, "卵").disabled).toBe(true);
+  });
+});
