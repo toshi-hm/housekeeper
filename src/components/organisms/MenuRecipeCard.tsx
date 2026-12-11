@@ -203,7 +203,9 @@ export const MenuRecipeCard = ({
         items: targets,
         note: t("shoppingNote", { name: recipe.name }),
       });
-      setShoppingOpen(false);
+      // 失敗分があれば開いたままにする。成功分は買い物リストの再取得で「追加済み」になり、
+      // 失敗分だけが選択されたまま残るので、そのまま押し直せる
+      if (result.failed === 0) setShoppingOpen(false);
       if (result.added > 0) toast(t("shoppingAddSuccess", { count: result.added }), "success");
       if (result.failed > 0) toast(t("shoppingAddFailed", { count: result.failed }), "warning");
     } catch {
