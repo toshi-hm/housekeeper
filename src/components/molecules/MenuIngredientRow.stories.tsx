@@ -35,6 +35,11 @@ export const Short: Story = {
   args: { ingredient: ingredientWithItem, linkedItem: { ...salmonItem, units: 1 } },
 };
 
+/** この食材だけなら足りるが、同じ在庫を使う他の食材と合わせると足りない（#1341） */
+export const ShortWithOtherIngredients: Story = {
+  args: { ingredient: ingredientWithItem, linkedItem: salmonItem, requiredAmount: 4 },
+};
+
 export const NoConsumeAmount: Story = {
   args: { ingredient: { ...ingredientWithItem, consume_amount: null }, linkedItem: salmonItem },
 };

@@ -25,6 +25,7 @@ import {
   useUpdateMenuIngredient,
 } from "@/hooks/useMenus";
 import { formatMenuAmount, formatMenuDateTime } from "@/lib/menuFormat";
+import { sumConsumeAmountByItemId } from "@/lib/menuStock";
 import { useToast } from "@/lib/toast-context";
 import { cn } from "@/lib/utils";
 import type { Item } from "@/types/item";
@@ -79,6 +80,8 @@ export const MenuRecipeCard = ({
   const itemsById: Record<string, Item | undefined> = Object.fromEntries(
     items.map((item) => [item.id, item]),
   );
+  // 同じ在庫を複数の食材で使う場合、行の在庫表示も合計で判定する（#1341）
+  const requiredByItemId = sumConsumeAmountByItemId(recipe.ingredients);
   const pickerIngredient =
     recipe.ingredients.find((ingredient) => ingredient.id === pickerIngredientId) ?? null;
   const cookedAtLabel = recipe.cooked_at
@@ -339,6 +342,9 @@ export const MenuRecipeCard = ({
                       itemsLoaded &&
                       ingredient.item_id !== null &&
                       itemsById[ingredient.item_id] === undefined
+                    }
+                    requiredAmount={
+                      ingredient.item_id ? requiredByItemId.get(ingredient.item_id) : undefined
                     }
                     isSaving={savingIngredientId === ingredient.id}
                     onSaveQuantity={(values) => handleSaveQuantity(ingredient, values)}
