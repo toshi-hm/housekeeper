@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { ChefHat, ChevronDown, ShoppingCart, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,12 +15,15 @@ import {
 import { MenuShoppingSheet } from "@/components/molecules/MenuShoppingSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { ConsumeItemUndo } from "@/hooks/useConsumeItem";
 import {
   useDeleteMenuRecipeImage,
   useSignedMenuRecipeImage,
   useUploadMenuRecipeImage,
 } from "@/hooks/useMenuRecipeImage";
 import {
+  invalidateAfterMenuCook,
+  undoCookMenuRecipe,
   type UpdateMenuIngredientInput,
   useAddMenuShoppingItems,
   useCookMenuRecipe,
@@ -27,9 +31,11 @@ import {
   useUpdateMenuIngredient,
 } from "@/hooks/useMenus";
 import { useShoppingList } from "@/hooks/useShoppingList";
+import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { formatMenuAmount, formatMenuDateTime } from "@/lib/menuFormat";
 import { buildMenuShoppingCandidates } from "@/lib/menuShopping";
 import { sumConsumeAmountByItemId } from "@/lib/menuStock";
+import { ConcurrentUpdateError, OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
 import { cn } from "@/lib/utils";
 import type { Item } from "@/types/item";
@@ -45,6 +51,15 @@ interface MenuRecipeCardProps {
   /** 最初から展開しておくか */
   defaultExpanded?: boolean;
 }
+
+interface CookUndoPayload {
+  consumeUndos: ConsumeItemUndo[];
+  consumedItemIds: string[];
+  previousCookedAt: string | null;
+}
+
+/** 「作った」直後に取り消せる時間（#1342） */
+const COOK_UNDO_DURATION_MS = 8000;
 
 type PendingDialog =
   | { kind: "delete" }
@@ -63,7 +78,9 @@ export const MenuRecipeCard = ({
   defaultExpanded = false,
 }: MenuRecipeCardProps) => {
   const { t, i18n } = useTranslation("menu");
+  const { t: tCommon } = useTranslation("common");
   const { toast } = useToast();
+  const qc = useQueryClient();
   const detailsId = useId();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [dialog, setDialog] = useState<PendingDialog | null>(null);
@@ -79,6 +96,40 @@ export const MenuRecipeCard = ({
   const uploadImage = useUploadMenuRecipeImage();
   const deleteImage = useDeleteMenuRecipeImage();
   const addShoppingItems = useAddMenuShoppingItems();
+  // 「作った」の取り消し（#1342）: 成功 toast の「元に戻す」で在庫と作った記録を戻す
+  const cookUndo = useUndoableAction<CookUndoPayload>({
+    durationMs: COOK_UNDO_DURATION_MS,
+    message: () => t("cookSuccess"),
+    undoLabel: tCommon("undo"),
+    onUndo: async (_id, payload) => {
+      try {
+        await undoCookMenuRecipe({
+          recipeId: recipe.id,
+          consumeUndos: payload.consumeUndos,
+          previousCookedAt: payload.previousCookedAt,
+          // 途中で失敗したら、再試行（toast の「元に戻す」を押し直す）では残りだけを戻す。
+          // payload は useUndoableAction が保持している同じオブジェクトなので、ここで書き換える
+          onConsumeUndone: (undone) => {
+            payload.consumeUndos = payload.consumeUndos.filter((undo) => undo !== undone);
+          },
+        });
+        toast(tCommon("undoSuccess"), "success");
+      } catch (error) {
+        toast(
+          error instanceof OfflineError
+            ? tCommon("offlineError")
+            : error instanceof ConcurrentUpdateError
+              ? t("cookUndoConflict")
+              : tCommon("unknownError"),
+          "error",
+        );
+        throw error;
+      } finally {
+        // 途中まで戻した場合もあるため、成否にかかわらず取り直す
+        await invalidateAfterMenuCook(qc, payload.consumedItemIds);
+      }
+    },
+  });
   // 展開中だけ買い物リスト（未購入）を読む（追加済みの判定用。#1336）
   const { data: plannedShoppingItems, isSuccess: isShoppingLoaded } = useShoppingList("planned", {
     enabled: expanded,
@@ -195,6 +246,13 @@ export const MenuRecipeCard = ({
             "warning",
           );
         }
+      } else if (!result.cookedAtFailed) {
+        // 在庫も作った記録も揃って保存できたときだけ取り消しを出す
+        cookUndo.start(crypto.randomUUID(), {
+          consumeUndos: result.consumeUndos,
+          consumedItemIds: result.consumedItemIds,
+          previousCookedAt: recipe.cooked_at,
+        });
       } else {
         toast(t("cookSuccess"), "success");
       }
