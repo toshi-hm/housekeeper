@@ -267,7 +267,7 @@ describe("MenuRecipeCard", () => {
       ...salmonRecipe,
       ingredients: [{ ...ingredientWithItem, consume_amount: 5 }, ingredientWithoutItem],
     };
-    const { getByRole } = render(
+    const { getByRole, queryByRole } = render(
       <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
       { wrapper: Wrapper },
     );
@@ -294,6 +294,8 @@ describe("MenuRecipeCard", () => {
       items: [{ name: "鮭", linkedItemId: "item-salmon" }],
       note: i18n.t("menu:shoppingNote", { name: recipe.name }),
     });
+    // すべて追加できたらシートを閉じる
+    await waitFor(() => expect(queryByRole("dialog")).toBeNull());
   });
 
   it("一部の追加に失敗したら警告 toast も出す (#1336)", async () => {
@@ -320,6 +322,8 @@ describe("MenuRecipeCard", () => {
         "warning",
       ),
     );
+    // 失敗分を押し直せるようにシートは開いたまま
+    expect(getByRole("dialog")).toBeDefined();
   });
 
   it("すでに買い物リストにある食材は「追加済み」で選べない (#1336)", () => {
