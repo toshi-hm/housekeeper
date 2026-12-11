@@ -107,6 +107,11 @@ export const MenuRecipeCard = ({
           recipeId: recipe.id,
           consumeUndos: payload.consumeUndos,
           previousCookedAt: payload.previousCookedAt,
+          // 途中で失敗したら、再試行（toast の「元に戻す」を押し直す）では残りだけを戻す。
+          // payload は useUndoableAction が保持している同じオブジェクトなので、ここで書き換える
+          onConsumeUndone: (undone) => {
+            payload.consumeUndos = payload.consumeUndos.filter((undo) => undo !== undone);
+          },
         });
         toast(tCommon("undoSuccess"), "success");
       } catch (error) {

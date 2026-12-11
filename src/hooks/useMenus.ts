@@ -364,6 +364,11 @@ export interface UndoCookMenuRecipeParams {
   consumeUndos: readonly ConsumeItemUndo[];
   /** 「作った」前の cooked_at（作り直しなら前回の日時、初回なら null）に戻す */
   previousCookedAt: string | null;
+  /**
+   * 1 件戻すたびに呼ぶ。途中で失敗して再試行するとき、戻し済みの分を `consumeUndos` から
+   * 外して残りだけを戻せるようにするため（戻し済みの分は照合が合わず必ず競合になる）。
+   */
+  onConsumeUndone?: (undo: ConsumeItemUndo) => void;
 }
 
 /**
@@ -373,10 +378,16 @@ export interface UndoCookMenuRecipeParams {
  */
 export const createUndoCookMenuRecipe =
   (undoConsume: (undo: ConsumeItemUndo) => Promise<void>) =>
-  async ({ recipeId, consumeUndos, previousCookedAt }: UndoCookMenuRecipeParams): Promise<void> => {
+  async ({
+    recipeId,
+    consumeUndos,
+    previousCookedAt,
+    onConsumeUndone,
+  }: UndoCookMenuRecipeParams): Promise<void> => {
     requireOnline();
     for (const undo of [...consumeUndos].reverse()) {
       await undoConsume(undo);
+      onConsumeUndone?.(undo);
     }
     const { error } = await supabase
       .from("menu_recipes")

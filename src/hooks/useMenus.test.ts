@@ -609,6 +609,27 @@ describe("createUndoCookMenuRecipe (#1342)", () => {
     ]);
   });
 
+  test("戻せた分を 1 件ずつ通知する（再試行で戻し済みの分を飛ばすため）", async () => {
+    const first = lotUndo("lot-a", 2);
+    const second = lotUndo("lot-b", 1);
+    const undone: unknown[] = [];
+    let call = 0;
+    const undoConsume = mock(async () => {
+      call++;
+      if (call === 2) throw new Error("conflict");
+    });
+    await expect(
+      createUndoCookMenuRecipe(undoConsume)({
+        recipeId: "r1",
+        consumeUndos: [first, second],
+        previousCookedAt: null,
+        onConsumeUndone: (undo) => undone.push(undo),
+      }),
+    ).rejects.toThrow("conflict");
+    // 逆順なので second が先に戻り、first で失敗
+    expect(undone).toEqual([second]);
+  });
+
   test("在庫を動かしていなくても cooked_at は戻す（初回なら null）", async () => {
     const undoConsume = mock(async () => {});
     await createUndoCookMenuRecipe(undoConsume)({

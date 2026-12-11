@@ -220,11 +220,13 @@ describe("MenuRecipeCard", () => {
     await waitFor(() =>
       expect(toastMock).toHaveBeenCalledWith(i18n.t("common:undoSuccess"), "success"),
     );
-    expect(undoCookMock).toHaveBeenCalledWith({
-      recipeId: recipe.id,
-      consumeUndos: [consumeUndo],
-      previousCookedAt: "2026-12-07T10:00:00Z",
-    });
+    expect(undoCookMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipeId: recipe.id,
+        consumeUndos: [consumeUndo],
+        previousCookedAt: "2026-12-07T10:00:00Z",
+      }),
+    );
   });
 
   it("取り消しで在庫が変わっていたら（競合）その旨を toast で伝える (#1342)", async () => {
@@ -241,6 +243,45 @@ describe("MenuRecipeCard", () => {
     await waitFor(() =>
       expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookUndoConflict"), "error"),
     );
+  });
+
+  it("取り消しが途中で失敗したら、再試行では戻し済みの分を飛ばす (#1342)", async () => {
+    const second = { ...consumeUndo, lotId: "lot-2", unitsAfter: 0, unitsBefore: 1 };
+    cookMutateAsync.mockImplementation(async () => ({
+      ...executed,
+      consumeUndos: [consumeUndo, second],
+    }));
+    let attempt = 0;
+    undoCookMock.mockImplementation(
+      async (params: {
+        consumeUndos: (typeof consumeUndo)[];
+        onConsumeUndone?: (undo: typeof consumeUndo) => void;
+      }) => {
+        attempt++;
+        if (attempt === 1) {
+          // 在庫は 1 件（後に減らした second）だけ戻して、cooked_at の更新で失敗した想定
+          params.onConsumeUndone?.(params.consumeUndos[1]!);
+          throw new Error("network");
+        }
+      },
+    );
+    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(clickUndoInToast);
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("common:unknownError"), "error"),
+    );
+    // 再試行
+    await clickUndoInToast();
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("common:undoSuccess"), "success"),
+    );
+    const retryParams = undoCookMock.mock.calls[1]![0] as { consumeUndos: unknown[] };
+    expect(retryParams.consumeUndos).toEqual([consumeUndo]);
   });
 
   it("作った記録の保存に失敗したときは取り消しを出さない (#1342)", async () => {
