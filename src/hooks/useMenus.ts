@@ -421,7 +421,7 @@ export const createAddMenuShoppingItems =
     return { added, failed };
   };
 
-export const addMenuShoppingItems = createAddMenuShoppingItems(upsertShoppingItem);
+const addMenuShoppingItems = createAddMenuShoppingItems(upsertShoppingItem);
 
 export const useAddMenuShoppingItems = () => {
   const qc = useQueryClient();
