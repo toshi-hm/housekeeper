@@ -22,6 +22,7 @@
   "cookSuccessMissingItem_other": "Marked as cooked. {{count}} ingredients' linked stock was deleted, so their stock was not reduced",
   "cookSuccessNotDeducted_one": "Marked as cooked. {{count}} linked ingredient has no amount to deduct, so its stock was not reduced",
   "cookSuccessNotDeducted_other": "Marked as cooked. {{count}} linked ingredients have no amount to deduct, so their stock was not reduced",
+  "cookUndoConflict": "Could not undo because the stock changed in the meantime. Some ingredients may have been restored",
   "copied": "Copied",
   "copyEndpoint": "Copy endpoint",
   "copyFailed": "Could not copy",

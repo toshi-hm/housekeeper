@@ -200,6 +200,7 @@ describe("TodayMealPlanCard (#1035)", () => {
       failedItemIds: [],
       shortages: [],
       logInsertFailed: false,
+      consumeUndos: [],
     };
     const executeMutateAsync = mock(() => Promise.resolve(executeResult));
     spyOn(useMealPlansModule, "useExecuteMealPlan").mockReturnValue({

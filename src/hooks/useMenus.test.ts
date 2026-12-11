@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import type { Item } from "@/types/item";
 import type { MenuRecipe } from "@/types/menu";
@@ -80,6 +80,7 @@ mock.module("@/lib/supabase", () => ({
 const {
   cookMenuRecipe,
   createAddMenuShoppingItems,
+  createUndoCookMenuRecipe,
   deleteMenuRecipe,
   fetchMenuDay,
   findMissingLinkedIngredientIds,
@@ -100,6 +101,11 @@ beforeEach(() => {
   rpcResponse = { data: null, error: null };
   storageRemoveMock.mockClear();
   storageFromMock.mockClear();
+  setOnline(true);
+});
+
+// requireOnline のモックはファイルをまたいで残るため、オフラインのまま次のファイルへ漏らさない
+afterEach(() => {
   setOnline(true);
 });
 
@@ -566,5 +572,93 @@ describe("createAddMenuShoppingItems (#1336)", () => {
       }),
     ).rejects.toBeInstanceOf(TestOfflineError);
     expect(upsert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createUndoCookMenuRecipe (#1342)", () => {
+  const lotUndo = (lotId: string, unitsAfter: number) => ({
+    kind: "lot" as const,
+    itemId: "item-1",
+    lotId,
+    unitsBefore: unitsAfter + 1,
+    openedRemainingBefore: null,
+    openedAtBefore: null,
+    unitsAfter,
+    openedRemainingAfter: null,
+    logId: null,
+  });
+
+  test("消費を逆順に戻し、cooked_at を作る前の値に戻す", async () => {
+    const order: string[] = [];
+    const undoConsume = mock(async (undo: { lotId?: string }) => {
+      order.push(undo.lotId ?? "");
+    });
+    await createUndoCookMenuRecipe(undoConsume)({
+      recipeId: "r1",
+      consumeUndos: [lotUndo("lot-a", 2), lotUndo("lot-a", 1)],
+      previousCookedAt: "2026-12-07T10:00:00Z",
+    });
+    expect(undoConsume).toHaveBeenCalledTimes(2);
+    expect(
+      (undoConsume.mock.calls as unknown as [{ unitsAfter: number }][]).map(([u]) => u.unitsAfter),
+    ).toEqual([1, 2]);
+    expect(order).toEqual(["lot-a", "lot-a"]);
+    expect(callLog).toEqual([
+      { table: "menu_recipes", method: "update", args: [{ cooked_at: "2026-12-07T10:00:00Z" }] },
+      { table: "menu_recipes", method: "eq", args: ["id", "r1"] },
+    ]);
+  });
+
+  test("在庫を動かしていなくても cooked_at は戻す（初回なら null）", async () => {
+    const undoConsume = mock(async () => {});
+    await createUndoCookMenuRecipe(undoConsume)({
+      recipeId: "r1",
+      consumeUndos: [],
+      previousCookedAt: null,
+    });
+    expect(undoConsume).not.toHaveBeenCalled();
+    expect(callLog[0]).toEqual({
+      table: "menu_recipes",
+      method: "update",
+      args: [{ cooked_at: null }],
+    });
+  });
+
+  test("在庫を戻せなかったら cooked_at は戻さず throw する", async () => {
+    const undoConsume = mock(async () => {
+      throw new Error("conflict");
+    });
+    await expect(
+      createUndoCookMenuRecipe(undoConsume)({
+        recipeId: "r1",
+        consumeUndos: [lotUndo("lot-a", 1)],
+        previousCookedAt: null,
+      }),
+    ).rejects.toThrow("conflict");
+    expect(callLog.filter((c) => c.table === "menu_recipes")).toEqual([]);
+  });
+
+  test("cooked_at の更新に失敗したら throw する", async () => {
+    responseQueues.menu_recipes = [{ data: null, error: { message: "update failed" } }];
+    await expect(
+      createUndoCookMenuRecipe(mock(async () => {}))({
+        recipeId: "r1",
+        consumeUndos: [],
+        previousCookedAt: null,
+      }),
+    ).rejects.toThrow("update failed");
+  });
+
+  test("オフラインなら何もせず OfflineError", async () => {
+    setOnline(false);
+    const undoConsume = mock(async () => {});
+    await expect(
+      createUndoCookMenuRecipe(undoConsume)({
+        recipeId: "r1",
+        consumeUndos: [lotUndo("lot-a", 1)],
+        previousCookedAt: null,
+      }),
+    ).rejects.toBeInstanceOf(TestOfflineError);
+    expect(undoConsume).not.toHaveBeenCalled();
   });
 });

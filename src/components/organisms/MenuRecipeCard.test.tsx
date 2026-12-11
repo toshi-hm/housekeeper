@@ -9,6 +9,7 @@ import * as useMenuRecipeImageModule from "@/hooks/useMenuRecipeImage";
 import type { CookMenuRecipeResult } from "@/hooks/useMenus";
 import * as useMenusModule from "@/hooks/useMenus";
 import * as useShoppingListModule from "@/hooks/useShoppingList";
+import { ConcurrentUpdateError } from "@/lib/requireOnline";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 import type { ShoppingItem } from "@/types/shopping";
 
@@ -30,6 +31,7 @@ const executed: CookMenuRecipeResult = {
   failedItemIds: [],
   shortages: [],
   logInsertFailed: false,
+  consumeUndos: [],
   cookedAtFailed: false,
   unconsumedIngredientIds: [],
   missingItemIngredientIds: [],
@@ -42,6 +44,7 @@ const blocked: CookMenuRecipeResult = {
   failedItemIds: [],
   shortages: [{ item_id: "item-salmon", item_name: "鮭", required: 2, available: 1, unit: "切れ" }],
   logInsertFailed: false,
+  consumeUndos: [],
   cookedAtFailed: false,
   unconsumedIngredientIds: [],
   missingItemIngredientIds: [],
@@ -74,6 +77,7 @@ describe("MenuRecipeCard", () => {
   let uploadImageMutateAsync: ReturnType<typeof mock>;
   let deleteImageMutateAsync: ReturnType<typeof mock>;
   let addShoppingMutateAsync: ReturnType<typeof mock>;
+  let undoCookMock: ReturnType<typeof mock>;
   let spies: ReturnType<typeof spyOn>[];
 
   beforeEach(() => {
@@ -86,6 +90,7 @@ describe("MenuRecipeCard", () => {
     deleteImageMutateAsync = mock(async () => {});
     addShoppingMutateAsync = mock(async () => ({ added: 1, failed: 0 }));
     plannedShoppingItems = [];
+    undoCookMock = mock(async () => {});
     spies = [
       spyOn(useMenuRecipeImageModule, "useUploadMenuRecipeImage").mockReturnValue({
         mutateAsync: uploadImageMutateAsync,
@@ -113,6 +118,9 @@ describe("MenuRecipeCard", () => {
       spyOn(useMenusModule, "useUpdateMenuIngredient").mockReturnValue({
         mutateAsync: updateMutateAsync,
       } as unknown as ReturnType<typeof useMenusModule.useUpdateMenuIngredient>),
+      spyOn(useMenusModule, "undoCookMenuRecipe").mockImplementation(
+        undoCookMock as unknown as typeof useMenusModule.undoCookMenuRecipe,
+      ),
       spyOn(useMenusModule, "useAddMenuShoppingItems").mockReturnValue({
         mutateAsync: addShoppingMutateAsync,
         isPending: false,
@@ -158,13 +166,95 @@ describe("MenuRecipeCard", () => {
     );
     fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
     await waitFor(() =>
-      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookSuccess"), "success"),
+      expect(toastMock).toHaveBeenCalledWith(
+        i18n.t("menu:cookSuccess"),
+        "success",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: i18n.t("common:undo") }),
+        }),
+      ),
     );
     expect(toastMock).toHaveBeenCalledTimes(1);
     const [args] = cookMutateAsync.mock.calls[0] as [Record<string, unknown>];
     expect(args.recipe).toBe(recipe);
     expect(args.force).toBe(false);
     expect((args.itemsById as Record<string, unknown>)["item-salmon"]).toBeDefined();
+  });
+
+  const clickUndoInToast = async () => {
+    const call = toastMock.mock.calls.find(
+      (args: unknown[]) => args[0] === i18n.t("menu:cookSuccess"),
+    ) as [string, string, { action: { onClick: () => void } }] | undefined;
+    expect(call).toBeDefined();
+    call![2].action.onClick();
+  };
+
+  const consumeUndo = {
+    kind: "lot" as const,
+    itemId: "item-salmon",
+    lotId: "lot-1",
+    unitsBefore: 3,
+    openedRemainingBefore: null,
+    openedAtBefore: null,
+    unitsAfter: 1,
+    openedRemainingAfter: null,
+    logId: "log-1",
+  };
+
+  it("成功 toast の「元に戻す」で在庫と作った記録を戻す (#1342)", async () => {
+    cookMutateAsync.mockImplementation(async () => ({ ...executed, consumeUndos: [consumeUndo] }));
+    const recipe = {
+      ...salmonRecipe,
+      cooked_at: "2026-12-07T10:00:00Z",
+      ingredients: [ingredientWithItem],
+    };
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    // 作った済みなので確認ダイアログを経る
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cookAgainConfirm") }));
+    await waitFor(() => expect(cookMutateAsync).toHaveBeenCalled());
+    await waitFor(clickUndoInToast);
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("common:undoSuccess"), "success"),
+    );
+    expect(undoCookMock).toHaveBeenCalledWith({
+      recipeId: recipe.id,
+      consumeUndos: [consumeUndo],
+      previousCookedAt: "2026-12-07T10:00:00Z",
+    });
+  });
+
+  it("取り消しで在庫が変わっていたら（競合）その旨を toast で伝える (#1342)", async () => {
+    undoCookMock.mockImplementation(async () => {
+      throw new ConcurrentUpdateError();
+    });
+    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(clickUndoInToast);
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookUndoConflict"), "error"),
+    );
+  });
+
+  it("作った記録の保存に失敗したときは取り消しを出さない (#1342)", async () => {
+    cookMutateAsync.mockImplementation(async () => ({ ...executed, cookedAtFailed: true }));
+    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookedAtFailed"), "warning"),
+    );
+    expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookSuccess"), "success");
   });
 
   it("減らす量が未設定で減らさなかった食材があれば、件数を toast で伝える", async () => {

@@ -1,6 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
+import { type ConsumeItemUndo, undoConsumeItem } from "@/hooks/useConsumeItem";
 import { LOTS_KEY } from "@/hooks/useItemLots";
 import { removeMenuRecipeImageFiles } from "@/hooks/useMenuRecipeImage";
 import { executeRecipe, type ExecuteRecipeResult } from "@/hooks/useRecipes";
@@ -319,6 +320,28 @@ export const cookMenuRecipe = async ({
   return { ...result, cookedAtFailed, unconsumedIngredientIds, missingItemIngredientIds };
 };
 
+/** 「作った」とその取り消しの後に、献立と（在庫を動かしたなら）在庫まわりのキャッシュを更新する */
+export const invalidateAfterMenuCook = async (
+  qc: QueryClient,
+  consumedItemIds: readonly string[],
+): Promise<void> => {
+  await Promise.all([
+    qc.invalidateQueries({ queryKey: MENUS_KEY }),
+    // useExecuteRecipe と同じキー群（消費で在庫・ロット・消費履歴・買い物リストが変わる）
+    ...(consumedItemIds.length > 0
+      ? [
+          qc.invalidateQueries({ queryKey: ["items"] }),
+          qc.invalidateQueries({ queryKey: LOTS_KEY }),
+          qc.invalidateQueries({ queryKey: ["consumption-logs-all"] }),
+          ...consumedItemIds.map((itemId) =>
+            qc.invalidateQueries({ queryKey: ["consumption-logs", itemId] }),
+          ),
+          qc.invalidateQueries({ queryKey: ["shopping"] }),
+        ]
+      : []),
+  ]);
+};
+
 export const useCookMenuRecipe = () => {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -328,26 +351,41 @@ export const useCookMenuRecipe = () => {
     mutationFn: cookMenuRecipe,
     onSuccess: async (result) => {
       if (result.status !== "executed") return;
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: MENUS_KEY }),
-        // useExecuteRecipe と同じキー群（消費で在庫・ロット・消費履歴・買い物リストが変わる）
-        ...(result.consumedItemIds.length > 0
-          ? [
-              qc.invalidateQueries({ queryKey: ["items"] }),
-              qc.invalidateQueries({ queryKey: LOTS_KEY }),
-              qc.invalidateQueries({ queryKey: ["consumption-logs-all"] }),
-              ...result.consumedItemIds.map((itemId) =>
-                qc.invalidateQueries({ queryKey: ["consumption-logs", itemId] }),
-              ),
-              qc.invalidateQueries({ queryKey: ["shopping"] }),
-            ]
-          : []),
-      ]);
+      await invalidateAfterMenuCook(qc, result.consumedItemIds);
       if (result.logInsertFailed) toast(t("consumptionLogFailed"), "warning");
     },
     onError,
   });
 };
+
+export interface UndoCookMenuRecipeParams {
+  recipeId: string;
+  /** `cookMenuRecipe` の結果の `consumeUndos`（消費した順） */
+  consumeUndos: readonly ConsumeItemUndo[];
+  /** 「作った」前の cooked_at（作り直しなら前回の日時、初回なら null）に戻す */
+  previousCookedAt: string | null;
+}
+
+/**
+ * 「作った」の取り消し（#1342）。減らした在庫を後に減らしたものから順に戻し
+ * （同じ在庫を複数回減らした場合も、各回の楽観的排他制御の照合が合うように逆順にする）、
+ * cooked_at を「作った」前の値に戻す。途中で失敗（別の消費が入っていた等）したら throw する。
+ */
+export const createUndoCookMenuRecipe =
+  (undoConsume: (undo: ConsumeItemUndo) => Promise<void>) =>
+  async ({ recipeId, consumeUndos, previousCookedAt }: UndoCookMenuRecipeParams): Promise<void> => {
+    requireOnline();
+    for (const undo of [...consumeUndos].reverse()) {
+      await undoConsume(undo);
+    }
+    const { error } = await supabase
+      .from("menu_recipes")
+      .update({ cooked_at: previousCookedAt })
+      .eq("id", recipeId);
+    if (error) throw new Error(error.message);
+  };
+
+export const undoCookMenuRecipe = createUndoCookMenuRecipe(undoConsumeItem);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

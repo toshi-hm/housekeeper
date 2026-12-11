@@ -175,6 +175,13 @@ describe("executeRecipe", () => {
     expect(result.consumedItemIds).toEqual(["item-1", "item-2"]);
     expect(result.skippedItemIds).toEqual([]);
     expect(result.failedItemIds).toEqual([]);
+    // 取り消し用の情報を消費した順に返す（#1342）。ロットが無いので items を直接戻す形
+    expect(result.consumeUndos.map((u) => [u.kind, u.itemId, u.unitsBefore, u.unitsAfter])).toEqual(
+      [
+        ["direct", "item-1", 3, 2],
+        ["direct", "item-2", 2, 1],
+      ],
+    );
     // 1 pre-check select + 2 per-item consumeItem selects.
     expect(callLog.filter((c) => c.table === "item_lots" && c.method === "select")).toHaveLength(3);
   });

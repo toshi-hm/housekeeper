@@ -19,6 +19,7 @@
   "cookSuccess": "作った記録を付けました",
   "cookSuccessMissingItem_other": "作った記録を付けました。{{count}}件の食材は紐づけた在庫が削除されているため、在庫を減らしていません",
   "cookSuccessNotDeducted_other": "作った記録を付けました。在庫に紐づいた食材のうち{{count}}件は減らす量が未設定のため、在庫を減らしていません",
+  "cookUndoConflict": "在庫がほかの操作で変わっていたため、取り消せませんでした。一部の食材だけ戻っている場合があります",
   "copied": "コピーしました",
   "copyEndpoint": "エンドポイントをコピー",
   "copyFailed": "コピーできませんでした",

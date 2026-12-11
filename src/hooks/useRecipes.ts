@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { consumeItem } from "@/hooks/useConsumeItem";
+import { consumeItem, type ConsumeItemUndo } from "@/hooks/useConsumeItem";
 import { LOTS_KEY } from "@/hooks/useItemLots";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
@@ -175,6 +175,8 @@ export interface ExecuteRecipeResult {
   shortages: RecipeShortage[];
   /** いずれかのアイテムで消費は成功したが consumption_logs の insert に失敗した */
   logInsertFailed: boolean;
+  /** 消費した順の取り消し情報（`undoConsumeItem` で逆順に戻す。献立の「作った」取り消し #1342） */
+  consumeUndos: ConsumeItemUndo[];
 }
 
 interface ExecuteRecipeParams {
@@ -213,6 +215,7 @@ export const executeRecipe = async ({
       failedItemIds: [],
       shortages: stockCheck.shortages,
       logInsertFailed: false,
+      consumeUndos: [],
     };
   }
 
@@ -221,6 +224,7 @@ export const executeRecipe = async ({
   const skippedItemIds: string[] = [];
   const failedItemIds: string[] = [];
   let logInsertFailed = false;
+  const consumeUndos: ConsumeItemUndo[] = [];
 
   // consumeItem の戻り値（消費後の最新item）で都度更新していく作業用コピー。
   // #896: 同一 item_id がレシピ内に複数回登場する場合、2行目以降は呼び出し開始時
@@ -249,6 +253,7 @@ export const executeRecipe = async ({
       const result = await consumeItem({ item, deltaAmount: recipeItem.amount });
       currentItemsById[recipeItem.item_id] = result;
       consumedItemIds.push(recipeItem.item_id);
+      consumeUndos.push(result._undo);
       if (result._logInsertFailed) logInsertFailed = true;
     } catch {
       failedItemIds.push(recipeItem.item_id);
@@ -262,6 +267,7 @@ export const executeRecipe = async ({
     failedItemIds,
     shortages: stockCheck.shortages,
     logInsertFailed,
+    consumeUndos,
   };
 };
 
