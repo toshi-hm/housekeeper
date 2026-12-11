@@ -8,7 +8,9 @@ import { I18nextProvider } from "react-i18next";
 import * as useMenuRecipeImageModule from "@/hooks/useMenuRecipeImage";
 import type { CookMenuRecipeResult } from "@/hooks/useMenus";
 import * as useMenusModule from "@/hooks/useMenus";
+import * as useShoppingListModule from "@/hooks/useShoppingList";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
+import type { ShoppingItem } from "@/types/shopping";
 
 import i18n from "../../lib/i18n";
 import { expectNoA11yViolations } from "../../test/a11y";
@@ -47,6 +49,7 @@ const blocked: CookMenuRecipeResult = {
 
 let toastMock: ReturnType<typeof mock>;
 let signedUrlFails = false;
+let plannedShoppingItems: ShoppingItem[] = [];
 
 const Wrapper = ({ children }: { children: ReactNode }) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -70,6 +73,7 @@ describe("MenuRecipeCard", () => {
   let updateMutateAsync: ReturnType<typeof mock>;
   let uploadImageMutateAsync: ReturnType<typeof mock>;
   let deleteImageMutateAsync: ReturnType<typeof mock>;
+  let addShoppingMutateAsync: ReturnType<typeof mock>;
   let spies: ReturnType<typeof spyOn>[];
 
   beforeEach(() => {
@@ -80,6 +84,8 @@ describe("MenuRecipeCard", () => {
     updateMutateAsync = mock(async () => {});
     uploadImageMutateAsync = mock(async () => "hh-1/recipe-salmon.webp");
     deleteImageMutateAsync = mock(async () => {});
+    addShoppingMutateAsync = mock(async () => ({ added: 1, failed: 0 }));
+    plannedShoppingItems = [];
     spies = [
       spyOn(useMenuRecipeImageModule, "useUploadMenuRecipeImage").mockReturnValue({
         mutateAsync: uploadImageMutateAsync,
@@ -107,6 +113,17 @@ describe("MenuRecipeCard", () => {
       spyOn(useMenusModule, "useUpdateMenuIngredient").mockReturnValue({
         mutateAsync: updateMutateAsync,
       } as unknown as ReturnType<typeof useMenusModule.useUpdateMenuIngredient>),
+      spyOn(useMenusModule, "useAddMenuShoppingItems").mockReturnValue({
+        mutateAsync: addShoppingMutateAsync,
+        isPending: false,
+      } as unknown as ReturnType<typeof useMenusModule.useAddMenuShoppingItems>),
+      spyOn(useShoppingListModule, "useShoppingList").mockImplementation(
+        () =>
+          ({
+            data: plannedShoppingItems,
+            isSuccess: true,
+          }) as unknown as ReturnType<typeof useShoppingListModule.useShoppingList>,
+      ),
     ];
   });
 
@@ -233,6 +250,106 @@ describe("MenuRecipeCard", () => {
     );
     expect(getAllByText(i18n.t("menu:stockShort"))).toHaveLength(2);
     expect(queryByText(i18n.t("menu:stockEnough"))).toBeNull();
+  });
+
+  it("在庫が足りる食材だけなら「不足分を買い物リストへ」を出さない (#1336)", () => {
+    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
+    const { queryByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(queryByRole("button", { name: i18n.t("menu:addToShopping") })).toBeNull();
+  });
+
+  it("不足の食材を選んで買い物リストへ追加し、件数を toast で伝える (#1336)", async () => {
+    // 鮭は 3 切れ、5 切れ必要で不足。塩は未紐づけ（既定では選ばない）
+    const recipe = {
+      ...salmonRecipe,
+      ingredients: [{ ...ingredientWithItem, consume_amount: 5 }, ingredientWithoutItem],
+    };
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:addToShopping") }));
+    const dialog = getByRole("dialog");
+    expect((within(dialog).getByRole("checkbox", { name: /鮭/ }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect((within(dialog).getByRole("checkbox", { name: /塩/ }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: i18n.t("menu:shoppingSheetSubmit", { count: 1 }),
+      }),
+    );
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        i18n.t("menu:shoppingAddSuccess", { count: 1 }),
+        "success",
+      ),
+    );
+    expect(addShoppingMutateAsync).toHaveBeenCalledWith({
+      items: [{ name: "鮭", linkedItemId: "item-salmon" }],
+      note: i18n.t("menu:shoppingNote", { name: recipe.name }),
+    });
+  });
+
+  it("一部の追加に失敗したら警告 toast も出す (#1336)", async () => {
+    addShoppingMutateAsync.mockImplementation(async () => ({ added: 1, failed: 1 }));
+    const recipe = {
+      ...salmonRecipe,
+      ingredients: [{ ...ingredientWithItem, consume_amount: 5 }, ingredientWithoutItem],
+    };
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:addToShopping") }));
+    const dialog = getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /塩/ }));
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: i18n.t("menu:shoppingSheetSubmit", { count: 2 }),
+      }),
+    );
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(
+        i18n.t("menu:shoppingAddFailed", { count: 1 }),
+        "warning",
+      ),
+    );
+  });
+
+  it("すでに買い物リストにある食材は「追加済み」で選べない (#1336)", () => {
+    plannedShoppingItems = [
+      {
+        id: "shop-1",
+        user_id: "user-1",
+        name: "鮭",
+        desired_units: 1,
+        note: null,
+        linked_item_id: "item-salmon",
+        auto_added: false,
+        status: "planned",
+        purchased_at: null,
+        created_item_id: null,
+        created_at: "2026-12-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+    ];
+    const recipe = { ...salmonRecipe, ingredients: [{ ...ingredientWithItem, consume_amount: 5 }] };
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:addToShopping") }));
+    const dialog = getByRole("dialog");
+    const checkbox = within(dialog).getByRole("checkbox", { name: /鮭/ }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(true);
+    expect(within(dialog).getByText(i18n.t("menu:shoppingAlreadyPlanned"))).toBeDefined();
   });
 
   it("在庫一覧の取得前は削除済み表示をせず「作った」も押せない (#1334)", () => {

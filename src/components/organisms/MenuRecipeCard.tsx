@@ -1,4 +1,4 @@
-import { ChefHat, ChevronDown, Trash2 } from "lucide-react";
+import { ChefHat, ChevronDown, ShoppingCart, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -11,6 +11,7 @@ import {
   MenuItemLinkPicker,
   type MenuItemLinkValues,
 } from "@/components/molecules/MenuItemLinkPicker";
+import { MenuShoppingSheet } from "@/components/molecules/MenuShoppingSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,11 +21,14 @@ import {
 } from "@/hooks/useMenuRecipeImage";
 import {
   type UpdateMenuIngredientInput,
+  useAddMenuShoppingItems,
   useCookMenuRecipe,
   useDeleteMenuRecipe,
   useUpdateMenuIngredient,
 } from "@/hooks/useMenus";
+import { useShoppingList } from "@/hooks/useShoppingList";
 import { formatMenuAmount, formatMenuDateTime } from "@/lib/menuFormat";
+import { buildMenuShoppingCandidates } from "@/lib/menuShopping";
 import { sumConsumeAmountByItemId } from "@/lib/menuStock";
 import { useToast } from "@/lib/toast-context";
 import { cn } from "@/lib/utils";
@@ -67,12 +71,18 @@ export const MenuRecipeCard = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [savingIngredientId, setSavingIngredientId] = useState<string | null>(null);
   const [pickerIngredientId, setPickerIngredientId] = useState<string | null>(null);
+  const [shoppingOpen, setShoppingOpen] = useState(false);
 
   const updateIngredient = useUpdateMenuIngredient();
   const deleteRecipe = useDeleteMenuRecipe();
   const cookRecipe = useCookMenuRecipe();
   const uploadImage = useUploadMenuRecipeImage();
   const deleteImage = useDeleteMenuRecipeImage();
+  const addShoppingItems = useAddMenuShoppingItems();
+  // 展開中だけ買い物リスト（未購入）を読む（追加済みの判定用。#1336）
+  const { data: plannedShoppingItems, isSuccess: isShoppingLoaded } = useShoppingList("planned", {
+    enabled: expanded,
+  });
   // サムネイルと展開時のプレビューで同じ URL を使う
   const { data: imageUrl, isError: isImageUrlError } = useSignedMenuRecipeImage(recipe.image_path);
   const isImageBusy = uploadImage.isPending || deleteImage.isPending;
@@ -82,6 +92,10 @@ export const MenuRecipeCard = ({
   );
   // 同じ在庫を複数の食材で使う場合、行の在庫表示も合計で判定する（#1341）
   const requiredByItemId = sumConsumeAmountByItemId(recipe.ingredients);
+  const shoppingCandidates =
+    expanded && itemsLoaded
+      ? buildMenuShoppingCandidates(recipe, itemsById, plannedShoppingItems ?? [])
+      : [];
   const pickerIngredient =
     recipe.ingredients.find((ingredient) => ingredient.id === pickerIngredientId) ?? null;
   const cookedAtLabel = recipe.cooked_at
@@ -131,6 +145,24 @@ export const MenuRecipeCard = ({
     if (!pickerIngredient) return;
     const ok = await saveIngredient(pickerIngredient.id, { item_id: null, consume_amount: null });
     if (ok) setPickerIngredientId(null);
+  };
+
+  const handleAddToShopping = async (keys: string[]) => {
+    const keySet = new Set(keys);
+    const targets = shoppingCandidates
+      .filter((candidate) => keySet.has(candidate.key))
+      .map((candidate) => ({ name: candidate.name, linkedItemId: candidate.linkedItemId }));
+    try {
+      const result = await addShoppingItems.mutateAsync({
+        items: targets,
+        note: t("shoppingNote", { name: recipe.name }),
+      });
+      setShoppingOpen(false);
+      if (result.added > 0) toast(t("shoppingAddSuccess", { count: result.added }), "success");
+      if (result.failed > 0) toast(t("shoppingAddFailed", { count: result.failed }), "warning");
+    } catch {
+      // エラー toast は useAddMenuShoppingItems.onError が出す
+    }
   };
 
   const runCook = async (force: boolean) => {
@@ -353,6 +385,18 @@ export const MenuRecipeCard = ({
                 ))}
               </ul>
             )}
+            {shoppingCandidates.length > 0 ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2 min-h-11"
+                onClick={() => setShoppingOpen(true)}
+                disabled={!isShoppingLoaded}
+              >
+                <ShoppingCart className="mr-2 h-4 w-4" aria-hidden="true" />
+                {t("addToShopping")}
+              </Button>
+            ) : null}
           </div>
 
           {recipe.steps.length > 0 ? (
@@ -429,6 +473,15 @@ export const MenuRecipeCard = ({
           onClose={() => setPickerIngredientId(null)}
         />
       ) : null}
+
+      <MenuShoppingSheet
+        open={shoppingOpen}
+        recipeName={recipe.name}
+        candidates={shoppingCandidates}
+        isSaving={addShoppingItems.isPending}
+        onSubmit={(keys) => void handleAddToShopping(keys)}
+        onClose={() => setShoppingOpen(false)}
+      />
 
       <ConfirmDialog
         open={dialogProps !== null}

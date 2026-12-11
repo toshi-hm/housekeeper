@@ -79,6 +79,7 @@ mock.module("@/lib/supabase", () => ({
 
 const {
   cookMenuRecipe,
+  createAddMenuShoppingItems,
   deleteMenuRecipe,
   fetchMenuDay,
   findMissingLinkedIngredientIds,
@@ -501,5 +502,69 @@ describe("importMenuPlan", () => {
   test("想定外の戻り値なら throw", async () => {
     rpcResponse = { data: "oops", error: null };
     await expect(importMenuPlan(payload)).rejects.toThrow("Unexpected");
+  });
+});
+
+describe("createAddMenuShoppingItems (#1336)", () => {
+  test("1 件ずつ数量 1・メモ付きで追加し、追加件数を返す", async () => {
+    const upsert = mock(async () => ({}));
+    const add = createAddMenuShoppingItems(upsert);
+    const result = await add({
+      items: [
+        { name: "卵", linkedItemId: "item-egg" },
+        { name: "塩", linkedItemId: null },
+      ],
+      note: "献立: 親子丼",
+    });
+    expect(result).toEqual({ added: 2, failed: 0 });
+    expect(upsert.mock.calls).toEqual([
+      [{ name: "卵", desired_units: 1, note: "献立: 親子丼", linked_item_id: "item-egg" }],
+      [{ name: "塩", desired_units: 1, note: "献立: 親子丼", linked_item_id: null }],
+    ]);
+  });
+
+  test("一部が失敗しても続け、失敗件数を返す", async () => {
+    let call = 0;
+    const upsert = mock(async () => {
+      call++;
+      if (call === 1) throw new Error("boom");
+      return {};
+    });
+    const result = await createAddMenuShoppingItems(upsert)({
+      items: [
+        { name: "a", linkedItemId: null },
+        { name: "b", linkedItemId: null },
+      ],
+      note: null,
+    });
+    expect(result).toEqual({ added: 1, failed: 1 });
+  });
+
+  test("オフラインなら何も追加せず OfflineError", async () => {
+    setOnline(false);
+    const upsert = mock(async () => ({}));
+    await expect(
+      createAddMenuShoppingItems(upsert)({
+        items: [{ name: "a", linkedItemId: null }],
+        note: null,
+      }),
+    ).rejects.toBeInstanceOf(TestOfflineError);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  test("途中でオフラインになったら残りを中断して OfflineError", async () => {
+    const upsert = mock(async () => {
+      throw new TestOfflineError();
+    });
+    await expect(
+      createAddMenuShoppingItems(upsert)({
+        items: [
+          { name: "a", linkedItemId: null },
+          { name: "b", linkedItemId: null },
+        ],
+        note: null,
+      }),
+    ).rejects.toBeInstanceOf(TestOfflineError);
+    expect(upsert).toHaveBeenCalledTimes(1);
   });
 });

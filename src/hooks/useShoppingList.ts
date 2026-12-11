@@ -19,7 +19,10 @@ import type {
 
 export const QUERY_KEY = "shopping";
 
-export const useShoppingList = (status: ShoppingStatus = "planned") => {
+export const useShoppingList = (
+  status: ShoppingStatus = "planned",
+  options?: { enabled?: boolean },
+) => {
   return useQuery<ShoppingItem[]>({
     queryKey: [QUERY_KEY, status],
     queryFn: async () => {
@@ -42,6 +45,7 @@ export const useShoppingList = (status: ShoppingStatus = "planned") => {
       });
     },
     staleTime: 30_000,
+    enabled: options?.enabled,
   });
 };
 

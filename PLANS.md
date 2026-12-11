@@ -811,6 +811,7 @@ created_item_id uuid null references items(id) on delete set null  -- 購入完�
 - [x] レシピ 1 品ごとの写真（カード左にサムネイル、`menu-images` バケット）
 - [x] API / 取り込みの置き換えで消えたレシピの画像オブジェクトの掃除（`cleanup-menu-images` を毎日実行）
 - [x] エージェント API でレシピ画像を登録・削除（`PUT|DELETE /menu-api/recipes/{id}/image`、生バイナリ or base64 JSON）
+- [x] レシピカードの不足食材を買い物リストへ追加（チェックして選択、追加済みは除外） <!-- issue:#1336 -->
 
 ### v2 — 多人数共有（Household Sharing）+ Alexa マルチユーザー対応
 
