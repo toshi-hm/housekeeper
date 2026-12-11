@@ -81,6 +81,36 @@ describe("MenuIngredientRow", () => {
     expect(getByText(i18n.t("menu:stockShort"))).toBeDefined();
   });
 
+  it("同じ在庫を使う他の食材と合わせて足りなければ「不足」 (#1341)", () => {
+    const { getByText, queryByText } = render(
+      <MenuIngredientRow
+        ingredient={ingredientWithItem}
+        linkedItem={salmonItem}
+        requiredAmount={4}
+        onSaveQuantity={() => {}}
+        onOpenLinkPicker={() => {}}
+      />,
+      { wrapper },
+    );
+    // 鮭は 3 切れ。この食材だけなら 2 切れで足りるが、合計 4 切れは足りない
+    expect(getByText(i18n.t("menu:stockShort"))).toBeDefined();
+    expect(queryByText(i18n.t("menu:stockEnough"))).toBeNull();
+  });
+
+  it("合計が在庫以内なら「足りる」 (#1341)", () => {
+    const { getByText } = render(
+      <MenuIngredientRow
+        ingredient={ingredientWithItem}
+        linkedItem={salmonItem}
+        requiredAmount={3}
+        onSaveQuantity={() => {}}
+        onOpenLinkPicker={() => {}}
+      />,
+      { wrapper },
+    );
+    expect(getByText(i18n.t("menu:stockEnough"))).toBeDefined();
+  });
+
   it("消費量が未設定なら「消費量未設定」", () => {
     const { getByText } = render(
       <MenuIngredientRow

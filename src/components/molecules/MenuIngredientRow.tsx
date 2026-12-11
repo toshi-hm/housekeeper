@@ -25,6 +25,11 @@ interface MenuIngredientRowProps {
   >;
   /** 紐づけ先の在庫が削除済み（在庫一覧に無い）。在庫一覧の取得前は false にする（#1334） */
   isLinkedItemMissing?: boolean;
+  /**
+   * 同じレシピ内で同じ在庫アイテムを使う食材の減らす量の合計（#1341）。
+   * 省略時はこの食材の `consume_amount` だけで在庫の足りる/不足を判定する。
+   */
+  requiredAmount?: number;
   isSaving?: boolean;
   onSaveQuantity: (values: MenuIngredientQuantityValues) => void;
   onOpenLinkPicker: () => void;
@@ -43,6 +48,7 @@ const STOCK_STATUS_KEY = {
 const resolveStockStatus = (
   ingredient: MenuIngredient,
   item: NonNullable<MenuIngredientRowProps["linkedItem"]>,
+  requiredAmount: number | undefined,
 ): StockStatus => {
   if (ingredient.consume_amount === null) return "unknown";
   const available = getLotRemainingAmount(
@@ -50,7 +56,9 @@ const resolveStockStatus = (
     item.content_amount,
     item.opened_remaining ?? null,
   );
-  return available >= ingredient.consume_amount ? "enough" : "short";
+  // 同じ在庫を使う他の食材の分も合わせて足りるか（「作った」の checkRecipeStock と揃える）
+  const required = Math.max(requiredAmount ?? 0, ingredient.consume_amount);
+  return available >= required ? "enough" : "short";
 };
 
 /** 食材 1 行。量のインライン編集・在庫の紐づけ状態の表示・ピッカーを開くボタンを持つ。 */
@@ -58,6 +66,7 @@ export const MenuIngredientRow = ({
   ingredient,
   linkedItem,
   isLinkedItemMissing = false,
+  requiredAmount,
   isSaving = false,
   onSaveQuantity,
   onOpenLinkPicker,
@@ -91,7 +100,8 @@ export const MenuIngredientRow = ({
   };
 
   const isLinked = ingredient.item_id !== null;
-  const status = isLinked && linkedItem ? resolveStockStatus(ingredient, linkedItem) : null;
+  const status =
+    isLinked && linkedItem ? resolveStockStatus(ingredient, linkedItem, requiredAmount) : null;
   const amountText = [
     ingredient.quantity === null ? null : formatMenuAmount(ingredient.quantity),
     ingredient.unit,

@@ -218,6 +218,23 @@ describe("MenuRecipeCard", () => {
     expect(getByText(i18n.t("menu:linkedItemMissing"))).toBeDefined();
   });
 
+  it("同じ在庫に紐づく複数の食材は、減らす量の合計で在庫の足りる/不足を表示する (#1341)", () => {
+    // 鮭は 3 切れ。2 切れ + 2 切れ = 4 切れで足りない
+    const recipe = {
+      ...salmonRecipe,
+      ingredients: [
+        ingredientWithItem,
+        { ...ingredientWithItem, id: "ing-salmon-2", position: 1, name: "鮭（フレーク用）" },
+      ],
+    };
+    const { getAllByText, queryByText } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(getAllByText(i18n.t("menu:stockShort"))).toHaveLength(2);
+    expect(queryByText(i18n.t("menu:stockEnough"))).toBeNull();
+  });
+
   it("在庫一覧の取得前は削除済み表示をせず「作った」も押せない (#1334)", () => {
     const { getByRole, queryByText } = render(
       <MenuRecipeCard recipe={salmonRecipe} items={[]} itemsLoaded={false} defaultExpanded />,
