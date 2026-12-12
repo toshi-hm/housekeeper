@@ -8,9 +8,11 @@ import { I18nextProvider } from "react-i18next";
 import * as useMenuRecipeImageModule from "@/hooks/useMenuRecipeImage";
 import type { CookMenuRecipeResult } from "@/hooks/useMenus";
 import * as useMenusModule from "@/hooks/useMenus";
+import * as useRecipesModule from "@/hooks/useRecipes";
 import * as useShoppingListModule from "@/hooks/useShoppingList";
 import { ConcurrentUpdateError } from "@/lib/requireOnline";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
+import type { RecipeFefoLot } from "@/types/recipe";
 import type { ShoppingItem } from "@/types/shopping";
 
 import i18n from "../../lib/i18n";
@@ -53,6 +55,7 @@ const blocked: CookMenuRecipeResult = {
 let toastMock: ReturnType<typeof mock>;
 let signedUrlFails = false;
 let plannedShoppingItems: ShoppingItem[] = [];
+let fefoLots: Record<string, RecipeFefoLot | undefined> = {};
 
 const Wrapper = ({ children }: { children: ReactNode }) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -90,6 +93,7 @@ describe("MenuRecipeCard", () => {
     deleteImageMutateAsync = mock(async () => {});
     addShoppingMutateAsync = mock(async () => ({ added: 1, failed: 0 }));
     plannedShoppingItems = [];
+    fefoLots = {};
     undoCookMock = mock(async () => {});
     spies = [
       spyOn(useMenuRecipeImageModule, "useUploadMenuRecipeImage").mockReturnValue({
@@ -125,6 +129,7 @@ describe("MenuRecipeCard", () => {
         mutateAsync: addShoppingMutateAsync,
         isPending: false,
       } as unknown as ReturnType<typeof useMenusModule.useAddMenuShoppingItems>),
+      spyOn(useRecipesModule, "fetchFefoLotByItemId").mockImplementation(async () => fefoLots),
       spyOn(useShoppingListModule, "useShoppingList").mockImplementation(
         () =>
           ({
@@ -381,6 +386,28 @@ describe("MenuRecipeCard", () => {
     );
     expect(getAllByText(i18n.t("menu:stockShort"))).toHaveLength(2);
     expect(queryByText(i18n.t("menu:stockEnough"))).toBeNull();
+  });
+
+  it("在庫の足りる/不足と買い物候補は「作った」と同じく FEFO ロット 1 件の残量で判定する (#1346)", async () => {
+    // 鮭は合計 3 切れあるが、FEFO ロット（期限が最も近いロット）には 1 切れしかない。2 切れ必要
+    fefoLots = { "item-salmon": { units: 1, opened_remaining: null } };
+    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
+    const { findByText, findByRole, queryByText } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(await findByText(i18n.t("menu:stockShort"))).toBeDefined();
+    expect(queryByText(i18n.t("menu:stockEnough"))).toBeNull();
+    expect(await findByRole("button", { name: i18n.t("menu:addToShopping") })).toBeDefined();
+  });
+
+  it("ロットが無い在庫は従来どおり集計在庫で判定する (#1346)", async () => {
+    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
+    const { findByText } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(await findByText(i18n.t("menu:stockEnough"))).toBeDefined();
   });
 
   it("在庫が足りる食材だけなら「不足分を買い物リストへ」を出さない (#1336)", () => {

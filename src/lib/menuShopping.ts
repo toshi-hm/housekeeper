@@ -1,7 +1,8 @@
 import { sumConsumeAmountByItemId } from "@/lib/menuStock";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
-import { getLotRemainingAmount, type Item } from "@/types/item";
+import type { Item } from "@/types/item";
 import type { MenuRecipe } from "@/types/menu";
+import { getConsumableAmount, type RecipeFefoLot } from "@/types/recipe";
 import type { ShoppingItem } from "@/types/shopping";
 
 /**
@@ -31,11 +32,13 @@ const normalizeName = (name: string) => name.trim().toLowerCase();
 /**
  * 献立レシピから、買い物リストへ追加する候補を作る。同じ在庫アイテム・同じ名前の候補は 1 件にまとめる。
  * 在庫が足りる・減らす量が未設定の紐づけ済み食材は候補にしない。
+ * 足りる / 不足は「作った」と同じく、`fefoLotByItemId` があれば FEFO ロット 1 件の残量で判定する（#1346）。
  */
 export const buildMenuShoppingCandidates = (
   recipe: Pick<MenuRecipe, "ingredients">,
   itemsById: Record<string, StockItem | undefined>,
   plannedRows: readonly ShoppingItem[],
+  fefoLotByItemId: Record<string, RecipeFefoLot | undefined> = {},
 ): MenuShoppingCandidate[] => {
   const requiredByItemId = sumConsumeAmountByItemId(recipe.ingredients);
   const candidates: MenuShoppingCandidate[] = [];
@@ -61,11 +64,7 @@ export const buildMenuShoppingCandidates = (
         };
       } else {
         const required = requiredByItemId.get(item.id);
-        const available = getLotRemainingAmount(
-          item.units,
-          item.content_amount,
-          item.opened_remaining ?? null,
-        );
+        const available = getConsumableAmount(item, fefoLotByItemId[item.id]);
         if (required !== undefined && available < required) {
           candidate = {
             key: ingredient.id,

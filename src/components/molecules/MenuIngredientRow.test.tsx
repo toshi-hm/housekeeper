@@ -111,6 +111,22 @@ describe("MenuIngredientRow", () => {
     expect(getByText(i18n.t("menu:stockEnough"))).toBeDefined();
   });
 
+  it("「作った」で減らせる残量（availableAmount）が足りなければ集計在庫が足りても「不足」 (#1346)", () => {
+    const { getByText, queryByText } = render(
+      <MenuIngredientRow
+        ingredient={ingredientWithItem}
+        linkedItem={salmonItem}
+        availableAmount={1}
+        onSaveQuantity={() => {}}
+        onOpenLinkPicker={() => {}}
+      />,
+      { wrapper },
+    );
+    // 鮭は合計 3 切れだが、FEFO ロットには 1 切れ。2 切れ必要
+    expect(getByText(i18n.t("menu:stockShort"))).toBeDefined();
+    expect(queryByText(i18n.t("menu:stockEnough"))).toBeNull();
+  });
+
   it("消費量が未設定なら「消費量未設定」", () => {
     const { getByText } = render(
       <MenuIngredientRow
