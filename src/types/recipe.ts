@@ -55,6 +55,19 @@ export interface RecipeStockCheckResult {
 export type RecipeFefoLot = Pick<ItemLot, "units" | "opened_remaining">;
 
 /**
+ * 「作った」（`consumeItem`）が実際に減らせる残量。FEFO ロットがあればその単一ロットの残量、
+ * 無ければ（no-lots フォールバック経路）アイテムの集計在庫で計算する。
+ * 在庫の足りる / 不足の表示を `checkRecipeStock` と揃えるために使う（#1346）。
+ */
+export const getConsumableAmount = (
+  item: Pick<RecipeStockItem, "units" | "content_amount" | "opened_remaining">,
+  fefoLot?: RecipeFefoLot,
+): number =>
+  fefoLot
+    ? getLotRemainingAmount(fefoLot.units, item.content_amount, fefoLot.opened_remaining ?? null)
+    : getLotRemainingAmount(item.units, item.content_amount, item.opened_remaining ?? null);
+
+/**
  * レシピの構成アイテム全件について、在庫が足りているかを判定する。
  * item がまだ取得できていない/削除済みの場合は在庫0として扱う。
  *
@@ -91,15 +104,7 @@ export const checkRecipeStock = (
   for (const [itemId, required] of requiredByItemId) {
     const item = itemsById[itemId];
     const fefoLot = fefoLotByItemId[itemId];
-    const available = !item
-      ? 0
-      : fefoLot
-        ? getLotRemainingAmount(
-            fefoLot.units,
-            item.content_amount,
-            fefoLot.opened_remaining ?? null,
-          )
-        : getLotRemainingAmount(item.units, item.content_amount, item.opened_remaining ?? null);
+    const available = item ? getConsumableAmount(item, fefoLot) : 0;
 
     if (available < required) {
       shortages.push({

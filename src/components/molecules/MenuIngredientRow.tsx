@@ -30,6 +30,11 @@ interface MenuIngredientRowProps {
    * 省略時はこの食材の `consume_amount` だけで在庫の足りる/不足を判定する。
    */
   requiredAmount?: number;
+  /**
+   * 「作った」で実際に減らせる残量（FEFO ロット 1 件の残量。#1346）。
+   * 省略時は在庫アイテムの集計値（`units` / `opened_remaining`）から計算する。
+   */
+  availableAmount?: number;
   isSaving?: boolean;
   onSaveQuantity: (values: MenuIngredientQuantityValues) => void;
   onOpenLinkPicker: () => void;
@@ -49,13 +54,12 @@ const resolveStockStatus = (
   ingredient: MenuIngredient,
   item: NonNullable<MenuIngredientRowProps["linkedItem"]>,
   requiredAmount: number | undefined,
+  availableAmount: number | undefined,
 ): StockStatus => {
   if (ingredient.consume_amount === null) return "unknown";
-  const available = getLotRemainingAmount(
-    item.units,
-    item.content_amount,
-    item.opened_remaining ?? null,
-  );
+  const available =
+    availableAmount ??
+    getLotRemainingAmount(item.units, item.content_amount, item.opened_remaining ?? null);
   // 同じ在庫を使う他の食材の分も合わせて足りるか（「作った」の checkRecipeStock と揃える）
   const required = Math.max(requiredAmount ?? 0, ingredient.consume_amount);
   return available >= required ? "enough" : "short";
@@ -67,6 +71,7 @@ export const MenuIngredientRow = ({
   linkedItem,
   isLinkedItemMissing = false,
   requiredAmount,
+  availableAmount,
   isSaving = false,
   onSaveQuantity,
   onOpenLinkPicker,
@@ -101,7 +106,9 @@ export const MenuIngredientRow = ({
 
   const isLinked = ingredient.item_id !== null;
   const status =
-    isLinked && linkedItem ? resolveStockStatus(ingredient, linkedItem, requiredAmount) : null;
+    isLinked && linkedItem
+      ? resolveStockStatus(ingredient, linkedItem, requiredAmount, availableAmount)
+      : null;
   const amountText = [
     ingredient.quantity === null ? null : formatMenuAmount(ingredient.quantity),
     ingredient.unit,

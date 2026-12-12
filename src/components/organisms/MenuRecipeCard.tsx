@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChefHat, ChevronDown, ShoppingCart, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,6 +16,7 @@ import { MenuShoppingSheet } from "@/components/molecules/MenuShoppingSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ConsumeItemUndo } from "@/hooks/useConsumeItem";
+import { LOTS_KEY } from "@/hooks/useItemLots";
 import {
   useDeleteMenuRecipeImage,
   useSignedMenuRecipeImage,
@@ -30,6 +31,7 @@ import {
   useDeleteMenuRecipe,
   useUpdateMenuIngredient,
 } from "@/hooks/useMenus";
+import { fetchFefoLotByItemId } from "@/hooks/useRecipes";
 import { useShoppingList } from "@/hooks/useShoppingList";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { formatMenuAmount, formatMenuDateTime } from "@/lib/menuFormat";
@@ -40,7 +42,7 @@ import { useToast } from "@/lib/toast-context";
 import { cn } from "@/lib/utils";
 import type { Item } from "@/types/item";
 import type { MenuIngredient, MenuRecipe } from "@/types/menu";
-import type { RecipeShortage } from "@/types/recipe";
+import { getConsumableAmount, type RecipeShortage } from "@/types/recipe";
 
 interface MenuRecipeCardProps {
   recipe: MenuRecipe;
@@ -143,10 +145,23 @@ export const MenuRecipeCard = ({
   );
   // 同じ在庫を複数の食材で使う場合、行の在庫表示も合計で判定する（#1341）
   const requiredByItemId = sumConsumeAmountByItemId(recipe.ingredients);
+  // 足りる / 不足は「作った」（checkRecipeStock）と同じく FEFO ロット 1 件の残量で判定する（#1346）。
+  // LOTS_KEY を接頭辞にして、「作った」・取り消し後の LOTS_KEY の invalidate で取り直す
+  const stockCheckItemIds = [...requiredByItemId.keys()].sort();
+  const { data: fefoLotByItemId = {} } = useQuery({
+    queryKey: [...LOTS_KEY, "menu-recipe-fefo", stockCheckItemIds],
+    queryFn: () => fetchFefoLotByItemId(stockCheckItemIds),
+    enabled: expanded && stockCheckItemIds.length > 0,
+    staleTime: 30_000,
+  });
   const shoppingCandidates =
     expanded && itemsLoaded
-      ? buildMenuShoppingCandidates(recipe, itemsById, plannedShoppingItems ?? [])
+      ? buildMenuShoppingCandidates(recipe, itemsById, plannedShoppingItems ?? [], fefoLotByItemId)
       : [];
+  const availableAmountOf = (itemId: string | null): number | undefined => {
+    const item = itemId ? itemsById[itemId] : undefined;
+    return item ? getConsumableAmount(item, fefoLotByItemId[item.id]) : undefined;
+  };
   const pickerIngredient =
     recipe.ingredients.find((ingredient) => ingredient.id === pickerIngredientId) ?? null;
   const cookedAtLabel = recipe.cooked_at
@@ -438,6 +453,7 @@ export const MenuRecipeCard = ({
                     requiredAmount={
                       ingredient.item_id ? requiredByItemId.get(ingredient.item_id) : undefined
                     }
+                    availableAmount={availableAmountOf(ingredient.item_id)}
                     isSaving={savingIngredientId === ingredient.id}
                     onSaveQuantity={(values) => handleSaveQuantity(ingredient, values)}
                     onOpenLinkPicker={() => setPickerIngredientId(ingredient.id)}

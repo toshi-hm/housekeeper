@@ -40,6 +40,11 @@ export const ShortWithOtherIngredients: Story = {
   args: { ingredient: ingredientWithItem, linkedItem: salmonItem, requiredAmount: 4 },
 };
 
+/** 集計在庫（3 切れ）は足りるが、「作った」で減らす FEFO ロットには 1 切れしかない（#1346） */
+export const ShortInFefoLot: Story = {
+  args: { ingredient: ingredientWithItem, linkedItem: salmonItem, availableAmount: 1 },
+};
+
 export const NoConsumeAmount: Story = {
   args: { ingredient: { ...ingredientWithItem, consume_amount: null }, linkedItem: salmonItem },
 };

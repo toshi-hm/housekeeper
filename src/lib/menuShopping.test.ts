@@ -56,6 +56,21 @@ describe("buildMenuShoppingCandidates", () => {
     ]);
   });
 
+  it("FEFO ロットを渡すと、集計在庫ではなくそのロットの残量で不足を判定する (#1346)", () => {
+    // 卵は合計 3 個あるが、FEFO ロットには 1 個しかない。2 個必要
+    const recipe = {
+      ingredients: [ingredient({ id: "i1", name: "たまご", item_id: egg.id, consume_amount: 2 })],
+    };
+    expect(buildMenuShoppingCandidates(recipe, { [egg.id]: egg }, [])).toEqual([]);
+    expect(
+      buildMenuShoppingCandidates(recipe, { [egg.id]: egg }, [], {
+        [egg.id]: { units: 1, opened_remaining: null },
+      }),
+    ).toEqual([
+      { key: "i1", name: "卵", linkedItemId: egg.id, reason: "short", alreadyPlanned: false },
+    ]);
+  });
+
   it("同じ在庫を使う食材の合計で不足を判定し、候補は 1 件にまとめる", () => {
     const result = buildMenuShoppingCandidates(
       {

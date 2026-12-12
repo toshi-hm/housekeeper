@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   checkRecipeStock,
+  getConsumableAmount,
   rankRecipesByExpiringStock,
   type RecipeStockItem,
   type RecipeWithItems,
@@ -15,6 +16,19 @@ const makeItem = (overrides: Partial<RecipeStockItem> = {}): RecipeStockItem => 
   content_unit: "g",
   opened_remaining: null,
   ...overrides,
+});
+
+describe("getConsumableAmount (#1346)", () => {
+  const item = { units: 3, content_amount: 100, opened_remaining: 40 };
+
+  test("FEFO ロットが無ければ集計在庫の残量", () => {
+    expect(getConsumableAmount(item)).toBe(240);
+  });
+
+  test("FEFO ロットがあればそのロットの残量だけ", () => {
+    expect(getConsumableAmount(item, { units: 1, opened_remaining: null })).toBe(100);
+    expect(getConsumableAmount(item, { units: 1, opened_remaining: 30 })).toBe(30);
+  });
 });
 
 describe("checkRecipeStock", () => {
