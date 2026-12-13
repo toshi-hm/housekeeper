@@ -28,7 +28,7 @@ interface DailyMenuShoppingProps {
 }
 
 /**
- * 1 日分の献立の不足食材をまとめて買い物リストへ追加するボタンとシート（#1347、agent-menu.md §2.2）。
+ * 1 日分の献立の不足食材をまとめて買い物リストへ追加するボタンとシート（#1347、agent-menu.md §2.1）。
  * 「作った」記録のないレシピの食材を日単位で合算して不足を判定し、候補が 1 件以上あるときだけボタンを出す。
  */
 export const DailyMenuShopping = ({
