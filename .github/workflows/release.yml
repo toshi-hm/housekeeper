@@ -1,7 +1,8 @@
 name: Release
 
-# Automatic versioning + CHANGELOG generation from Conventional Commits (#351),
-# building on the commitlint gate already enforced in ci.yml (#272).
+# Automatic versioning + CHANGELOG generation from Conventional Commits (#351).
+# Commit messages are no longer linted in CI, so commits that don't follow the
+# convention are simply left out of the CHANGELOG grouping.
 #
 # Bumps package.json's version, generates/updates CHANGELOG.md, tags, and
 # creates a GitHub Release. Triggered manually (workflow_dispatch) — automatic
