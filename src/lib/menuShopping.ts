@@ -31,6 +31,15 @@ type StockItem = Pick<Item, "id" | "name" | "units" | "content_amount" | "opened
 
 const normalizeName = (name: string) => name.trim().toLowerCase();
 
+const isAlreadyPlanned = (
+  plannedRows: readonly ShoppingItem[],
+  candidate: Pick<MenuShoppingCandidate, "name" | "linkedItemId">,
+): boolean =>
+  findDuplicatePlannedItem(plannedRows, {
+    name: candidate.name,
+    linked_item_id: candidate.linkedItemId,
+  }) !== undefined;
+
 interface IngredientEntry {
   ingredient: MenuIngredient;
   recipeName: string;
@@ -91,15 +100,18 @@ const buildCandidatesFromEntries = (
       if (existing.recipeNames && !existing.recipeNames.includes(recipeName)) {
         existing.recipeNames.push(recipeName);
       }
+      // 同名で「在庫未紐づけ」の候補が先に出ていた場合は、不足・削除済みの候補で置き換える。
+      // 未紐づけのままだと既定で選ばれず、不足分を見落とすため（#1347）
+      if (existing.reason === "unlinked" && candidate.reason !== "unlinked") {
+        Object.assign(existing, candidate, {
+          alreadyPlanned: isAlreadyPlanned(plannedRows, candidate),
+        });
+      }
       continue;
     }
     const built: MenuShoppingCandidate = {
       ...candidate,
-      alreadyPlanned:
-        findDuplicatePlannedItem(plannedRows, {
-          name: candidate.name,
-          linked_item_id: candidate.linkedItemId,
-        }) !== undefined,
+      alreadyPlanned: isAlreadyPlanned(plannedRows, candidate),
       ...(withRecipeNames ? { recipeNames: [recipeName] } : {}),
     };
     candidateByName.set(nameKey, built);

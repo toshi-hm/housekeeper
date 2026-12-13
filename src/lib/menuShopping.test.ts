@@ -276,6 +276,47 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
     ]);
   });
 
+  it("同じ名前で先に未紐づけが出ても、不足の候補があればそちらを残す", () => {
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("パンケーキ", [ingredient({ id: "a1", name: "牛乳" })]),
+        recipe("グラタン", [
+          ingredient({ id: "b1", name: "牛乳", item_id: milk.id, consume_amount: 2000 }),
+        ]),
+      ],
+      { [milk.id]: milk },
+      [planned({ name: "牛乳", linked_item_id: null })],
+    );
+    expect(result).toEqual([
+      {
+        key: "b1",
+        name: "牛乳",
+        linkedItemId: milk.id,
+        reason: "short",
+        alreadyPlanned: true,
+        recipeNames: ["パンケーキ", "グラタン"],
+      },
+    ]);
+    expect(isDefaultSelectedCandidate(result[0]!)).toBe(false);
+  });
+
+  it("同じ名前で先に未紐づけが出て、不足の候補が未追加なら既定で選ぶ", () => {
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("パンケーキ", [ingredient({ id: "a1", name: "牛乳" })]),
+        recipe("グラタン", [
+          ingredient({ id: "b1", name: "牛乳", item_id: milk.id, consume_amount: 2000 }),
+        ]),
+      ],
+      { [milk.id]: milk },
+      [],
+    );
+    expect(result.map((c) => [c.key, c.reason, c.linkedItemId])).toEqual([
+      ["b1", "short", milk.id],
+    ]);
+    expect(isDefaultSelectedCandidate(result[0]!)).toBe(true);
+  });
+
   it("レシピが無ければ空", () => {
     expect(buildDailyMenuShoppingCandidates([], {}, [])).toEqual([]);
   });
