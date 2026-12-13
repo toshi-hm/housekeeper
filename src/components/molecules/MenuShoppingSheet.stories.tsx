@@ -51,3 +51,15 @@ export const AllPlanned: Story = {
     candidates: candidates.map((candidate) => ({ ...candidate, alreadyPlanned: true })),
   },
 };
+
+/** 1 日分をまとめて追加するとき（#1347）。見出しを差し替え、候補ごとに使うレシピ名を出す */
+export const Daily: Story = {
+  args: {
+    title: "12/8 (火) の食材を買い物リストへ",
+    candidates: [
+      { ...candidates[0]!, recipeNames: ["卵焼き", "親子丼"] },
+      { ...candidates[1]!, recipeNames: ["親子丼"] },
+      { ...candidates[2]!, recipeNames: ["親子丼", "お吸い物"] },
+    ],
+  },
+};

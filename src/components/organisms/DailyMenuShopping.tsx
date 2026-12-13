@@ -1,0 +1,123 @@
+import { useQuery } from "@tanstack/react-query";
+import { ShoppingCart } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { MenuShoppingSheet } from "@/components/molecules/MenuShoppingSheet";
+import { Button } from "@/components/ui/button";
+import { LOTS_KEY } from "@/hooks/useItemLots";
+import { useAddMenuShoppingItems } from "@/hooks/useMenus";
+import { fetchFefoLotByItemId } from "@/hooks/useRecipes";
+import { useShoppingList } from "@/hooks/useShoppingList";
+import { formatMenuDate } from "@/lib/menuFormat";
+import { buildDailyMenuShoppingCandidates } from "@/lib/menuShopping";
+import { sumConsumeAmountByItemId } from "@/lib/menuStock";
+import { useToast } from "@/lib/toast-context";
+import type { Item } from "@/types/item";
+import type { MenuRecipe } from "@/types/menu";
+
+interface DailyMenuShoppingProps {
+  /** 表示中の日付（YYYY-MM-DD） */
+  date: string;
+  /** その日の全レシピ（朝・昼・夜） */
+  recipes: MenuRecipe[];
+  /** 在庫アイテム（未アーカイブ） */
+  items: Item[];
+  /** 在庫一覧を取得済みか。取得前は削除済み判定ができないためボタンを出さない */
+  itemsLoaded: boolean;
+}
+
+/**
+ * 1 日分の献立の不足食材をまとめて買い物リストへ追加するボタンとシート（#1347、agent-menu.md §2.2）。
+ * 「作った」記録のないレシピの食材を日単位で合算して不足を判定し、候補が 1 件以上あるときだけボタンを出す。
+ */
+export const DailyMenuShopping = ({
+  date,
+  recipes,
+  items,
+  itemsLoaded,
+}: DailyMenuShoppingProps) => {
+  const { t, i18n } = useTranslation("menu");
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const addShoppingItems = useAddMenuShoppingItems();
+
+  const pendingRecipes = recipes.filter((recipe) => recipe.cooked_at === null);
+  const hasPendingRecipes = pendingRecipes.length > 0;
+  const { data: plannedShoppingItems, isSuccess: isShoppingLoaded } = useShoppingList("planned", {
+    enabled: hasPendingRecipes,
+  });
+  // 不足判定は「作った」と同じく FEFO ロット 1 件の残量で行う（#1346）。
+  // MenuRecipeCard と同じキー接頭辞にして、「作った」後の LOTS_KEY の invalidate で取り直す
+  const stockCheckItemIds = [
+    ...sumConsumeAmountByItemId(pendingRecipes.flatMap((recipe) => recipe.ingredients)).keys(),
+  ].sort();
+  const { data: fefoLotByItemId, isSuccess: isFefoLoaded } = useQuery({
+    queryKey: [...LOTS_KEY, "menu-recipe-fefo", stockCheckItemIds],
+    queryFn: () => fetchFefoLotByItemId(stockCheckItemIds),
+    enabled: stockCheckItemIds.length > 0,
+    staleTime: 30_000,
+  });
+
+  const ready =
+    hasPendingRecipes &&
+    itemsLoaded &&
+    isShoppingLoaded &&
+    (stockCheckItemIds.length === 0 || isFefoLoaded);
+  const itemsById: Record<string, Item | undefined> = Object.fromEntries(
+    items.map((item) => [item.id, item]),
+  );
+  const candidates = ready
+    ? buildDailyMenuShoppingCandidates(
+        pendingRecipes,
+        itemsById,
+        plannedShoppingItems ?? [],
+        fefoLotByItemId ?? {},
+      )
+    : [];
+
+  if (candidates.length === 0) return null;
+
+  const dateLabel = formatMenuDate(date, i18n.language);
+
+  const handleSubmit = async (keys: string[]) => {
+    const keySet = new Set(keys);
+    const targets = candidates
+      .filter((candidate) => keySet.has(candidate.key))
+      .map((candidate) => ({ name: candidate.name, linkedItemId: candidate.linkedItemId }));
+    try {
+      const result = await addShoppingItems.mutateAsync({
+        items: targets,
+        note: t("shoppingNoteDay", { date: dateLabel }),
+      });
+      // 失敗分があれば開いたままにする（MenuRecipeCard と同じ）
+      if (result.failed === 0) setOpen(false);
+      if (result.added > 0) toast(t("shoppingAddSuccess", { count: result.added }), "success");
+      if (result.failed > 0) toast(t("shoppingAddFailed", { count: result.failed }), "warning");
+    } catch {
+      // エラー toast は useAddMenuShoppingItems.onError が出す
+    }
+  };
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        className="h-auto min-h-11 w-full whitespace-normal"
+        onClick={() => setOpen(true)}
+      >
+        <ShoppingCart className="mr-2 h-4 w-4" aria-hidden="true" />
+        {t("addDayToShopping")}
+      </Button>
+      <MenuShoppingSheet
+        open={open}
+        recipeName=""
+        title={t("shoppingDaySheetTitle", { date: dateLabel })}
+        candidates={candidates}
+        isSaving={addShoppingItems.isPending}
+        onSubmit={(keys) => void handleSubmit(keys)}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
+};

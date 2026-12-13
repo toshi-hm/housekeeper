@@ -12,6 +12,7 @@ import { detectAxis, SWIPE_THRESHOLD } from "@/lib/gesture";
 import { addDaysToKey } from "@/lib/menuFormat";
 import { MEAL_SLOTS } from "@/types/menu";
 
+import { DailyMenuShopping } from "./DailyMenuShopping";
 import { MenuRecipeCard } from "./MenuRecipeCard";
 
 interface DailyMenuViewProps {
@@ -121,7 +122,14 @@ export const DailyMenuView = ({ date, today, onDateChange }: DailyMenuViewProps)
             <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
               {t("emptyDay")}
             </p>
-          ) : null}
+          ) : (
+            <DailyMenuShopping
+              date={date}
+              recipes={MEAL_SLOTS.flatMap((slot) => menuDay[slot])}
+              items={items}
+              itemsLoaded={itemsLoaded}
+            />
+          )}
           {MEAL_SLOTS.map((slot) => (
             <MenuMealSection key={slot} slot={slot} isEmpty={menuDay[slot].length === 0}>
               {menuDay[slot].map((recipe) => (

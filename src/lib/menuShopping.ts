@@ -1,7 +1,7 @@
 import { sumConsumeAmountByItemId } from "@/lib/menuStock";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
 import type { Item } from "@/types/item";
-import type { MenuRecipe } from "@/types/menu";
+import type { MenuIngredient, MenuRecipe } from "@/types/menu";
 import { getConsumableAmount, type RecipeFefoLot } from "@/types/recipe";
 import type { ShoppingItem } from "@/types/shopping";
 
@@ -23,28 +23,36 @@ export interface MenuShoppingCandidate {
   reason: MenuShoppingReason;
   /** すでに買い物リスト（未購入）にある */
   alreadyPlanned: boolean;
+  /** その食材を使うレシピ名（1 日分をまとめて追加するときだけ。#1347） */
+  recipeNames?: string[];
 }
 
 type StockItem = Pick<Item, "id" | "name" | "units" | "content_amount" | "opened_remaining">;
 
 const normalizeName = (name: string) => name.trim().toLowerCase();
 
+interface IngredientEntry {
+  ingredient: MenuIngredient;
+  recipeName: string;
+}
+
 /**
- * 献立レシピから、買い物リストへ追加する候補を作る。同じ在庫アイテム・同じ名前の候補は 1 件にまとめる。
- * 在庫が足りる・減らす量が未設定の紐づけ済み食材は候補にしない。
- * 足りる / 不足は「作った」と同じく、`fefoLotByItemId` があれば FEFO ロット 1 件の残量で判定する（#1346）。
+ * 食材（どのレシピの食材か付き）から候補を作る共通処理。
+ * 減らす量は渡した食材すべてで在庫アイテムごとに合算して不足を判定する（#1341 / #1347）。
+ * `withRecipeNames` のときは、候補ごとに使うレシピ名（重複なし・出現順）を付ける。
  */
-export const buildMenuShoppingCandidates = (
-  recipe: Pick<MenuRecipe, "ingredients">,
+const buildCandidatesFromEntries = (
+  entries: readonly IngredientEntry[],
   itemsById: Record<string, StockItem | undefined>,
   plannedRows: readonly ShoppingItem[],
-  fefoLotByItemId: Record<string, RecipeFefoLot | undefined> = {},
+  fefoLotByItemId: Record<string, RecipeFefoLot | undefined>,
+  withRecipeNames: boolean,
 ): MenuShoppingCandidate[] => {
-  const requiredByItemId = sumConsumeAmountByItemId(recipe.ingredients);
+  const requiredByItemId = sumConsumeAmountByItemId(entries.map((entry) => entry.ingredient));
   const candidates: MenuShoppingCandidate[] = [];
-  const seenNames = new Set<string>();
+  const candidateByName = new Map<string, MenuShoppingCandidate>();
 
-  for (const ingredient of recipe.ingredients) {
+  for (const { ingredient, recipeName } of entries) {
     let candidate: Omit<MenuShoppingCandidate, "alreadyPlanned"> | null = null;
     if (ingredient.item_id === null) {
       candidate = {
@@ -77,19 +85,71 @@ export const buildMenuShoppingCandidates = (
     }
     if (!candidate) continue;
     const nameKey = normalizeName(candidate.name);
-    if (nameKey === "" || seenNames.has(nameKey)) continue;
-    seenNames.add(nameKey);
-    candidates.push({
+    if (nameKey === "") continue;
+    const existing = candidateByName.get(nameKey);
+    if (existing) {
+      if (existing.recipeNames && !existing.recipeNames.includes(recipeName)) {
+        existing.recipeNames.push(recipeName);
+      }
+      continue;
+    }
+    const built: MenuShoppingCandidate = {
       ...candidate,
       alreadyPlanned:
         findDuplicatePlannedItem(plannedRows, {
           name: candidate.name,
           linked_item_id: candidate.linkedItemId,
         }) !== undefined,
-    });
+      ...(withRecipeNames ? { recipeNames: [recipeName] } : {}),
+    };
+    candidateByName.set(nameKey, built);
+    candidates.push(built);
   }
   return candidates;
 };
+
+/**
+ * 献立レシピから、買い物リストへ追加する候補を作る。同じ在庫アイテム・同じ名前の候補は 1 件にまとめる。
+ * 在庫が足りる・減らす量が未設定の紐づけ済み食材は候補にしない。
+ * 足りる / 不足は「作った」と同じく、`fefoLotByItemId` があれば FEFO ロット 1 件の残量で判定する（#1346）。
+ */
+export const buildMenuShoppingCandidates = (
+  recipe: Pick<MenuRecipe, "ingredients">,
+  itemsById: Record<string, StockItem | undefined>,
+  plannedRows: readonly ShoppingItem[],
+  fefoLotByItemId: Record<string, RecipeFefoLot | undefined> = {},
+): MenuShoppingCandidate[] =>
+  buildCandidatesFromEntries(
+    recipe.ingredients.map((ingredient) => ({ ingredient, recipeName: "" })),
+    itemsById,
+    plannedRows,
+    fefoLotByItemId,
+    false,
+  );
+
+/**
+ * 1 日分の献立から、買い物リストへ追加する候補をまとめて作る（#1347）。
+ * - 「作った」記録のあるレシピは除く（在庫はもう減らしてあり、買い足す必要がない）
+ * - 同じ在庫アイテムを複数のレシピで使う場合は、減らす量を日単位で合算して不足を判定する
+ * - 候補ごとに、その食材を使うレシピ名（`recipeNames`）を付ける
+ */
+export const buildDailyMenuShoppingCandidates = (
+  recipes: readonly Pick<MenuRecipe, "name" | "ingredients" | "cooked_at">[],
+  itemsById: Record<string, StockItem | undefined>,
+  plannedRows: readonly ShoppingItem[],
+  fefoLotByItemId: Record<string, RecipeFefoLot | undefined> = {},
+): MenuShoppingCandidate[] =>
+  buildCandidatesFromEntries(
+    recipes
+      .filter((recipe) => recipe.cooked_at === null)
+      .flatMap((recipe) =>
+        recipe.ingredients.map((ingredient) => ({ ingredient, recipeName: recipe.name })),
+      ),
+    itemsById,
+    plannedRows,
+    fefoLotByItemId,
+    true,
+  );
 
 /** 既定で選択しておく候補か（不足・削除済みで、まだ買い物リストに無いもの） */
 export const isDefaultSelectedCandidate = (candidate: MenuShoppingCandidate): boolean =>
