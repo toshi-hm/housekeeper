@@ -265,4 +265,4 @@ JWTベースの認証さえ通せば自動的にスコープされる）。
 - 世帯管理画面から招待コード発行 → 別ユーザーが参加 → 双方から同じ在庫データが
   見え、追加/編集/削除が反映される
 - Storage 画像が新メンバーからも閲覧できる
-- PR の CI（quality / test / knip / commitlint / lighthouse / deno-test 等）がすべて緑
+- PR の CI（quality / test / knip / lighthouse / deno-test 等）がすべて緑

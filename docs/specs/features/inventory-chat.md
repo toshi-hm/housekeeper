@@ -152,7 +152,7 @@ Gemini 無料枠を無制限に消費してしまうのを防ぐため、ユー�
 ## 7. 完了条件
 
 - ページトップ AI ボタン → チャットで在庫質問 → 回答表示が動作。
-- PR の CI（quality / test / knip / commitlint / lighthouse 等）がすべて緑。
+- PR の CI（quality / test / knip / lighthouse 等）がすべて緑。
 
 ## 8. 外部API契約監視（nightly monitor）
 
