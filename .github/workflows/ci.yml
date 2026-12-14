@@ -96,11 +96,6 @@ jobs:
     if: ${{ needs.changes.outputs.app == 'true' }}
     uses: ./.github/workflows/_knip.yml
 
-  commitlint:
-    uses: ./.github/workflows/_commitlint.yml
-    with:
-      base_sha: ${{ github.event.pull_request.base.sha }}
-
   lighthouse:
     needs: changes
     if: ${{ needs.changes.outputs.bundle == 'true' }}

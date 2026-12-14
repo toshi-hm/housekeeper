@@ -183,7 +183,7 @@ interface ReceiptLineItem {
 ## 8. 完了条件
 
 - 「レシートから登録」→ 撮影/選択 → 解析 → レビュー編集 → 一括登録 → 一覧に反映、が動作。
-- PR の CI（quality / test / knip / commitlint / lighthouse 等）がすべて緑。
+- PR の CI（quality / test / knip / lighthouse 等）がすべて緑。
 
 ## 9. 拡張: レビュー画面での店舗別価格上昇アラート（#941）
 

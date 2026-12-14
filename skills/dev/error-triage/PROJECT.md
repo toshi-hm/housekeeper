@@ -226,7 +226,7 @@ Issue 本文の指紋コメントが、実行をまたいだ**唯一の永続的
 
 - ブランチ: `fix/auto-triage-<fingerprint>`
 - コミット: Conventional Commits。type は `fix` を使う。
-  subject は **80 文字以内**（`commitlint.config.ts` で強制）
+  subject は **80 文字以内**を目安にする（CHANGELOG 生成で読みやすくするため。CI での強制はない）
 - 使える type: `feat` / `fix` / `add` / `docs` / `refactor` / `test` / `chore` / `ci` / `perf` / `revert`
 
 ### 4.4. GitHub 操作の手段

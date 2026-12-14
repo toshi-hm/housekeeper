@@ -45,6 +45,11 @@ export const ShortInFefoLot: Story = {
   args: { ingredient: ingredientWithItem, linkedItem: salmonItem, availableAmount: 1 },
 };
 
+/** 「作った」で減らす FEFO ロットを取得中。足りる / 不足を確定させない（#1353） */
+export const StockChecking: Story = {
+  args: { ingredient: ingredientWithItem, linkedItem: salmonItem, isStockChecking: true },
+};
+
 export const NoConsumeAmount: Story = {
   args: { ingredient: { ...ingredientWithItem, consume_amount: null }, linkedItem: salmonItem },
 };
