@@ -1,4 +1,5 @@
 {
+  "addDayToShopping": "Add the day's missing to shopping list",
   "addToShopping": "Add missing to shopping list",
   "agentApiDescription": "Set up the API that AI agents use to add and read menus.",
   "agentApiEndpoint": "API endpoint",
@@ -105,7 +106,9 @@
   "shoppingAddSuccess_one": "Added {{count}} item to the shopping list",
   "shoppingAddSuccess_other": "Added {{count}} items to the shopping list",
   "shoppingAlreadyPlanned": "Already added",
+  "shoppingDaySheetTitle": "Add ingredients for {{date}} to the shopping list",
   "shoppingNote": "Menu: {{name}}",
+  "shoppingNoteDay": "Menu: {{date}}",
   "shoppingReasonMissing": "Stock deleted",
   "shoppingReasonShort": "Short",
   "shoppingReasonUnlinked": "Not linked",

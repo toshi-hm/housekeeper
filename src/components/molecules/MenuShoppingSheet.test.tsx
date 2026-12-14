@@ -105,4 +105,18 @@ describe("MenuShoppingSheet", () => {
     ).toBe(true);
     expect(checkbox(saving.getByRole, "卵").disabled).toBe(true);
   });
+
+  it("title で見出しを差し替え、recipeNames があれば使うレシピ名を並べる (#1347)", async () => {
+    const { getByRole, getByText, baseElement } = renderSheet({
+      title: "12/8 (火) の食材を買い物リストへ",
+      candidates: [
+        { ...candidates[0]!, recipeNames: ["卵焼き", "親子丼"] },
+        { ...candidates[2]!, recipeNames: ["味噌汁"] },
+      ],
+    });
+    expect(getByRole("dialog", { name: "12/8 (火) の食材を買い物リストへ" })).toBeDefined();
+    expect(getByText(/卵焼き.*親子丼/)).toBeDefined();
+    expect(getByText("味噌汁")).toBeDefined();
+    await expectNoA11yViolations(baseElement);
+  });
 });

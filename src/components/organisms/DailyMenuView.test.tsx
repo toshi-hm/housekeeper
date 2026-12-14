@@ -6,12 +6,20 @@ import { I18nextProvider } from "react-i18next";
 
 import * as useItemsModule from "@/hooks/useItems";
 import * as useMenusModule from "@/hooks/useMenus";
+import * as useRecipesModule from "@/hooks/useRecipes";
+import * as useShoppingListModule from "@/hooks/useShoppingList";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 import type { MenuDay } from "@/types/menu";
 
 import i18n from "../../lib/i18n";
 import { DailyMenuView } from "./DailyMenuView";
-import { emptyMenuDay, MENU_FIXTURE_DATE, menuFixtureDay, menuFixtureItems } from "./menu.fixtures";
+import {
+  emptyMenuDay,
+  MENU_FIXTURE_DATE,
+  menuFixtureDay,
+  menuFixtureItems,
+  salmonItem,
+} from "./menu.fixtures";
 
 const stubToast: ToastContextValue = { toasts: [], toast: () => "toast-id", dismiss: () => {} };
 
@@ -45,9 +53,11 @@ describe("DailyMenuView", () => {
   let refetch: ReturnType<typeof mock>;
   let prefetch: ReturnType<typeof mock>;
   let spies: ReturnType<typeof spyOn>[];
+  let itemsState: typeof menuFixtureItems;
 
   beforeEach(() => {
     menuDayState = { data: menuFixtureDay };
+    itemsState = menuFixtureItems;
     refetch = mock(async () => {});
     prefetch = mock(async () => {});
     spies = [
@@ -63,9 +73,23 @@ describe("DailyMenuView", () => {
       spyOn(useMenusModule, "prefetchMenuDay").mockImplementation(
         prefetch as unknown as typeof useMenusModule.prefetchMenuDay,
       ),
-      spyOn(useItemsModule, "useItems").mockReturnValue({
-        data: menuFixtureItems,
-      } as unknown as ReturnType<typeof useItemsModule.useItems>),
+      spyOn(useItemsModule, "useItems").mockImplementation(
+        () =>
+          ({
+            data: itemsState,
+            isSuccess: true,
+          }) as unknown as ReturnType<typeof useItemsModule.useItems>,
+      ),
+      // 1 日分の買い物候補（#1347）の取得は Supabase に接続しない
+      spyOn(useShoppingListModule, "useShoppingList").mockReturnValue({
+        data: [],
+        isSuccess: true,
+      } as unknown as ReturnType<typeof useShoppingListModule.useShoppingList>),
+      spyOn(useRecipesModule, "fetchFefoLotByItemId").mockImplementation(async () => ({})),
+      spyOn(useMenusModule, "useAddMenuShoppingItems").mockReturnValue({
+        mutateAsync: mock(async () => ({ added: 0, failed: 0 })),
+        isPending: false,
+      } as unknown as ReturnType<typeof useMenusModule.useAddMenuShoppingItems>),
       spyOn(useMenusModule, "useCookMenuRecipe").mockReturnValue({
         mutateAsync: mock(async () => {}),
       } as unknown as ReturnType<typeof useMenusModule.useCookMenuRecipe>),
@@ -102,6 +126,21 @@ describe("DailyMenuView", () => {
     expect(getAllByText(i18n.t("menu:slotEmpty"))).toHaveLength(1);
     expect(getByText("鮭の塩焼き")).toBeDefined();
     expect(getByText("親子丼")).toBeDefined();
+  });
+
+  it("その日に不足食材の候補があれば、まとめて買い物リストへ追加するボタンを出す (#1347)", async () => {
+    // 鮭の在庫を 1 切れにして不足させる（鮭の塩焼きは 2 切れ使う）
+    itemsState = menuFixtureItems.map((item) =>
+      item.id === salmonItem.id ? { ...item, units: 1 } : item,
+    );
+    const { findByRole } = renderView();
+    expect(await findByRole("button", { name: i18n.t("menu:addDayToShopping") })).toBeDefined();
+  });
+
+  it("全枠が空ならまとめて追加するボタンを出さない", () => {
+    menuDayState = { data: emptyMenuDay };
+    const { queryByRole } = renderView();
+    expect(queryByRole("button", { name: i18n.t("menu:addDayToShopping") })).toBeNull();
   });
 
   it("前後の日を先読みする", () => {

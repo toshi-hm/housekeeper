@@ -3,7 +3,11 @@ import { describe, expect, it } from "bun:test";
 import type { MenuIngredient } from "@/types/menu";
 import type { ShoppingItem } from "@/types/shopping";
 
-import { buildMenuShoppingCandidates, isDefaultSelectedCandidate } from "./menuShopping";
+import {
+  buildDailyMenuShoppingCandidates,
+  buildMenuShoppingCandidates,
+  isDefaultSelectedCandidate,
+} from "./menuShopping";
 
 const ingredient = (overrides: Partial<MenuIngredient>): MenuIngredient => ({
   id: "ing",
@@ -162,6 +166,159 @@ describe("buildMenuShoppingCandidates", () => {
       ["i2", true],
       ["i3", false],
     ]);
+  });
+});
+
+describe("buildDailyMenuShoppingCandidates (#1347)", () => {
+  const recipe = (name: string, ingredients: MenuIngredient[], cookedAt: string | null = null) => ({
+    name,
+    ingredients,
+    cooked_at: cookedAt,
+  });
+
+  it("同じ在庫を複数レシピで使う場合は日単位で合算して不足を判定し、レシピ名を付ける", () => {
+    // 卵は 3 個。朝 2 個 + 夜 2 個 = 4 個必要なので、どちらか単独なら足りるが日単位では不足
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("卵焼き", [
+          ingredient({ id: "a1", name: "卵", item_id: egg.id, consume_amount: 2 }),
+        ]),
+        recipe("親子丼", [
+          ingredient({ id: "b1", name: "たまご", item_id: egg.id, consume_amount: 2 }),
+        ]),
+      ],
+      { [egg.id]: egg },
+      [],
+    );
+    expect(result).toEqual([
+      {
+        key: "a1",
+        name: "卵",
+        linkedItemId: egg.id,
+        reason: "short",
+        alreadyPlanned: false,
+        recipeNames: ["卵焼き", "親子丼"],
+      },
+    ]);
+  });
+
+  it("「作った」記録のあるレシピの食材は数えない", () => {
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe(
+          "卵焼き",
+          [
+            ingredient({ id: "a1", name: "卵", item_id: egg.id, consume_amount: 2 }),
+            ingredient({ id: "a2", name: "砂糖" }),
+          ],
+          "2026-12-08T00:00:00Z",
+        ),
+        recipe("親子丼", [
+          ingredient({ id: "b1", name: "卵", item_id: egg.id, consume_amount: 2 }),
+        ]),
+      ],
+      { [egg.id]: egg },
+      [],
+    );
+    expect(result).toEqual([]);
+  });
+
+  it("同じ名前の未紐づけ食材は 1 件にまとめ、使うレシピ名を重複なく並べる", () => {
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("味噌汁", [ingredient({ id: "a1", name: "ねぎ" })]),
+        recipe("冷奴", [
+          ingredient({ id: "b1", name: " ネギ " }),
+          ingredient({ id: "b2", name: "ねぎ" }),
+        ]),
+        recipe("鍋", [ingredient({ id: "c1", name: "ねぎ" })]),
+      ],
+      {},
+      [planned({ name: "ねぎ" })],
+    );
+    expect(result).toEqual([
+      {
+        key: "a1",
+        name: "ねぎ",
+        linkedItemId: null,
+        reason: "unlinked",
+        alreadyPlanned: true,
+        recipeNames: ["味噌汁", "冷奴", "鍋"],
+      },
+      {
+        key: "b1",
+        name: " ネギ ",
+        linkedItemId: null,
+        reason: "unlinked",
+        alreadyPlanned: false,
+        recipeNames: ["冷奴"],
+      },
+    ]);
+  });
+
+  it("削除済み在庫と FEFO ロット基準の不足も候補にする", () => {
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("鮭の塩焼き", [
+          ingredient({ id: "a1", name: "鮭", item_id: "item-gone", consume_amount: 1 }),
+        ]),
+        recipe("ミルクティー", [
+          ingredient({ id: "b1", name: "牛乳", item_id: milk.id, consume_amount: 200 }),
+        ]),
+      ],
+      { [milk.id]: milk },
+      [],
+      { [milk.id]: { units: 1, opened_remaining: 100 } },
+    );
+    expect(result.map((c) => [c.key, c.reason, c.recipeNames])).toEqual([
+      ["a1", "missing", ["鮭の塩焼き"]],
+      ["b1", "short", ["ミルクティー"]],
+    ]);
+  });
+
+  it("同じ名前で先に未紐づけが出ても、不足の候補があればそちらを残す", () => {
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("パンケーキ", [ingredient({ id: "a1", name: "牛乳" })]),
+        recipe("グラタン", [
+          ingredient({ id: "b1", name: "牛乳", item_id: milk.id, consume_amount: 2000 }),
+        ]),
+      ],
+      { [milk.id]: milk },
+      [planned({ name: "牛乳", linked_item_id: null })],
+    );
+    expect(result).toEqual([
+      {
+        key: "b1",
+        name: "牛乳",
+        linkedItemId: milk.id,
+        reason: "short",
+        alreadyPlanned: true,
+        recipeNames: ["パンケーキ", "グラタン"],
+      },
+    ]);
+    expect(isDefaultSelectedCandidate(result[0]!)).toBe(false);
+  });
+
+  it("同じ名前で先に未紐づけが出て、不足の候補が未追加なら既定で選ぶ", () => {
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("パンケーキ", [ingredient({ id: "a1", name: "牛乳" })]),
+        recipe("グラタン", [
+          ingredient({ id: "b1", name: "牛乳", item_id: milk.id, consume_amount: 2000 }),
+        ]),
+      ],
+      { [milk.id]: milk },
+      [],
+    );
+    expect(result.map((c) => [c.key, c.reason, c.linkedItemId])).toEqual([
+      ["b1", "short", milk.id],
+    ]);
+    expect(isDefaultSelectedCandidate(result[0]!)).toBe(true);
+  });
+
+  it("レシピが無ければ空", () => {
+    expect(buildDailyMenuShoppingCandidates([], {}, [])).toEqual([]);
   });
 });
 

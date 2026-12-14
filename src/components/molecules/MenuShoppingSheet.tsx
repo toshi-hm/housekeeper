@@ -16,6 +16,8 @@ interface MenuShoppingSheetProps {
   open: boolean;
   /** レシピ名（見出しに使う） */
   recipeName: string;
+  /** 見出しを差し替える（1 日分をまとめて追加するとき。#1347） */
+  title?: string;
   candidates: MenuShoppingCandidate[];
   isSaving?: boolean;
   /** 選んだ候補（`key`）を買い物リストへ追加する */
@@ -33,13 +35,18 @@ type SheetBodyProps = Omit<MenuShoppingSheetProps, "open">;
 
 const SheetBody = ({
   recipeName,
+  title,
   candidates,
   isSaving = false,
   onSubmit,
   onClose,
 }: SheetBodyProps) => {
-  const { t } = useTranslation("menu");
+  const { t, i18n } = useTranslation("menu");
   const { t: tCommon } = useTranslation("common");
+  const recipeNameList = new Intl.ListFormat(i18n.language, {
+    style: "narrow",
+    type: "conjunction",
+  });
   const baseId = useId();
   const titleId = `${baseId}-title`;
   const descriptionId = `${baseId}-description`;
@@ -89,7 +96,7 @@ const SheetBody = ({
       >
         <div className="mb-2 flex items-start justify-between gap-2">
           <h2 id={titleId} className="text-lg font-bold">
-            {t("shoppingSheetTitle", { name: recipeName })}
+            {title ?? t("shoppingSheetTitle", { name: recipeName })}
           </h2>
           <Button
             variant="ghost"
@@ -132,7 +139,14 @@ const SheetBody = ({
                         disabled={candidate.alreadyPlanned || isSaving}
                         onChange={() => toggle(candidate.key)}
                       />
-                      <span className="min-w-0 flex-1 truncate font-medium">{candidate.name}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{candidate.name}</span>
+                        {candidate.recipeNames && candidate.recipeNames.length > 0 ? (
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {recipeNameList.format(candidate.recipeNames)}
+                          </span>
+                        ) : null}
+                      </span>
                       <span
                         className={cn(
                           "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
