@@ -16,7 +16,6 @@ import { MenuShoppingSheet } from "@/components/molecules/MenuShoppingSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ConsumeItemUndo } from "@/hooks/useConsumeItem";
-import { LOTS_KEY } from "@/hooks/useItemLots";
 import {
   useDeleteMenuRecipeImage,
   useSignedMenuRecipeImage,
@@ -24,6 +23,7 @@ import {
 } from "@/hooks/useMenuRecipeImage";
 import {
   invalidateAfterMenuCook,
+  menuFefoLotsQueryKey,
   undoCookMenuRecipe,
   type UpdateMenuIngredientInput,
   useAddMenuShoppingItems,
@@ -146,16 +146,19 @@ export const MenuRecipeCard = ({
   // 同じ在庫を複数の食材で使う場合、行の在庫表示も合計で判定する（#1341）
   const requiredByItemId = sumConsumeAmountByItemId(recipe.ingredients);
   // 足りる / 不足は「作った」（checkRecipeStock）と同じく FEFO ロット 1 件の残量で判定する（#1346）。
-  // LOTS_KEY を接頭辞にして、「作った」・取り消し後の LOTS_KEY の invalidate で取り直す
   const stockCheckItemIds = [...requiredByItemId.keys()].sort();
-  const { data: fefoLotByItemId = {} } = useQuery({
-    queryKey: [...LOTS_KEY, "menu-recipe-fefo", stockCheckItemIds],
+  const fefoLotQuery = useQuery({
+    queryKey: menuFefoLotsQueryKey(stockCheckItemIds),
     queryFn: () => fetchFefoLotByItemId(stockCheckItemIds),
     enabled: expanded && stockCheckItemIds.length > 0,
     staleTime: 30_000,
   });
+  const fefoLotByItemId = fefoLotQuery.data ?? {};
+  // 取得前に集計在庫で判定すると、取得後に「足りる」→「不足」と食い違うため確定させない（#1353）。
+  // 取得に失敗したときは集計在庫で判定する（ロットが無い在庫と同じ扱い）
+  const isStockChecking = stockCheckItemIds.length > 0 && fefoLotQuery.isPending;
   const shoppingCandidates =
-    expanded && itemsLoaded
+    expanded && itemsLoaded && !isStockChecking
       ? buildMenuShoppingCandidates(recipe, itemsById, plannedShoppingItems ?? [], fefoLotByItemId)
       : [];
   const availableAmountOf = (itemId: string | null): number | undefined => {
@@ -454,6 +457,7 @@ export const MenuRecipeCard = ({
                       ingredient.item_id ? requiredByItemId.get(ingredient.item_id) : undefined
                     }
                     availableAmount={availableAmountOf(ingredient.item_id)}
+                    isStockChecking={isStockChecking}
                     isSaving={savingIngredientId === ingredient.id}
                     onSaveQuantity={(values) => handleSaveQuantity(ingredient, values)}
                     onOpenLinkPicker={() => setPickerIngredientId(ingredient.id)}

@@ -6,6 +6,7 @@ import { LOTS_KEY } from "@/hooks/useItemLots";
 import { removeMenuRecipeImageFiles } from "@/hooks/useMenuRecipeImage";
 import { executeRecipe, type ExecuteRecipeResult } from "@/hooks/useRecipes";
 import { QUERY_KEY as SHOPPING_QUERY_KEY, upsertShoppingItem } from "@/hooks/useShoppingList";
+import type { MenuImportExistingRecipe } from "@/lib/menuImport";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast-context";
@@ -32,6 +33,13 @@ import type { Json } from "@/types/supabase";
 const MENUS_KEY = ["menus"] as const;
 
 export const menuDayQueryKey = (date: string) => [...MENUS_KEY, date] as const;
+
+/**
+ * 献立カードが在庫の足りる / 不足の判定に使う FEFO ロット（#1346）のキャッシュキー。
+ * LOTS_KEY を接頭辞にして、「作った」・取り消し後の LOTS_KEY の invalidate で取り直す。
+ */
+export const menuFefoLotsQueryKey = (itemIds: readonly string[]) =>
+  [...LOTS_KEY, "menu-recipe-fefo", itemIds] as const;
 
 const MENU_DAY_STALE_TIME = 30_000;
 
@@ -429,6 +437,33 @@ export const useImportMenuPlan = () => {
     onError,
   });
 };
+
+/**
+ * 取り込みで置き換わる既存レシピ（#1354）。取り込む日付（最大 31 日）のレシピの枠・作った記録・写真の有無。
+ * どの枠が置き換わるかの判定は `summarizeMenuImportReplacements`（src/lib/menuImport.ts）。
+ */
+export const fetchMenuImportExistingRecipes = async (
+  dates: readonly string[],
+): Promise<MenuImportExistingRecipe[]> => {
+  if (dates.length === 0) return [];
+  const { data, error } = await supabase
+    .from("menu_recipes")
+    .select("planned_date, meal_slot, cooked_at, image_path")
+    .in("planned_date", [...dates]);
+  if (error) throw new Error(error.message);
+  return data ?? [];
+};
+
+/** 取り込みのプレビュー中だけ、取り込む日付の既存レシピを読む（`dates` が null の間は読まない）。 */
+export const useMenuImportExistingRecipes = (dates: readonly string[] | null) =>
+  useQuery({
+    // MENUS_KEY を接頭辞にして、取り込み後の invalidate で捨てる
+    queryKey: [...MENUS_KEY, "import-existing", dates ?? []],
+    queryFn: () => fetchMenuImportExistingRecipes(dates ?? []),
+    enabled: dates !== null && dates.length > 0,
+    // 取り込み直前の状態を見たいので、毎回取り直す
+    staleTime: 0,
+  });
 
 export interface AddMenuShoppingItemsParams {
   items: readonly { name: string; linkedItemId: string | null }[];

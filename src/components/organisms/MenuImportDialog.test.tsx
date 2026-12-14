@@ -6,6 +6,7 @@ import { type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
 import * as useMenusModule from "@/hooks/useMenus";
+import type { MenuImportExistingRecipe } from "@/lib/menuImport";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 
 import i18n from "../../lib/i18n";
@@ -47,19 +48,33 @@ const typeJson = (user: ReturnType<typeof userEvent.setup>, el: HTMLElement, tex
 
 describe("MenuImportDialog", () => {
   let mutateAsync: ReturnType<typeof mock>;
-  let spy: ReturnType<typeof spyOn>;
+  let spies: ReturnType<typeof spyOn>[];
+  let existingSpy: ReturnType<typeof spyOn<typeof useMenusModule, "useMenuImportExistingRecipes">>;
+  let existingState: { data?: MenuImportExistingRecipe[]; isPending: boolean; isError: boolean };
 
   beforeEach(() => {
     toastMock = mock(() => "toast-id");
     mutateAsync = mock(async () => ({ days: 2, recipes: 3, linked: 0 }));
-    spy = spyOn(useMenusModule, "useImportMenuPlan").mockReturnValue({
-      mutateAsync,
-      isPending: false,
-    } as unknown as ReturnType<typeof useMenusModule.useImportMenuPlan>);
+    existingState = { data: [], isPending: false, isError: false };
+    existingSpy = spyOn(useMenusModule, "useMenuImportExistingRecipes").mockImplementation(
+      (dates) =>
+        (dates === null
+          ? { data: undefined, isPending: true, isError: false }
+          : existingState) as unknown as ReturnType<
+          typeof useMenusModule.useMenuImportExistingRecipes
+        >,
+    );
+    spies = [
+      spyOn(useMenusModule, "useImportMenuPlan").mockReturnValue({
+        mutateAsync,
+        isPending: false,
+      } as unknown as ReturnType<typeof useMenusModule.useImportMenuPlan>),
+      existingSpy,
+    ];
   });
 
   afterEach(() => {
-    spy.mockRestore();
+    spies.forEach((spy) => spy.mockRestore());
   });
 
   it("閉じているときは何も出さない", () => {
@@ -148,5 +163,75 @@ describe("MenuImportDialog", () => {
     expect((getByLabelText(i18n.t("menu:importJsonLabel")) as HTMLTextAreaElement).value).toBe(
       validJson,
     );
+  });
+  it("取り込む日付の既存レシピを読み、書いた枠で削除されるものを示して「置き換えて登録する」にする (#1354)", async () => {
+    existingState = {
+      data: [
+        {
+          planned_date: "2026-12-10",
+          meal_slot: "dinner",
+          cooked_at: "2026-12-10T10:00:00Z",
+          image_path: "hh/r/1.webp",
+        },
+        { planned_date: "2026-12-10", meal_slot: "dinner", cooked_at: null, image_path: null },
+        // 書いていない枠（12/10 の昼）は置き換わらない
+        { planned_date: "2026-12-10", meal_slot: "lunch", cooked_at: null, image_path: null },
+      ],
+      isPending: false,
+      isError: false,
+    };
+    const user = userEvent.setup();
+    const { container, getByRole, getByLabelText, getByText } = render(
+      <MenuImportDialog open onClose={() => {}} />,
+      { wrapper: Wrapper },
+    );
+    await typeJson(user, getByLabelText(i18n.t("menu:importJsonLabel")), validJson);
+    await user.click(getByRole("button", { name: i18n.t("menu:importValidate") }));
+
+    expect(existingSpy).toHaveBeenLastCalledWith(["2026-12-09", "2026-12-10"]);
+    expect(getByText(i18n.t("menu:importReplaceSummary", { count: 2 }))).toBeDefined();
+    expect(
+      getByText(
+        [
+          i18n.t("menu:importReplaceSlot", { count: 2 }),
+          i18n.t("menu:importReplaceCooked", { count: 1 }),
+          i18n.t("menu:importReplaceImages", { count: 1 }),
+        ].join(" · "),
+      ),
+    ).toBeDefined();
+    const submit = getByRole("button", { name: i18n.t("menu:importSubmitReplace") });
+    await user.click(submit);
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+    await expectNoA11yViolations(container);
+  });
+
+  it("既存の献立を確認中は登録できない (#1354)", async () => {
+    existingState = { data: undefined, isPending: true, isError: false };
+    const user = userEvent.setup();
+    const { getByRole, getByLabelText } = render(<MenuImportDialog open onClose={() => {}} />, {
+      wrapper: Wrapper,
+    });
+    await typeJson(user, getByLabelText(i18n.t("menu:importJsonLabel")), validJson);
+    await user.click(getByRole("button", { name: i18n.t("menu:importValidate") }));
+
+    expect(getByRole("status").textContent).toBe(i18n.t("menu:importReplaceChecking"));
+    expect(
+      getByRole("button", { name: i18n.t("menu:importSubmit") }).hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("既存の献立を確認できなければ注意文を出し、登録はできる (#1354)", async () => {
+    existingState = { data: undefined, isPending: false, isError: true };
+    const user = userEvent.setup();
+    const { getByRole, getByLabelText, getByText } = render(
+      <MenuImportDialog open onClose={() => {}} />,
+      { wrapper: Wrapper },
+    );
+    await typeJson(user, getByLabelText(i18n.t("menu:importJsonLabel")), validJson);
+    await user.click(getByRole("button", { name: i18n.t("menu:importValidate") }));
+
+    expect(getByText(i18n.t("menu:importReplaceCheckFailed"))).toBeDefined();
+    await user.click(getByRole("button", { name: i18n.t("menu:importSubmit") }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
   });
 });

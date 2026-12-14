@@ -37,6 +37,39 @@ describe("MenuIngredientRow", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("FEFO ロットの取得中は「足りる / 不足」を確定させず「確認中」を出す (#1353)", async () => {
+    // 集計在庫（3 切れ）では足りるが、取得中は判定を出さない
+    const { container, getByText, queryByText } = render(
+      <MenuIngredientRow
+        ingredient={ingredientWithItem}
+        linkedItem={salmonItem}
+        isStockChecking
+        onSaveQuantity={() => {}}
+        onOpenLinkPicker={() => {}}
+      />,
+      { wrapper },
+    );
+    expect(getByText(i18n.t("menu:stockChecking"))).toBeDefined();
+    expect(queryByText(i18n.t("menu:stockEnough"))).toBeNull();
+    expect(queryByText(i18n.t("menu:stockShort"))).toBeNull();
+    await expectNoA11yViolations(container);
+  });
+
+  it("減らす量が未設定なら、取得中でも「消費量未設定」を出す (#1353)", () => {
+    const { getByText, queryByText } = render(
+      <MenuIngredientRow
+        ingredient={{ ...ingredientWithItem, consume_amount: null }}
+        linkedItem={salmonItem}
+        isStockChecking
+        onSaveQuantity={() => {}}
+        onOpenLinkPicker={() => {}}
+      />,
+      { wrapper },
+    );
+    expect(getByText(i18n.t("menu:stockUnknown"))).toBeDefined();
+    expect(queryByText(i18n.t("menu:stockChecking"))).toBeNull();
+  });
+
   it("紐づけ先の在庫が削除済みなら、その旨を出して紐づけし直せる (#1334)", async () => {
     const onOpenLinkPicker = mock(() => {});
     const { container, getByText, getByRole, queryByText } = render(
