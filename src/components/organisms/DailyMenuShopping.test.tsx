@@ -166,6 +166,16 @@ describe("DailyMenuShopping", () => {
     expect(enough.queryByRole("button", { name: buttonName() })).toBeNull();
   });
 
+  it("FEFO ロットの取得に失敗しても集計在庫で判定してボタンを出す", async () => {
+    (
+      useRecipesModule.fetchFefoLotByItemId as unknown as ReturnType<typeof mock>
+    ).mockImplementation(async () => {
+      throw new Error("network");
+    });
+    const { findByRole } = renderView([salmonBreakfast, salmonRecipe]);
+    expect(await findByRole("button", { name: buttonName() })).toBeDefined();
+  });
+
   it("在庫一覧・買い物リストの取得前はボタンを出さない", () => {
     const itemsNotLoaded = renderView([salmonBreakfast, salmonRecipe], false);
     expect(itemsNotLoaded.queryByRole("button", { name: buttonName() })).toBeNull();

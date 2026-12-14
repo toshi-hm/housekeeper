@@ -5,8 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { MenuShoppingSheet } from "@/components/molecules/MenuShoppingSheet";
 import { Button } from "@/components/ui/button";
-import { LOTS_KEY } from "@/hooks/useItemLots";
-import { useAddMenuShoppingItems } from "@/hooks/useMenus";
+import { menuFefoLotsQueryKey, useAddMenuShoppingItems } from "@/hooks/useMenus";
 import { fetchFefoLotByItemId } from "@/hooks/useRecipes";
 import { useShoppingList } from "@/hooks/useShoppingList";
 import { formatMenuDate } from "@/lib/menuFormat";
@@ -48,12 +47,16 @@ export const DailyMenuShopping = ({
     enabled: hasPendingRecipes,
   });
   // 不足判定は「作った」と同じく FEFO ロット 1 件の残量で行う（#1346）。
-  // MenuRecipeCard と同じキー接頭辞にして、「作った」後の LOTS_KEY の invalidate で取り直す
+  // MenuRecipeCard と同じキーにして、「作った」後の LOTS_KEY の invalidate で取り直す
   const stockCheckItemIds = [
     ...sumConsumeAmountByItemId(pendingRecipes.flatMap((recipe) => recipe.ingredients)).keys(),
   ].sort();
-  const { data: fefoLotByItemId, isSuccess: isFefoLoaded } = useQuery({
-    queryKey: [...LOTS_KEY, "menu-recipe-fefo", stockCheckItemIds],
+  const {
+    data: fefoLotByItemId,
+    isSuccess: isFefoLoaded,
+    isError: isFefoError,
+  } = useQuery({
+    queryKey: menuFefoLotsQueryKey(stockCheckItemIds),
     queryFn: () => fetchFefoLotByItemId(stockCheckItemIds),
     enabled: stockCheckItemIds.length > 0,
     staleTime: 30_000,
@@ -63,7 +66,8 @@ export const DailyMenuShopping = ({
     hasPendingRecipes &&
     itemsLoaded &&
     isShoppingLoaded &&
-    (stockCheckItemIds.length === 0 || isFefoLoaded);
+    // 取得に失敗したときは MenuRecipeCard と同じく集計在庫で判定する（ボタンを消さない）
+    (stockCheckItemIds.length === 0 || isFefoLoaded || isFefoError);
   const itemsById: Record<string, Item | undefined> = Object.fromEntries(
     items.map((item) => [item.id, item]),
   );
