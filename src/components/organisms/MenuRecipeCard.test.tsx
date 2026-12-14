@@ -81,6 +81,7 @@ describe("MenuRecipeCard", () => {
   let deleteImageMutateAsync: ReturnType<typeof mock>;
   let addShoppingMutateAsync: ReturnType<typeof mock>;
   let undoCookMock: ReturnType<typeof mock>;
+  let fefoLotSpy: ReturnType<typeof spyOn<typeof useRecipesModule, "fetchFefoLotByItemId">>;
   let spies: ReturnType<typeof spyOn>[];
 
   beforeEach(() => {
@@ -95,6 +96,9 @@ describe("MenuRecipeCard", () => {
     plannedShoppingItems = [];
     fefoLots = {};
     undoCookMock = mock(async () => {});
+    fefoLotSpy = spyOn(useRecipesModule, "fetchFefoLotByItemId").mockImplementation(
+      async () => fefoLots,
+    );
     spies = [
       spyOn(useMenuRecipeImageModule, "useUploadMenuRecipeImage").mockReturnValue({
         mutateAsync: uploadImageMutateAsync,
@@ -129,7 +133,7 @@ describe("MenuRecipeCard", () => {
         mutateAsync: addShoppingMutateAsync,
         isPending: false,
       } as unknown as ReturnType<typeof useMenusModule.useAddMenuShoppingItems>),
-      spyOn(useRecipesModule, "fetchFefoLotByItemId").mockImplementation(async () => fefoLots),
+      fefoLotSpy,
       spyOn(useShoppingListModule, "useShoppingList").mockImplementation(
         () =>
           ({
@@ -371,7 +375,7 @@ describe("MenuRecipeCard", () => {
     expect(getByText(i18n.t("menu:linkedItemMissing"))).toBeDefined();
   });
 
-  it("同じ在庫に紐づく複数の食材は、減らす量の合計で在庫の足りる/不足を表示する (#1341)", () => {
+  it("同じ在庫に紐づく複数の食材は、減らす量の合計で在庫の足りる/不足を表示する (#1341)", async () => {
     // 鮭は 3 切れ。2 切れ + 2 切れ = 4 切れで足りない
     const recipe = {
       ...salmonRecipe,
@@ -380,11 +384,11 @@ describe("MenuRecipeCard", () => {
         { ...ingredientWithItem, id: "ing-salmon-2", position: 1, name: "鮭（フレーク用）" },
       ],
     };
-    const { getAllByText, queryByText } = render(
+    const { findAllByText, queryByText } = render(
       <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
       { wrapper: Wrapper },
     );
-    expect(getAllByText(i18n.t("menu:stockShort"))).toHaveLength(2);
+    expect(await findAllByText(i18n.t("menu:stockShort"))).toHaveLength(2);
     expect(queryByText(i18n.t("menu:stockEnough"))).toBeNull();
   });
 
@@ -401,6 +405,45 @@ describe("MenuRecipeCard", () => {
     expect(await findByRole("button", { name: i18n.t("menu:addToShopping") })).toBeDefined();
   });
 
+  it("FEFO ロットの取得中は在庫の足りる/不足を確定させず、買い物リスト追加も出さない (#1353)", async () => {
+    // 集計在庫は 1 切れで不足だが、取得前に集計在庫で判定しない
+    let resolveLots: (lots: Record<string, RecipeFefoLot | undefined>) => void = () => {};
+    fefoLotSpy.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLots = resolve;
+        }),
+    );
+    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
+    const items = menuFixtureItems.map((item) => ({ ...item, units: 1 }));
+    const { findByText, findByRole, queryByText, queryByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={items} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(await findByText(i18n.t("menu:stockChecking"))).toBeDefined();
+    expect(queryByText(i18n.t("menu:stockShort"))).toBeNull();
+    expect(queryByRole("button", { name: i18n.t("menu:addToShopping") })).toBeNull();
+
+    resolveLots({});
+    expect(await findByText(i18n.t("menu:stockShort"))).toBeDefined();
+    expect(queryByText(i18n.t("menu:stockChecking"))).toBeNull();
+    expect(await findByRole("button", { name: i18n.t("menu:addToShopping") })).toBeDefined();
+  });
+
+  it("FEFO ロットの取得に失敗したら集計在庫で判定する (#1353)", async () => {
+    fefoLotSpy.mockImplementation(async () => {
+      throw new Error("network");
+    });
+    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
+    const items = menuFixtureItems.map((item) => ({ ...item, units: 1 }));
+    const { findByText, findByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={items} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(await findByText(i18n.t("menu:stockShort"))).toBeDefined();
+    expect(await findByRole("button", { name: i18n.t("menu:addToShopping") })).toBeDefined();
+  });
+
   it("ロットが無い在庫は従来どおり集計在庫で判定する (#1346)", async () => {
     const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
     const { findByText } = render(
@@ -410,12 +453,14 @@ describe("MenuRecipeCard", () => {
     expect(await findByText(i18n.t("menu:stockEnough"))).toBeDefined();
   });
 
-  it("在庫が足りる食材だけなら「不足分を買い物リストへ」を出さない (#1336)", () => {
+  it("在庫が足りる食材だけなら「不足分を買い物リストへ」を出さない (#1336)", async () => {
     const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
-    const { queryByRole } = render(
+    const { findByText, queryByRole } = render(
       <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
       { wrapper: Wrapper },
     );
+    // FEFO ロットの取得後（判定が確定した後）も出さない（#1353）
+    expect(await findByText(i18n.t("menu:stockEnough"))).toBeDefined();
     expect(queryByRole("button", { name: i18n.t("menu:addToShopping") })).toBeNull();
   });
 
@@ -425,11 +470,11 @@ describe("MenuRecipeCard", () => {
       ...salmonRecipe,
       ingredients: [{ ...ingredientWithItem, consume_amount: 5 }, ingredientWithoutItem],
     };
-    const { getByRole, queryByRole } = render(
+    const { findByRole, getByRole, queryByRole } = render(
       <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
       { wrapper: Wrapper },
     );
-    fireEvent.click(getByRole("button", { name: i18n.t("menu:addToShopping") }));
+    fireEvent.click(await findByRole("button", { name: i18n.t("menu:addToShopping") }));
     const dialog = getByRole("dialog");
     expect((within(dialog).getByRole("checkbox", { name: /鮭/ }) as HTMLInputElement).checked).toBe(
       true,
@@ -462,11 +507,11 @@ describe("MenuRecipeCard", () => {
       ...salmonRecipe,
       ingredients: [{ ...ingredientWithItem, consume_amount: 5 }, ingredientWithoutItem],
     };
-    const { getByRole } = render(
+    const { findByRole, getByRole } = render(
       <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
       { wrapper: Wrapper },
     );
-    fireEvent.click(getByRole("button", { name: i18n.t("menu:addToShopping") }));
+    fireEvent.click(await findByRole("button", { name: i18n.t("menu:addToShopping") }));
     const dialog = getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /塩/ }));
     fireEvent.click(
@@ -484,7 +529,7 @@ describe("MenuRecipeCard", () => {
     expect(getByRole("dialog")).toBeDefined();
   });
 
-  it("すでに買い物リストにある食材は「追加済み」で選べない (#1336)", () => {
+  it("すでに買い物リストにある食材は「追加済み」で選べない (#1336)", async () => {
     plannedShoppingItems = [
       {
         id: "shop-1",
@@ -502,11 +547,11 @@ describe("MenuRecipeCard", () => {
       },
     ];
     const recipe = { ...salmonRecipe, ingredients: [{ ...ingredientWithItem, consume_amount: 5 }] };
-    const { getByRole } = render(
+    const { findByRole, getByRole } = render(
       <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
       { wrapper: Wrapper },
     );
-    fireEvent.click(getByRole("button", { name: i18n.t("menu:addToShopping") }));
+    fireEvent.click(await findByRole("button", { name: i18n.t("menu:addToShopping") }));
     const dialog = getByRole("dialog");
     const checkbox = within(dialog).getByRole("checkbox", { name: /鮭/ }) as HTMLInputElement;
     expect(checkbox.checked).toBe(false);

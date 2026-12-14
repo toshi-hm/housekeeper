@@ -106,6 +106,7 @@
   "slotLunch": "昼ごはん",
   "source": "登録元: {{source}}",
   "steps": "手順",
+  "stockChecking": "確認中",
   "stockEnough": "足りる",
   "stockShort": "不足",
   "stockUnknown": "消費量未設定",

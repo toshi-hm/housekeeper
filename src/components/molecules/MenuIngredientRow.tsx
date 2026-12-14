@@ -35,6 +35,11 @@ interface MenuIngredientRowProps {
    * 省略時は在庫アイテムの集計値（`units` / `opened_remaining`）から計算する。
    */
   availableAmount?: number;
+  /**
+   * 「作った」で減らすロット（FEFO）を取得中。取得前に集計在庫で「足りる / 不足」を
+   * 出すと、取得後に食い違って切り替わるため、確認中として表示する（#1353）。
+   */
+  isStockChecking?: boolean;
   isSaving?: boolean;
   onSaveQuantity: (values: MenuIngredientQuantityValues) => void;
   onOpenLinkPicker: () => void;
@@ -42,12 +47,13 @@ interface MenuIngredientRowProps {
 
 const UNIT_MAX_LENGTH = 20;
 
-type StockStatus = "enough" | "short" | "unknown";
+type StockStatus = "enough" | "short" | "unknown" | "checking";
 
 const STOCK_STATUS_KEY = {
   enough: "stockEnough",
   short: "stockShort",
   unknown: "stockUnknown",
+  checking: "stockChecking",
 } as const satisfies Record<StockStatus, string>;
 
 const resolveStockStatus = (
@@ -55,8 +61,10 @@ const resolveStockStatus = (
   item: NonNullable<MenuIngredientRowProps["linkedItem"]>,
   requiredAmount: number | undefined,
   availableAmount: number | undefined,
+  isStockChecking: boolean,
 ): StockStatus => {
   if (ingredient.consume_amount === null) return "unknown";
+  if (isStockChecking) return "checking";
   const available =
     availableAmount ??
     getLotRemainingAmount(item.units, item.content_amount, item.opened_remaining ?? null);
@@ -72,6 +80,7 @@ export const MenuIngredientRow = ({
   isLinkedItemMissing = false,
   requiredAmount,
   availableAmount,
+  isStockChecking = false,
   isSaving = false,
   onSaveQuantity,
   onOpenLinkPicker,
@@ -107,7 +116,7 @@ export const MenuIngredientRow = ({
   const isLinked = ingredient.item_id !== null;
   const status =
     isLinked && linkedItem
-      ? resolveStockStatus(ingredient, linkedItem, requiredAmount, availableAmount)
+      ? resolveStockStatus(ingredient, linkedItem, requiredAmount, availableAmount, isStockChecking)
       : null;
   const amountText = [
     ingredient.quantity === null ? null : formatMenuAmount(ingredient.quantity),
@@ -214,6 +223,7 @@ export const MenuIngredientRow = ({
                   status === "enough" && "bg-green-500/10 text-green-700 dark:text-green-400",
                   status === "short" && "bg-destructive/10 text-destructive",
                   status === "unknown" && "bg-warning text-warning-foreground",
+                  status === "checking" && "bg-muted text-foreground",
                 )}
               >
                 {t(STOCK_STATUS_KEY[status])}

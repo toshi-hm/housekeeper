@@ -33,6 +33,13 @@ const MENUS_KEY = ["menus"] as const;
 
 export const menuDayQueryKey = (date: string) => [...MENUS_KEY, date] as const;
 
+/**
+ * 献立カードが在庫の足りる / 不足の判定に使う FEFO ロット（#1346）のキャッシュキー。
+ * LOTS_KEY を接頭辞にして、「作った」・取り消し後の LOTS_KEY の invalidate で取り直す。
+ */
+export const menuFefoLotsQueryKey = (itemIds: readonly string[]) =>
+  [...LOTS_KEY, "menu-recipe-fefo", itemIds] as const;
+
 const MENU_DAY_STALE_TIME = 30_000;
 
 const MENU_RECIPE_COLUMNS =

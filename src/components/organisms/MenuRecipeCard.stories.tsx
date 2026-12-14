@@ -1,12 +1,41 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import type { Decorator, Meta, StoryObj } from "@storybook/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+
+import { menuFefoLotsQueryKey } from "@/hooks/useMenus";
+import { sumConsumeAmountByItemId } from "@/lib/menuStock";
+import type { MenuRecipe } from "@/types/menu";
 
 import { menuFixtureItems, oyakodonRecipe, salmonRecipe } from "./menu.fixtures";
 import { MenuRecipeCard } from "./MenuRecipeCard";
+
+/**
+ * 展開時に取りに行く FEFO ロット（#1346）を「ロット無し」（= 集計在庫で判定）として先に入れておく。
+ * Storybook は Supabase に接続しないため、入れないと取得中（「確認中」、#1353）→ 失敗の
+ * タイミング次第で見た目が変わる。
+ */
+const SeedNoFefoLots = ({ recipe, children }: { recipe?: MenuRecipe; children: ReactNode }) => {
+  const qc = useQueryClient();
+  useState(() => {
+    if (!recipe) return null;
+    const itemIds = [...sumConsumeAmountByItemId(recipe.ingredients).keys()].sort();
+    qc.setQueryData(menuFefoLotsQueryKey(itemIds), {});
+    return null;
+  });
+  return children;
+};
+
+const withNoFefoLots: Decorator = (Story, context) => (
+  <SeedNoFefoLots recipe={(context.args as { recipe?: MenuRecipe }).recipe}>
+    <Story />
+  </SeedNoFefoLots>
+);
 
 const meta = {
   component: MenuRecipeCard,
   tags: ["autodocs"],
   decorators: [
+    withNoFefoLots,
     (Story) => (
       <div className="w-[360px]">
         <Story />
