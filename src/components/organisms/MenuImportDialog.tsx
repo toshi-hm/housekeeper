@@ -3,20 +3,15 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Spinner } from "@/components/atoms/Spinner";
+import { MenuImportPreview } from "@/components/molecules/MenuImportPreview";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useDialogA11y } from "@/hooks/useDialogA11y";
-import { useImportMenuPlan } from "@/hooks/useMenus";
-import { formatMenuDate } from "@/lib/menuFormat";
+import { useImportMenuPlan, useMenuImportExistingRecipes } from "@/hooks/useMenus";
+import { menuImportDates, summarizeMenuImportReplacements } from "@/lib/menuImport";
 import { useToast } from "@/lib/toast-context";
-import {
-  MEAL_SLOTS,
-  type MealSlot,
-  type MenuImportIssue,
-  type MenuImportPayload,
-  parseMenuImportJson,
-} from "@/types/menu";
+import { type MenuImportIssue, type MenuImportPayload, parseMenuImportJson } from "@/types/menu";
 
 interface MenuImportDialogProps {
   open: boolean;
@@ -25,16 +20,10 @@ interface MenuImportDialogProps {
   onImported?: (firstDate: string) => void;
 }
 
-const SLOT_LABEL_KEY = {
-  breakfast: "slotBreakfast",
-  lunch: "slotLunch",
-  dinner: "slotDinner",
-} as const satisfies Record<MealSlot, string>;
-
 type DialogBodyProps = Omit<MenuImportDialogProps, "open">;
 
 const DialogBody = ({ onClose, onImported }: DialogBodyProps) => {
-  const { t, i18n } = useTranslation("menu");
+  const { t } = useTranslation("menu");
   const { t: tCommon } = useTranslation("common");
   const { toast } = useToast();
   const baseId = useId();
@@ -44,6 +33,15 @@ const DialogBody = ({ onClose, onImported }: DialogBodyProps) => {
   const [issues, setIssues] = useState<MenuImportIssue[]>([]);
   const [payload, setPayload] = useState<MenuImportPayload | null>(null);
   const isSubmitting = importPlan.isPending;
+  // 書いた枠の既存レシピは作った記録・写真ごと削除されるため、プレビューで示す（#1354）
+  const existingRecipes = useMenuImportExistingRecipes(payload ? menuImportDates(payload) : null);
+  const replacements =
+    payload && existingRecipes.data
+      ? summarizeMenuImportReplacements(payload, existingRecipes.data)
+      : null;
+  // 確認中は登録させない（確認に失敗したときは注意文を出したうえで登録できる）
+  const isCheckingExisting = payload !== null && existingRecipes.isPending;
+  const willReplace = (replacements?.total.recipes ?? 0) > 0;
 
   const containerRef = useDialogA11y<HTMLDivElement>({
     open: true,
@@ -107,33 +105,11 @@ const DialogBody = ({ onClose, onImported }: DialogBodyProps) => {
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
           {payload ? (
-            <section aria-labelledby={`${baseId}-preview`} className="space-y-2">
-              <h3 id={`${baseId}-preview`} className="text-sm font-semibold">
-                {t("importPreview")}
-              </h3>
-              <ul className="space-y-2 text-sm">
-                {payload.days.map((day) => (
-                  <li key={day.date} className="rounded-md border p-2">
-                    <p className="font-medium">{formatMenuDate(day.date, i18n.language)}</p>
-                    <ul className="mt-1 space-y-0.5">
-                      {MEAL_SLOTS.filter((slot) => day.meals[slot] !== undefined).map((slot) => {
-                        const recipes = day.meals[slot] ?? [];
-                        return (
-                          <li key={slot}>
-                            <span className="text-muted-foreground">
-                              {t(SLOT_LABEL_KEY[slot])}:
-                            </span>{" "}
-                            {recipes.length === 0
-                              ? t("importPreviewEmptySlot")
-                              : recipes.map((recipe) => recipe.name).join("、")}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <MenuImportPreview
+              payload={payload}
+              replacements={replacements}
+              checkFailed={existingRecipes.isError}
+            />
           ) : (
             <>
               <p className="text-sm text-muted-foreground">{t("importDescription")}</p>
@@ -183,11 +159,12 @@ const DialogBody = ({ onClose, onImported }: DialogBodyProps) => {
               </Button>
               <Button
                 className="min-h-11"
+                variant={willReplace ? "destructive" : "default"}
                 onClick={() => void handleSubmit()}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isCheckingExisting}
               >
                 {isSubmitting ? <Spinner className="mr-2 h-4 w-4" /> : null}
-                {t("importSubmit")}
+                {t(willReplace ? "importSubmitReplace" : "importSubmit")}
               </Button>
             </>
           ) : (

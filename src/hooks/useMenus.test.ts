@@ -83,9 +83,11 @@ const {
   createUndoCookMenuRecipe,
   deleteMenuRecipe,
   fetchMenuDay,
+  fetchMenuImportExistingRecipes,
   findMissingLinkedIngredientIds,
   importMenuPlan,
   menuDayQueryKey,
+  menuFefoLotsQueryKey,
   toExecutableRecipe,
   toMenuDay,
   updateMenuIngredient,
@@ -227,6 +229,48 @@ describe("fetchMenuDay", () => {
   test("エラーなら throw", async () => {
     responseQueues.menu_recipes = [{ data: null, error: { message: "boom" } }];
     await expect(fetchMenuDay("2026-12-09")).rejects.toThrow("boom");
+  });
+});
+
+describe("menuFefoLotsQueryKey (#1353)", () => {
+  test("ロットのキーを接頭辞にする（作った・取り消し後の invalidate で取り直すため）", () => {
+    expect(menuFefoLotsQueryKey(["a", "b"])).toEqual(["item-lots", "menu-recipe-fefo", ["a", "b"]]);
+  });
+});
+
+describe("fetchMenuImportExistingRecipes (#1354)", () => {
+  test("取り込む日付のレシピの枠・作った記録・写真の有無を取得する", async () => {
+    const rows = [
+      {
+        planned_date: "2026-12-10",
+        meal_slot: "dinner",
+        cooked_at: "2026-12-10T10:00:00Z",
+        image_path: null,
+      },
+    ];
+    responseQueues.menu_recipes = [{ data: rows, error: null }];
+
+    expect(await fetchMenuImportExistingRecipes(["2026-12-09", "2026-12-10"])).toEqual(rows);
+    expect(callLog).toContainEqual({
+      table: "menu_recipes",
+      method: "select",
+      args: ["planned_date, meal_slot, cooked_at, image_path"],
+    });
+    expect(callLog).toContainEqual({
+      table: "menu_recipes",
+      method: "in",
+      args: ["planned_date", ["2026-12-09", "2026-12-10"]],
+    });
+  });
+
+  test("日付が無ければ問い合わせない", async () => {
+    expect(await fetchMenuImportExistingRecipes([])).toEqual([]);
+    expect(callLog).toEqual([]);
+  });
+
+  test("エラーなら throw", async () => {
+    responseQueues.menu_recipes = [{ data: null, error: { message: "boom" } }];
+    await expect(fetchMenuImportExistingRecipes(["2026-12-10"])).rejects.toThrow("boom");
   });
 });
 
