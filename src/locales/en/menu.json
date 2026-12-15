@@ -1,8 +1,8 @@
 {
   "addDayToShopping": "Add the day's missing to shopping list",
   "addToShopping": "Add missing to shopping list",
-  "addWeekToShopping_one": "Add missing ingredients for the next {{count}} day",
-  "addWeekToShopping_other": "Add missing ingredients for the next {{count}} days",
+  "addWeekToShopping_one": "Add missing ingredients for {{count}} day from today",
+  "addWeekToShopping_other": "Add missing ingredients for {{count}} days from today",
   "agentApiDescription": "Set up the API that AI agents use to add and read menus.",
   "agentApiEndpoint": "API endpoint",
   "agentApiTitle": "AI agent integration",
