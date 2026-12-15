@@ -166,3 +166,25 @@ export const buildDailyMenuShoppingCandidates = (
 /** 既定で選択しておく候補か（不足・削除済みで、まだ買い物リストに無いもの） */
 export const isDefaultSelectedCandidate = (candidate: MenuShoppingCandidate): boolean =>
   !candidate.alreadyPlanned && candidate.reason !== "unlinked";
+
+/**
+ * 期間（複数日）の献立から、買い物リストへ追加する候補をまとめて作る（#1350）。
+ * 判定は 1 日分（`buildDailyMenuShoppingCandidates`）と同じで、日をまたいで同じ在庫を使う場合も合算する。
+ * 候補のレシピ名には日付を付ける（例: `12/9 (水) 鮭の塩焼き`）。
+ */
+export const buildPeriodMenuShoppingCandidates = (
+  recipes: readonly Pick<MenuRecipe, "name" | "ingredients" | "cooked_at" | "planned_date">[],
+  itemsById: Record<string, StockItem | undefined>,
+  plannedRows: readonly ShoppingItem[],
+  fefoLotByItemId: Record<string, RecipeFefoLot | undefined>,
+  formatDate: (dateKey: string) => string,
+): MenuShoppingCandidate[] =>
+  buildDailyMenuShoppingCandidates(
+    recipes.map((recipe) => ({
+      ...recipe,
+      name: `${formatDate(recipe.planned_date)} ${recipe.name}`,
+    })),
+    itemsById,
+    plannedRows,
+    fefoLotByItemId,
+  );

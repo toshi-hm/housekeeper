@@ -1,6 +1,7 @@
 {
   "addDayToShopping": "この日の不足をまとめて買い物リストへ",
   "addToShopping": "不足分を買い物リストへ",
+  "addWeekToShopping_other": "今日から{{count}}日分の不足をまとめて買い物リストへ",
   "agentApiDescription": "AI エージェントが献立を登録・取得するための API を設定します。",
   "agentApiEndpoint": "API エンドポイント",
   "agentApiTitle": "AI エージェント連携",
@@ -99,6 +100,7 @@
   "shoppingDaySheetTitle": "{{date}} の食材を買い物リストへ",
   "shoppingNote": "献立: {{name}}",
   "shoppingNoteDay": "献立: {{date}}",
+  "shoppingNoteWeek": "献立: {{from}}〜{{to}}",
   "shoppingReasonMissing": "在庫削除済み",
   "shoppingReasonShort": "不足",
   "shoppingReasonUnlinked": "在庫未紐づけ",
@@ -106,6 +108,7 @@
   "shoppingSheetLegend": "追加する食材",
   "shoppingSheetSubmit_other": "{{count}}件を追加",
   "shoppingSheetTitle": "「{{name}}」の食材を買い物リストへ",
+  "shoppingWeekSheetTitle": "{{from}}〜{{to}} の食材を買い物リストへ",
   "shortageConfirm": "足りる分だけ減らす",
   "shortageEntry": "{{name}}（必要 {{required}}{{unit}} / 在庫 {{available}}{{unit}}）",
   "shortageMessage": "{{list}}。足りる分だけ在庫から減らしますか？",
