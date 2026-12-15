@@ -34,7 +34,7 @@ interface DailyMenuShoppingProps {
   period?: MenuShoppingPeriodLabels;
 }
 
-export interface MenuShoppingPeriodLabels {
+interface MenuShoppingPeriodLabels {
   buttonLabel: string;
   sheetTitle: string;
   note: string;
