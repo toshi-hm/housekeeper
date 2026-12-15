@@ -119,4 +119,42 @@ describe("MenuShoppingSheet", () => {
     expect(getByText("味噌汁")).toBeDefined();
     await expectNoA11yViolations(baseElement);
   });
+
+  it("開いている間に新しく出た候補は既定の選択を足し、外した候補は選び直さない (#1360)", () => {
+    const { getByRole, rerender } = renderSheet();
+    // 卵の選択を外してから候補が増える
+    fireEvent.click(checkbox(getByRole, "卵"));
+    expect(checkbox(getByRole, "卵").checked).toBe(false);
+
+    const next: MenuShoppingCandidate[] = [
+      ...candidates,
+      {
+        key: "rice",
+        name: "米",
+        linkedItemId: "item-rice",
+        reason: "short",
+        alreadyPlanned: false,
+      },
+      {
+        key: "pepper",
+        name: "胡椒",
+        linkedItemId: null,
+        reason: "unlinked",
+        alreadyPlanned: false,
+      },
+    ];
+    rerender(
+      <MenuShoppingSheet
+        open
+        recipeName="親子丼"
+        candidates={next}
+        onSubmit={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(checkbox(getByRole, "米").checked).toBe(true);
+    expect(checkbox(getByRole, "胡椒").checked).toBe(false);
+    expect(checkbox(getByRole, "卵").checked).toBe(false);
+    expect(checkbox(getByRole, "鮭").checked).toBe(true);
+  });
 });
