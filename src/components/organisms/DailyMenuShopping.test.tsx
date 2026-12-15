@@ -185,4 +185,23 @@ describe("DailyMenuShopping", () => {
     const shoppingNotLoaded = renderView([salmonBreakfast, salmonRecipe]);
     expect(shoppingNotLoaded.queryByRole("button", { name: buttonName() })).toBeNull();
   });
+
+  it("開いたまま候補が 0 件になったら閉じ、候補が戻っても勝手に開かない (#1360)", async () => {
+    const props = { date: MENU_FIXTURE_DATE, items: menuFixtureItems, itemsLoaded: true };
+    const { findByRole, getByRole, queryByRole, rerender } = render(
+      <DailyMenuShopping {...props} recipes={[salmonBreakfast, salmonRecipe]} />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(await findByRole("button", { name: buttonName() }));
+    expect(getByRole("dialog")).toBeDefined();
+
+    // 別の世帯メンバーが作った記録を付け、候補が無くなる
+    rerender(<DailyMenuShopping {...props} recipes={[oyakodonRecipe]} />);
+    expect(queryByRole("dialog")).toBeNull();
+
+    // 取り消しで候補が戻っても、ボタンだけ出てシートは開かない
+    rerender(<DailyMenuShopping {...props} recipes={[salmonBreakfast, salmonRecipe]} />);
+    expect(await findByRole("button", { name: buttonName() })).toBeDefined();
+    expect(queryByRole("dialog")).toBeNull();
+  });
 });
