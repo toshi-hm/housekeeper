@@ -80,7 +80,11 @@ export const DailyMenuShopping = ({
       )
     : [];
 
-  if (candidates.length === 0) return null;
+  // 候補が無くなったらシートを閉じた状態に戻す。open が残ると、候補が戻ったときに勝手に開くため（#1360）
+  if (candidates.length === 0) {
+    if (open) setOpen(false);
+    return null;
+  }
 
   const dateLabel = formatMenuDate(date, i18n.language);
 
