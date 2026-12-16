@@ -9,7 +9,10 @@ import { menuFefoLotsQueryKey, useAddMenuShoppingItems } from "@/hooks/useMenus"
 import { fetchFefoLotByItemId } from "@/hooks/useRecipes";
 import { useShoppingList } from "@/hooks/useShoppingList";
 import { formatMenuDate } from "@/lib/menuFormat";
-import { buildDailyMenuShoppingCandidates } from "@/lib/menuShopping";
+import {
+  buildDailyMenuShoppingCandidates,
+  buildPeriodMenuShoppingCandidates,
+} from "@/lib/menuShopping";
 import { sumConsumeAmountByItemId } from "@/lib/menuStock";
 import { useToast } from "@/lib/toast-context";
 import type { Item } from "@/types/item";
@@ -24,6 +27,17 @@ interface DailyMenuShoppingProps {
   items: Item[];
   /** 在庫一覧を取得済みか。取得前は削除済み判定ができないためボタンを出さない */
   itemsLoaded: boolean;
+  /**
+   * 期間（複数日）の献立をまとめるとき（#1350）。ボタン・シート見出し・メモの文言を差し替え、
+   * 候補のレシピ名に日付を付ける。省略時は `date` の 1 日分として表示する。
+   */
+  period?: MenuShoppingPeriodLabels;
+}
+
+interface MenuShoppingPeriodLabels {
+  buttonLabel: string;
+  sheetTitle: string;
+  note: string;
 }
 
 /**
@@ -35,6 +49,7 @@ export const DailyMenuShopping = ({
   recipes,
   items,
   itemsLoaded,
+  period,
 }: DailyMenuShoppingProps) => {
   const { t, i18n } = useTranslation("menu");
   const { toast } = useToast();
@@ -71,18 +86,31 @@ export const DailyMenuShopping = ({
   const itemsById: Record<string, Item | undefined> = Object.fromEntries(
     items.map((item) => [item.id, item]),
   );
-  const candidates = ready
-    ? buildDailyMenuShoppingCandidates(
-        pendingRecipes,
-        itemsById,
-        plannedShoppingItems ?? [],
-        fefoLotByItemId ?? {},
-      )
-    : [];
+  const buildCandidates = () =>
+    period
+      ? buildPeriodMenuShoppingCandidates(
+          pendingRecipes,
+          itemsById,
+          plannedShoppingItems ?? [],
+          fefoLotByItemId ?? {},
+          (dateKey) => formatMenuDate(dateKey, i18n.language),
+        )
+      : buildDailyMenuShoppingCandidates(
+          pendingRecipes,
+          itemsById,
+          plannedShoppingItems ?? [],
+          fefoLotByItemId ?? {},
+        );
+  const candidates = ready ? buildCandidates() : [];
 
-  if (candidates.length === 0) return null;
+  // 候補が無くなったらシートを閉じた状態に戻す。open が残ると、候補が戻ったときに勝手に開くため（#1360）
+  if (candidates.length === 0) {
+    if (open) setOpen(false);
+    return null;
+  }
 
   const dateLabel = formatMenuDate(date, i18n.language);
+  const note = period?.note ?? t("shoppingNoteDay", { date: dateLabel });
 
   const handleSubmit = async (keys: string[]) => {
     const keySet = new Set(keys);
@@ -92,7 +120,7 @@ export const DailyMenuShopping = ({
     try {
       const result = await addShoppingItems.mutateAsync({
         items: targets,
-        note: t("shoppingNoteDay", { date: dateLabel }),
+        note,
       });
       // 失敗分があれば開いたままにする（MenuRecipeCard と同じ）
       if (result.failed === 0) setOpen(false);
@@ -111,12 +139,12 @@ export const DailyMenuShopping = ({
         onClick={() => setOpen(true)}
       >
         <ShoppingCart className="mr-2 h-4 w-4" aria-hidden="true" />
-        {t("addDayToShopping")}
+        {period?.buttonLabel ?? t("addDayToShopping")}
       </Button>
       <MenuShoppingSheet
         open={open}
         recipeName=""
-        title={t("shoppingDaySheetTitle", { date: dateLabel })}
+        title={period?.sheetTitle ?? t("shoppingDaySheetTitle", { date: dateLabel })}
         candidates={candidates}
         isSaving={addShoppingItems.isPending}
         onSubmit={(keys) => void handleSubmit(keys)}

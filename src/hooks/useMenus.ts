@@ -150,6 +150,44 @@ export const useMenuDay = (date: string) => useQuery(menuDayQueryOptions(date));
 export const prefetchMenuDay = (qc: QueryClient, date: string): Promise<void> =>
   qc.prefetchQuery(menuDayQueryOptions(date));
 
+/** 期間の献立のキャッシュキー。MENUS_KEY を接頭辞にして、献立の更新時の invalidate で取り直す */
+export const menuRangeQueryKey = (from: string, to: string) =>
+  [...MENUS_KEY, "range", from, to] as const;
+
+/**
+ * 期間（`from`〜`to`、両端を含む）の献立を、日付 → 朝・昼・夜 → 並び順で 1 列に並べて取得する（#1350）。
+ * 1 日あたりのレシピは数件のため、7 日分でも PostgREST の行数上限には届かない。
+ */
+export const fetchMenuRange = async (from: string, to: string): Promise<MenuRecipe[]> => {
+  const { data, error } = await supabase
+    .from("menu_recipes")
+    .select(MENU_RECIPE_COLUMNS)
+    .gte("planned_date", from)
+    .lte("planned_date", to)
+    .order("planned_date", { ascending: true })
+    .order("position", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  const rowsByDate = new Map<string, MenuRecipeRow[]>();
+  for (const row of (data ?? []) as unknown as MenuRecipeRow[]) {
+    const rows = rowsByDate.get(row.planned_date) ?? [];
+    rows.push(row);
+    rowsByDate.set(row.planned_date, rows);
+  }
+  return [...rowsByDate.keys()].sort().flatMap((date) => {
+    const day = toMenuDay(rowsByDate.get(date) ?? []);
+    return MEAL_SLOTS.flatMap((slot) => day[slot]);
+  });
+};
+
+/** 期間（`from`〜`to`、YYYY-MM-DD・両端を含む）の献立を取得する（#1350）。 */
+export const useMenuRange = (from: string, to: string) =>
+  useQuery({
+    queryKey: menuRangeQueryKey(from, to),
+    queryFn: () => fetchMenuRange(from, to),
+    staleTime: MENU_DAY_STALE_TIME,
+  });
+
 const useMenuMutationErrorToast = () => {
   const { toast } = useToast();
   const { t } = useTranslation("common");

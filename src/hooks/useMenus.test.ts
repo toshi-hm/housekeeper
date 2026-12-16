@@ -25,6 +25,8 @@ const makeBuilder = (table: string, response: SupabaseResponse) => {
   Object.assign(builder, {
     select: chainMethod("select"),
     eq: chainMethod("eq"),
+    gte: chainMethod("gte"),
+    lte: chainMethod("lte"),
     is: chainMethod("is"),
     in: chainMethod("in"),
     order: chainMethod("order"),
@@ -85,11 +87,13 @@ const {
   deleteMenuRecipe,
   fetchMenuDay,
   fetchMenuImportExistingRecipes,
+  fetchMenuRange,
   findMissingLinkedIngredientIds,
   importMenuPlan,
   invalidateAfterMenuImport,
   menuDayQueryKey,
   menuFefoLotsQueryKey,
+  menuRangeQueryKey,
   toExecutableRecipe,
   toMenuDay,
   updateMenuIngredient,
@@ -231,6 +235,53 @@ describe("fetchMenuDay", () => {
   test("エラーなら throw", async () => {
     responseQueues.menu_recipes = [{ data: null, error: { message: "boom" } }];
     await expect(fetchMenuDay("2026-12-09")).rejects.toThrow("boom");
+  });
+});
+
+describe("menuRangeQueryKey (#1350)", () => {
+  test('["menus", "range", from, to] を返す（MENUS_KEY の invalidate で取り直す）', () => {
+    expect(menuRangeQueryKey("2026-12-15", "2026-12-21")).toEqual([
+      "menus",
+      "range",
+      "2026-12-15",
+      "2026-12-21",
+    ]);
+  });
+});
+
+describe("fetchMenuRange (#1350)", () => {
+  test("期間で絞り、日付 → 朝・昼・夜 → 並び順で 1 列に並べる", async () => {
+    responseQueues.menu_recipes = [
+      {
+        data: [
+          recipeRow({ id: "d2-dinner", planned_date: "2026-12-16", meal_slot: "dinner" }),
+          recipeRow({ id: "d1-dinner", planned_date: "2026-12-15", meal_slot: "dinner" }),
+          recipeRow({ id: "d1-breakfast", planned_date: "2026-12-15", meal_slot: "breakfast" }),
+          recipeRow({ id: "unknown-slot", planned_date: "2026-12-15", meal_slot: "snack" }),
+        ],
+        error: null,
+      },
+    ];
+
+    const recipes = await fetchMenuRange("2026-12-15", "2026-12-21");
+
+    expect(recipes.map((r) => r.id)).toEqual(["d1-breakfast", "d1-dinner", "d2-dinner"]);
+    expect(recipes[0]?.ingredients.map((i) => i.id)).toEqual(["i1", "i2"]);
+    expect(callLog).toContainEqual({
+      table: "menu_recipes",
+      method: "gte",
+      args: ["planned_date", "2026-12-15"],
+    });
+    expect(callLog).toContainEqual({
+      table: "menu_recipes",
+      method: "lte",
+      args: ["planned_date", "2026-12-21"],
+    });
+  });
+
+  test("エラーなら throw", async () => {
+    responseQueues.menu_recipes = [{ data: null, error: { message: "boom" } }];
+    await expect(fetchMenuRange("2026-12-15", "2026-12-21")).rejects.toThrow("boom");
   });
 });
 

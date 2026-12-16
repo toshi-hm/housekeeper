@@ -6,6 +6,7 @@ import type { ShoppingItem } from "@/types/shopping";
 import {
   buildDailyMenuShoppingCandidates,
   buildMenuShoppingCandidates,
+  buildPeriodMenuShoppingCandidates,
   isDefaultSelectedCandidate,
 } from "./menuShopping";
 
@@ -319,6 +320,80 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
 
   it("レシピが無ければ空", () => {
     expect(buildDailyMenuShoppingCandidates([], {}, [])).toEqual([]);
+  });
+});
+
+describe("buildPeriodMenuShoppingCandidates (#1350)", () => {
+  const recipe = (
+    plannedDate: string,
+    name: string,
+    ingredients: MenuIngredient[],
+    cookedAt: string | null = null,
+  ) => ({ planned_date: plannedDate, name, ingredients, cooked_at: cookedAt });
+  const formatDate = (dateKey: string) => dateKey.slice(5).replace("-", "/");
+
+  it("日をまたいで同じ在庫を使う場合も合算して不足を判定し、レシピ名に日付を付ける", () => {
+    // 卵は 3 個。12/15 に 2 個、12/17 に 2 個で、各日では足りるが期間では不足
+    const result = buildPeriodMenuShoppingCandidates(
+      [
+        recipe("2026-12-15", "卵焼き", [
+          ingredient({ id: "a1", name: "卵", item_id: egg.id, consume_amount: 2 }),
+        ]),
+        recipe("2026-12-17", "親子丼", [
+          ingredient({ id: "b1", name: "卵", item_id: egg.id, consume_amount: 2 }),
+        ]),
+      ],
+      { [egg.id]: egg },
+      [],
+      {},
+      formatDate,
+    );
+    expect(result).toEqual([
+      {
+        key: "a1",
+        name: "卵",
+        linkedItemId: egg.id,
+        reason: "short",
+        alreadyPlanned: false,
+        recipeNames: ["12/15 卵焼き", "12/17 親子丼"],
+      },
+    ]);
+  });
+
+  it("「作った」記録のあるレシピは期間の合算から除く", () => {
+    const result = buildPeriodMenuShoppingCandidates(
+      [
+        recipe(
+          "2026-12-15",
+          "卵焼き",
+          [ingredient({ id: "a1", name: "卵", item_id: egg.id, consume_amount: 2 })],
+          "2026-12-15T00:00:00Z",
+        ),
+        recipe("2026-12-17", "親子丼", [
+          ingredient({ id: "b1", name: "卵", item_id: egg.id, consume_amount: 2 }),
+        ]),
+      ],
+      { [egg.id]: egg },
+      [],
+      {},
+      formatDate,
+    );
+    expect(result).toEqual([]);
+  });
+
+  it("同じ名前のレシピが別の日にあれば日付ごとに並べる", () => {
+    const result = buildPeriodMenuShoppingCandidates(
+      [
+        recipe("2026-12-15", "サラダ", [ingredient({ id: "a1", name: "レタス" })]),
+        recipe("2026-12-16", "サラダ", [ingredient({ id: "b1", name: "レタス" })]),
+      ],
+      {},
+      [],
+      {},
+      formatDate,
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]?.recipeNames).toEqual(["12/15 サラダ", "12/16 サラダ"]);
   });
 });
 
