@@ -50,7 +50,12 @@ describe("MenuImportDialog", () => {
   let mutateAsync: ReturnType<typeof mock>;
   let spies: ReturnType<typeof spyOn>[];
   let existingSpy: ReturnType<typeof spyOn<typeof useMenusModule, "useMenuImportExistingRecipes">>;
-  let existingState: { data?: MenuImportExistingRecipe[]; isPending: boolean; isError: boolean };
+  let existingState: {
+    data?: MenuImportExistingRecipe[];
+    isPending: boolean;
+    isError: boolean;
+    isFetching?: boolean;
+  };
 
   beforeEach(() => {
     toastMock = mock(() => "toast-id");
@@ -207,6 +212,22 @@ describe("MenuImportDialog", () => {
 
   it("既存の献立を確認中は登録できない (#1354)", async () => {
     existingState = { data: undefined, isPending: true, isError: false };
+    const user = userEvent.setup();
+    const { getByRole, getByLabelText } = render(<MenuImportDialog open onClose={() => {}} />, {
+      wrapper: Wrapper,
+    });
+    await typeJson(user, getByLabelText(i18n.t("menu:importJsonLabel")), validJson);
+    await user.click(getByRole("button", { name: i18n.t("menu:importValidate") }));
+
+    expect(getByRole("status").textContent).toBe(i18n.t("menu:importReplaceChecking"));
+    expect(
+      getByRole("button", { name: i18n.t("menu:importSubmit") }).hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("前回のキャッシュがあっても、取り直している間は確認中として登録できない (#1369)", async () => {
+    // 前回は既存レシピ 0 件だったキャッシュを持ったまま取り直している
+    existingState = { data: [], isPending: false, isError: false, isFetching: true };
     const user = userEvent.setup();
     const { getByRole, getByLabelText } = render(<MenuImportDialog open onClose={() => {}} />, {
       wrapper: Wrapper,
