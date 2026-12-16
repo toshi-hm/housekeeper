@@ -10,7 +10,6 @@ import * as useShoppingListModule from "@/hooks/useShoppingList";
 import { formatMenuDate } from "@/lib/menuFormat";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 import type { MenuRecipe } from "@/types/menu";
-import type { RecipeFefoLot } from "@/types/recipe";
 import type { ShoppingItem } from "@/types/shopping";
 
 import i18n from "../../lib/i18n";
@@ -27,7 +26,6 @@ import {
 let toastMock: ReturnType<typeof mock>;
 let plannedShoppingItems: ShoppingItem[] = [];
 let shoppingLoaded = true;
-let fefoLots: Record<string, RecipeFefoLot | undefined> = {};
 
 const Wrapper = ({ children }: { children: ReactNode }) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -65,14 +63,13 @@ describe("DailyMenuShopping", () => {
     toastMock = mock(() => "toast-id");
     plannedShoppingItems = [];
     shoppingLoaded = true;
-    fefoLots = {};
     addShoppingMutateAsync = mock(async () => ({ added: 2, failed: 0 }));
     spies = [
       spyOn(useMenusModule, "useAddMenuShoppingItems").mockReturnValue({
         mutateAsync: addShoppingMutateAsync,
         isPending: false,
       } as unknown as ReturnType<typeof useMenusModule.useAddMenuShoppingItems>),
-      spyOn(useRecipesModule, "fetchFefoLotByItemId").mockImplementation(async () => fefoLots),
+      spyOn(useRecipesModule, "fetchFefoLotByItemId").mockImplementation(async () => ({})),
       spyOn(useShoppingListModule, "useShoppingList").mockImplementation(
         () =>
           ({
@@ -161,19 +158,13 @@ describe("DailyMenuShopping", () => {
     onlyCooked.unmount();
 
     const enough = renderView([{ ...salmonRecipe, ingredients: [ingredientWithItem] }]);
-    // FEFO ロットの取得を待ってもボタンは出ない
-    await waitFor(() => expect(useRecipesModule.fetchFefoLotByItemId).toHaveBeenCalled());
     expect(enough.queryByRole("button", { name: buttonName() })).toBeNull();
   });
 
-  it("FEFO ロットの取得に失敗しても集計在庫で判定してボタンを出す", async () => {
-    (
-      useRecipesModule.fetchFefoLotByItemId as unknown as ReturnType<typeof mock>
-    ).mockImplementation(async () => {
-      throw new Error("network");
-    });
+  it("合算の判定は集計在庫で行い、FEFO ロットは取得しない (#1358)", async () => {
     const { findByRole } = renderView([salmonBreakfast, salmonRecipe]);
     expect(await findByRole("button", { name: buttonName() })).toBeDefined();
+    expect(useRecipesModule.fetchFefoLotByItemId).not.toHaveBeenCalled();
   });
 
   it("在庫一覧・買い物リストの取得前はボタンを出さない", () => {
