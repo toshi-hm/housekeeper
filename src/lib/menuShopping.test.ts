@@ -257,24 +257,43 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
     ]);
   });
 
-  it("削除済み在庫と FEFO ロット基準の不足も候補にする", () => {
+  it("削除済み在庫と、集計在庫に対する不足を候補にする", () => {
     const result = buildDailyMenuShoppingCandidates(
       [
         recipe("鮭の塩焼き", [
           ingredient({ id: "a1", name: "鮭", item_id: "item-gone", consume_amount: 1 }),
         ]),
         recipe("ミルクティー", [
-          ingredient({ id: "b1", name: "牛乳", item_id: milk.id, consume_amount: 200 }),
+          // 牛乳は開封中 300ml のみ（units 1）。400ml 必要なので不足
+          ingredient({ id: "b1", name: "牛乳", item_id: milk.id, consume_amount: 400 }),
         ]),
       ],
       { [milk.id]: milk },
       [],
-      { [milk.id]: { units: 1, opened_remaining: 100 } },
     );
     expect(result.map((c) => [c.key, c.reason, c.recipeNames])).toEqual([
       ["a1", "missing", ["鮭の塩焼き"]],
       ["b1", "short", ["ミルクティー"]],
     ]);
+  });
+
+  it("FEFO ロット 1 件では足りなくても、集計在庫（全ロットの合計）で足りれば不足にしない (#1358)", () => {
+    // 卵はロット A（残り 2 個）+ ロット B（10 個）= 集計 12 個。朝 2 個 + 夜 2 個 = 4 個。
+    // 「作った」はレシピごとに FEFO ロットを取り直すので、朝で A を使い切っても夜は B から減らせる
+    const eggs = { ...egg, units: 12 };
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("卵焼き", [
+          ingredient({ id: "a1", name: "卵", item_id: egg.id, consume_amount: 2 }),
+        ]),
+        recipe("親子丼", [
+          ingredient({ id: "b1", name: "卵", item_id: egg.id, consume_amount: 2 }),
+        ]),
+      ],
+      { [egg.id]: eggs },
+      [],
+    );
+    expect(result).toEqual([]);
   });
 
   it("同じ名前で先に未紐づけが出ても、不足の候補があればそちらを残す", () => {
@@ -345,7 +364,6 @@ describe("buildPeriodMenuShoppingCandidates (#1350)", () => {
       ],
       { [egg.id]: egg },
       [],
-      {},
       formatDate,
     );
     expect(result).toEqual([
@@ -375,7 +393,6 @@ describe("buildPeriodMenuShoppingCandidates (#1350)", () => {
       ],
       { [egg.id]: egg },
       [],
-      {},
       formatDate,
     );
     expect(result).toEqual([]);
@@ -389,7 +406,6 @@ describe("buildPeriodMenuShoppingCandidates (#1350)", () => {
       ],
       {},
       [],
-      {},
       formatDate,
     );
     expect(result).toHaveLength(1);
