@@ -14,6 +14,7 @@ import { MEAL_SLOTS } from "@/types/menu";
 
 import { DailyMenuShopping } from "./DailyMenuShopping";
 import { MenuRecipeCard } from "./MenuRecipeCard";
+import { WeeklyMenuShopping } from "./WeeklyMenuShopping";
 
 interface DailyMenuViewProps {
   /** 表示する日付（YYYY-MM-DD） */
@@ -130,6 +131,7 @@ export const DailyMenuView = ({ date, today, onDateChange }: DailyMenuViewProps)
               itemsLoaded={itemsLoaded}
             />
           )}
+          <WeeklyMenuShopping startDate={today} items={items} itemsLoaded={itemsLoaded} />
           {MEAL_SLOTS.map((slot) => (
             <MenuMealSection key={slot} slot={slot} isEmpty={menuDay[slot].length === 0}>
               {menuDay[slot].map((recipe) => (

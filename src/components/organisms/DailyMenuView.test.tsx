@@ -9,7 +9,7 @@ import * as useMenusModule from "@/hooks/useMenus";
 import * as useRecipesModule from "@/hooks/useRecipes";
 import * as useShoppingListModule from "@/hooks/useShoppingList";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
-import type { MenuDay } from "@/types/menu";
+import { MEAL_SLOTS, type MenuDay, type MenuRecipe } from "@/types/menu";
 
 import i18n from "../../lib/i18n";
 import { DailyMenuView } from "./DailyMenuView";
@@ -54,10 +54,12 @@ describe("DailyMenuView", () => {
   let prefetch: ReturnType<typeof mock>;
   let spies: ReturnType<typeof spyOn>[];
   let itemsState: typeof menuFixtureItems;
+  let rangeRecipes: MenuRecipe[];
 
   beforeEach(() => {
     menuDayState = { data: menuFixtureDay };
     itemsState = menuFixtureItems;
+    rangeRecipes = [];
     refetch = mock(async () => {});
     prefetch = mock(async () => {});
     spies = [
@@ -69,6 +71,10 @@ describe("DailyMenuView", () => {
             isError: menuDayState.isError ?? false,
             refetch,
           }) as unknown as ReturnType<typeof useMenusModule.useMenuDay>,
+      ),
+      // 今日から 7 日分（#1350）の取得も Supabase に接続しない
+      spyOn(useMenusModule, "useMenuRange").mockImplementation(
+        () => ({ data: rangeRecipes }) as unknown as ReturnType<typeof useMenusModule.useMenuRange>,
       ),
       spyOn(useMenusModule, "prefetchMenuDay").mockImplementation(
         prefetch as unknown as typeof useMenusModule.prefetchMenuDay,
@@ -135,6 +141,17 @@ describe("DailyMenuView", () => {
     );
     const { findByRole } = renderView();
     expect(await findByRole("button", { name: i18n.t("menu:addDayToShopping") })).toBeDefined();
+  });
+
+  it("今日から 7 日分に不足食材の候補があれば、期間でまとめて追加するボタンを出す (#1350)", async () => {
+    itemsState = menuFixtureItems.map((item) =>
+      item.id === salmonItem.id ? { ...item, units: 1 } : item,
+    );
+    rangeRecipes = MEAL_SLOTS.flatMap((slot) => menuFixtureDay[slot]);
+    const { findByRole } = renderView();
+    expect(
+      await findByRole("button", { name: i18n.t("menu:addWeekToShopping", { count: 7 }) }),
+    ).toBeDefined();
   });
 
   it("全枠が空ならまとめて追加するボタンを出さない", () => {

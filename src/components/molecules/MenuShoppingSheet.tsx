@@ -58,6 +58,17 @@ const SheetBody = ({
   const [selected, setSelected] = useState<ReadonlySet<string>>(
     () => new Set(candidates.filter(isDefaultSelectedCandidate).map((c) => c.key)),
   );
+  // 開いている間に候補が変わったとき（在庫・ロット・献立の再取得）、初めて出た候補だけ既定の選択を足す。
+  // 一度出た候補はユーザーの選択を優先し、外したものを選び直さない（#1360）
+  const [knownKeys, setKnownKeys] = useState<ReadonlySet<string>>(
+    () => new Set(candidates.map((c) => c.key)),
+  );
+  const newCandidates = candidates.filter((c) => !knownKeys.has(c.key));
+  if (newCandidates.length > 0) {
+    setKnownKeys((prev) => new Set([...prev, ...newCandidates.map((c) => c.key)]));
+    const newDefaults = newCandidates.filter(isDefaultSelectedCandidate).map((c) => c.key);
+    if (newDefaults.length > 0) setSelected((prev) => new Set([...prev, ...newDefaults]));
+  }
 
   const toggle = (key: string) => {
     setSelected((prev) => {
