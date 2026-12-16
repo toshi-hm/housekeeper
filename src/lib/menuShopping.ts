@@ -152,12 +152,15 @@ export const buildMenuShoppingCandidates = (
  * - 「作った」記録のあるレシピは除く（在庫はもう減らしてあり、買い足す必要がない）
  * - 同じ在庫アイテムを複数のレシピで使う場合は、減らす量を日単位で合算して不足を判定する
  * - 候補ごとに、その食材を使うレシピ名（`recipeNames`）を付ける
+ *
+ * 合算した量は、FEFO ロット 1 件ではなく集計在庫（全ロットの合計）と比べる（#1358）。
+ * 「作った」はレシピごとに FEFO ロットを取り直すため、複数レシピなら 1 件目のロットを
+ * 使い切った後は次のロットから減らせる。ロット 1 件と比べると、在庫が足りるのに「不足」と出てしまう。
  */
 export const buildDailyMenuShoppingCandidates = (
   recipes: readonly Pick<MenuRecipe, "name" | "ingredients" | "cooked_at">[],
   itemsById: Record<string, StockItem | undefined>,
   plannedRows: readonly ShoppingItem[],
-  fefoLotByItemId: Record<string, RecipeFefoLot | undefined> = {},
 ): MenuShoppingCandidate[] =>
   buildCandidatesFromEntries(
     recipes
@@ -167,7 +170,7 @@ export const buildDailyMenuShoppingCandidates = (
       ),
     itemsById,
     plannedRows,
-    fefoLotByItemId,
+    {},
     true,
   );
 
@@ -177,14 +180,13 @@ export const isDefaultSelectedCandidate = (candidate: MenuShoppingCandidate): bo
 
 /**
  * 期間（複数日）の献立から、買い物リストへ追加する候補をまとめて作る（#1350）。
- * 判定は 1 日分（`buildDailyMenuShoppingCandidates`）と同じで、日をまたいで同じ在庫を使う場合も合算する。
+ * 判定は 1 日分（`buildDailyMenuShoppingCandidates`）と同じで、日をまたいで同じ在庫を使う場合も合算し、集計在庫と比べる。
  * 候補のレシピ名には日付を付ける（例: `12/9 (水) 鮭の塩焼き`）。
  */
 export const buildPeriodMenuShoppingCandidates = (
   recipes: readonly Pick<MenuRecipe, "name" | "ingredients" | "cooked_at" | "planned_date">[],
   itemsById: Record<string, StockItem | undefined>,
   plannedRows: readonly ShoppingItem[],
-  fefoLotByItemId: Record<string, RecipeFefoLot | undefined>,
   formatDate: (dateKey: string) => string,
 ): MenuShoppingCandidate[] =>
   buildDailyMenuShoppingCandidates(
@@ -194,5 +196,4 @@ export const buildPeriodMenuShoppingCandidates = (
     })),
     itemsById,
     plannedRows,
-    fefoLotByItemId,
   );
