@@ -35,12 +35,15 @@ const DialogBody = ({ onClose, onImported }: DialogBodyProps) => {
   const isSubmitting = importPlan.isPending;
   // 書いた枠の既存レシピは作った記録・写真ごと削除されるため、プレビューで示す（#1354）
   const existingRecipes = useMenuImportExistingRecipes(payload ? menuImportDates(payload) : null);
+  // 確認中は登録させない（確認に失敗したときは注意文を出したうえで登録できる）。
+  // 前回のプレビューのキャッシュがあると isPending は false のまま取り直すため、取り直し中も確認中とする。
+  // 古いデータで「置き換えなし」と表示して登録させると、警告なしに既存レシピを消しうる（#1369）
+  const isCheckingExisting =
+    payload !== null && (existingRecipes.isPending || existingRecipes.isFetching);
   const replacements =
-    payload && existingRecipes.data
+    payload && existingRecipes.data && !isCheckingExisting
       ? summarizeMenuImportReplacements(payload, existingRecipes.data)
       : null;
-  // 確認中は登録させない（確認に失敗したときは注意文を出したうえで登録できる）
-  const isCheckingExisting = payload !== null && existingRecipes.isPending;
   const willReplace = (replacements?.total.recipes ?? 0) > 0;
 
   const containerRef = useDialogA11y<HTMLDivElement>({
