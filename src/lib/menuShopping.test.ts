@@ -277,6 +277,47 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
     ]);
   });
 
+  it("同じ名前で先に削除済みが出ても、不足の候補があれば在庫に紐づけて残す (#1368)", () => {
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("古い卵焼き", [
+          ingredient({ id: "a1", name: "卵", item_id: "item-gone", consume_amount: 1 }),
+        ]),
+        recipe("親子丼", [
+          ingredient({ id: "b1", name: "卵", item_id: egg.id, consume_amount: 5 }),
+        ]),
+      ],
+      { [egg.id]: egg },
+      [],
+    );
+    expect(result).toEqual([
+      {
+        key: "b1",
+        name: "卵",
+        linkedItemId: egg.id,
+        reason: "short",
+        alreadyPlanned: false,
+        recipeNames: ["古い卵焼き", "親子丼"],
+      },
+    ]);
+  });
+
+  it("同じ名前で先に不足が出ていれば、後の削除済みで上書きしない (#1368)", () => {
+    const result = buildDailyMenuShoppingCandidates(
+      [
+        recipe("親子丼", [
+          ingredient({ id: "b1", name: "卵", item_id: egg.id, consume_amount: 5 }),
+        ]),
+        recipe("古い卵焼き", [
+          ingredient({ id: "a1", name: "卵", item_id: "item-gone", consume_amount: 1 }),
+        ]),
+      ],
+      { [egg.id]: egg },
+      [],
+    );
+    expect(result.map((c) => [c.key, c.reason, c.linkedItemId])).toEqual([["b1", "short", egg.id]]);
+  });
+
   it("FEFO ロット 1 件では足りなくても、集計在庫（全ロットの合計）で足りれば不足にしない (#1358)", () => {
     // 卵はロット A（残り 2 個）+ ロット B（10 個）= 集計 12 個。朝 2 個 + 夜 2 個 = 4 個。
     // 「作った」はレシピごとに FEFO ロットを取り直すので、朝で A を使い切っても夜は B から減らせる
