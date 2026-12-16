@@ -17,7 +17,7 @@ const makeSuccessQuery = (queryKey: unknown[]): Query =>
   ({ queryKey, state: { status: "success" } }) as Query;
 
 describe("shouldDehydrateQuery", () => {
-  test.each([["item-image"], ["item-images"], ["location-photo"]])(
+  test.each([["item-image"], ["item-images"], ["location-photo"], ["menu-image"]])(
     "signed URL キャッシュ (%s) は IndexedDB へ永続化しない",
     (key) => {
       // 署名付き URL のトークンは50分で失効するが、永続化した場合の保持期間
