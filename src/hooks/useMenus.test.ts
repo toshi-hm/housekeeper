@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import type { Item } from "@/types/item";
@@ -89,6 +90,7 @@ const {
   fetchMenuRange,
   findMissingLinkedIngredientIds,
   importMenuPlan,
+  invalidateAfterMenuImport,
   menuDayQueryKey,
   menuFefoLotsQueryKey,
   menuRangeQueryKey,
@@ -603,6 +605,25 @@ describe("importMenuPlan", () => {
   test("想定外の戻り値なら throw", async () => {
     rpcResponse = { data: "oops", error: null };
     await expect(importMenuPlan(payload)).rejects.toThrow("Unexpected");
+  });
+});
+
+describe("invalidateAfterMenuImport (#1361)", () => {
+  test("献立のクエリは取り直すが、取り込みプレビューの既存レシピは取り直さない", async () => {
+    const qc = new QueryClient();
+    const dayKey = menuDayQueryKey("2026-12-16");
+    const existingKey = ["menus", "import-existing", ["2026-12-16"]];
+    const otherKey = ["items"];
+    qc.setQueryData(dayKey, { breakfast: [], lunch: [], dinner: [] });
+    qc.setQueryData(existingKey, []);
+    qc.setQueryData(otherKey, []);
+
+    await invalidateAfterMenuImport(qc);
+
+    expect(qc.getQueryState(dayKey)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(existingKey)?.isInvalidated).toBe(false);
+    expect(qc.getQueryState(otherKey)?.isInvalidated).toBe(false);
+    qc.clear();
   });
 });
 
