@@ -31,6 +31,13 @@ type StockItem = Pick<Item, "id" | "name" | "units" | "content_amount" | "opened
 
 const normalizeName = (name: string) => name.trim().toLowerCase();
 
+/** 同じ名前の候補をまとめるときに残す理由の優先度（大きいほど優先） */
+const REASON_PRIORITY = {
+  short: 2,
+  missing: 1,
+  unlinked: 0,
+} as const satisfies Record<MenuShoppingReason, number>;
+
 const isAlreadyPlanned = (
   plannedRows: readonly ShoppingItem[],
   candidate: Pick<MenuShoppingCandidate, "name" | "linkedItemId">,
@@ -100,9 +107,10 @@ const buildCandidatesFromEntries = (
       if (existing.recipeNames && !existing.recipeNames.includes(recipeName)) {
         existing.recipeNames.push(recipeName);
       }
-      // 同名で「在庫未紐づけ」の候補が先に出ていた場合は、不足・削除済みの候補で置き換える。
-      // 未紐づけのままだと既定で選ばれず、不足分を見落とすため（#1347）
-      if (existing.reason === "unlinked" && candidate.reason !== "unlinked") {
+      // 同名の候補は、より優先度の高い理由（不足 > 削除済み > 未紐づけ）のもので置き換える。
+      // 未紐づけのままだと既定で選ばれず（#1347）、削除済みのままだと在庫との紐づけが失われ、
+      // 購入しても在庫に統合されないため（#1368）
+      if (REASON_PRIORITY[candidate.reason] > REASON_PRIORITY[existing.reason]) {
         Object.assign(existing, candidate, {
           alreadyPlanned: isAlreadyPlanned(plannedRows, candidate),
         });
