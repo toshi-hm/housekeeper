@@ -132,9 +132,11 @@ export const MenuRecipeCard = ({
       }
     },
   });
+  // 「作った」記録のあるレシピは在庫をもう減らしてあり、買い足しの候補を出さない（1 日分のまとめ追加と揃える。#1359）
+  const isCooked = recipe.cooked_at !== null;
   // 展開中だけ買い物リスト（未購入）を読む（追加済みの判定用。#1336）
   const { data: plannedShoppingItems, isSuccess: isShoppingLoaded } = useShoppingList("planned", {
-    enabled: expanded,
+    enabled: expanded && !isCooked,
   });
   // サムネイルと展開時のプレビューで同じ URL を使う
   const { data: imageUrl, isError: isImageUrlError } = useSignedMenuRecipeImage(recipe.image_path);
@@ -158,7 +160,7 @@ export const MenuRecipeCard = ({
   // 取得に失敗したときは集計在庫で判定する（ロットが無い在庫と同じ扱い）
   const isStockChecking = stockCheckItemIds.length > 0 && fefoLotQuery.isPending;
   const shoppingCandidates =
-    expanded && itemsLoaded && !isStockChecking
+    expanded && itemsLoaded && !isStockChecking && !isCooked
       ? buildMenuShoppingCandidates(recipe, itemsById, plannedShoppingItems ?? [], fefoLotByItemId)
       : [];
   const availableAmountOf = (itemId: string | null): number | undefined => {
