@@ -72,6 +72,7 @@ things specs depend on.
 - `budget-banner.spec.ts` — dashboard budget banner against current-month spending (#991).
 - `similar-item-suggestion.spec.ts` — similar-name suggestion and navigation to the match (#990).
 - `meal-plan.spec.ts` — assigning a note to a weekly meal-plan slot (#715).
+- `menu.spec.ts` — menu tab (`/menu`): day navigation, JSON import (mocked `rpc/import_menu_plan` + embedded `menu_recipe_ingredients`), "Cooked it" with toast undo, and adding missing ingredients to the shopping list (#1355).
 - `data-export-import.spec.ts` — JSON backup export and restore round trip (#1065).
 
 ## Projects: `chromium` (desktop) and `mobile-chromium` (#753)
