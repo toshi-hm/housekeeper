@@ -33,6 +33,30 @@ type Store = Record<string, Row[]>;
 
 const nowIso = () => new Date().toISOString();
 
+/** The subset of the import_menu_plan payload the mock reads (see src/types/menu.ts). */
+interface MenuImportPayloadBody {
+  days?: {
+    date: string;
+    meals?: Record<
+      string,
+      {
+        name: string;
+        description?: string | null;
+        servings?: number | null;
+        steps?: string[];
+        ingredients?: {
+          name: string;
+          quantity?: number | null;
+          unit?: string | null;
+          item_id?: string | null;
+          consume_amount?: number | null;
+        }[];
+      }[]
+    >;
+  }[];
+  source?: string | null;
+}
+
 const base64UrlEncode = (value: Record<string, unknown>): string =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
@@ -120,6 +144,8 @@ const createStore = (): Store => ({
   item_tags: [],
   items_to_tags: [],
   user_security_questions: [],
+  menu_recipes: [],
+  menu_recipe_ingredients: [],
 });
 
 const parseFilters = (searchParams: URLSearchParams): Filter[] => {
@@ -453,6 +479,67 @@ export const installSupabaseMock = async (page: Page): Promise<Store> => {
       return;
     }
 
+    if (table === "rpc/import_menu_plan") {
+      // Minimal mirror of import_menu_plan (supabase/migrations/20261208100000_create_agent_menus.sql,
+      // #1355): each written meal replaces that day's slot (existing recipes and their ingredients
+      // are deleted), omitted meals are kept. No validation or automatic stock linking.
+      const payload =
+        (request.postDataJSON() as { p_payload?: MenuImportPayloadBody })?.p_payload ?? null;
+      const days = payload?.days ?? [];
+      let recipeCount = 0;
+      for (const day of days) {
+        for (const [slot, recipes] of Object.entries(day.meals ?? {})) {
+          const removedIds = new Set(
+            (store.menu_recipes ?? [])
+              .filter((r) => r.planned_date === day.date && r.meal_slot === slot)
+              .map((r) => r.id),
+          );
+          store.menu_recipes = (store.menu_recipes ?? []).filter((r) => !removedIds.has(r.id));
+          store.menu_recipe_ingredients = (store.menu_recipe_ingredients ?? []).filter(
+            (i) => !removedIds.has(i.recipe_id),
+          );
+          recipes.forEach((recipe, position) => {
+            const recipeId = uuid();
+            store.menu_recipes!.push({
+              id: recipeId,
+              user_id: FAKE_USER_ID,
+              planned_date: day.date,
+              meal_slot: slot,
+              position,
+              name: recipe.name,
+              description: recipe.description ?? null,
+              servings: recipe.servings ?? null,
+              steps: recipe.steps ?? [],
+              source: payload?.source ?? null,
+              cooked_at: null,
+              image_path: null,
+              created_at: nowIso(),
+              updated_at: nowIso(),
+            });
+            (recipe.ingredients ?? []).forEach((ingredient, index) => {
+              store.menu_recipe_ingredients!.push({
+                id: uuid(),
+                recipe_id: recipeId,
+                position: index,
+                name: ingredient.name,
+                quantity: ingredient.quantity ?? null,
+                unit: ingredient.unit ?? null,
+                item_id: ingredient.item_id ?? null,
+                consume_amount: ingredient.consume_amount ?? null,
+              });
+            });
+            recipeCount++;
+          });
+        }
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ days: days.length, recipes: recipeCount, linked: 0 }),
+      });
+      return;
+    }
+
     if (!(table in store)) store[table] = [];
     const rows = store[table]!;
     const method = request.method();
@@ -466,6 +553,18 @@ export const installSupabaseMock = async (page: Page): Promise<Store> => {
 
     if (method === "HEAD" || method === "GET") {
       let result = rows.filter(matches);
+      // The only embedded resource the app selects: menu_recipes -> menu_recipe_ingredients (#1355)
+      if (
+        table === "menu_recipes" &&
+        (url.searchParams.get("select") ?? "").includes("menu_recipe_ingredients(")
+      ) {
+        result = result.map((row) => ({
+          ...row,
+          menu_recipe_ingredients: (store.menu_recipe_ingredients ?? []).filter(
+            (ingredient) => ingredient.recipe_id === row.id,
+          ),
+        }));
+      }
       result = applyOrder(result, url.searchParams.get("order"));
       const limitParam = url.searchParams.get("limit");
       if (limitParam) result = result.slice(0, Number(limitParam));
