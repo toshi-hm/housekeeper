@@ -1,19 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
 import { ShoppingCart } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MenuShoppingSheet } from "@/components/molecules/MenuShoppingSheet";
 import { Button } from "@/components/ui/button";
-import { menuFefoLotsQueryKey, useAddMenuShoppingItems } from "@/hooks/useMenus";
-import { fetchFefoLotByItemId } from "@/hooks/useRecipes";
+import { useAddMenuShoppingItems } from "@/hooks/useMenus";
 import { useShoppingList } from "@/hooks/useShoppingList";
 import { formatMenuDate } from "@/lib/menuFormat";
 import {
   buildDailyMenuShoppingCandidates,
   buildPeriodMenuShoppingCandidates,
 } from "@/lib/menuShopping";
-import { sumConsumeAmountByItemId } from "@/lib/menuStock";
 import { useToast } from "@/lib/toast-context";
 import type { Item } from "@/types/item";
 import type { MenuRecipe } from "@/types/menu";
@@ -61,28 +58,9 @@ export const DailyMenuShopping = ({
   const { data: plannedShoppingItems, isSuccess: isShoppingLoaded } = useShoppingList("planned", {
     enabled: hasPendingRecipes,
   });
-  // 不足判定は「作った」と同じく FEFO ロット 1 件の残量で行う（#1346）。
-  // MenuRecipeCard と同じキーにして、「作った」後の LOTS_KEY の invalidate で取り直す
-  const stockCheckItemIds = [
-    ...sumConsumeAmountByItemId(pendingRecipes.flatMap((recipe) => recipe.ingredients)).keys(),
-  ].sort();
-  const {
-    data: fefoLotByItemId,
-    isSuccess: isFefoLoaded,
-    isError: isFefoError,
-  } = useQuery({
-    queryKey: menuFefoLotsQueryKey(stockCheckItemIds),
-    queryFn: () => fetchFefoLotByItemId(stockCheckItemIds),
-    enabled: stockCheckItemIds.length > 0,
-    staleTime: 30_000,
-  });
-
-  const ready =
-    hasPendingRecipes &&
-    itemsLoaded &&
-    isShoppingLoaded &&
-    // 取得に失敗したときは MenuRecipeCard と同じく集計在庫で判定する（ボタンを消さない）
-    (stockCheckItemIds.length === 0 || isFefoLoaded || isFefoError);
+  // 不足判定は日単位（期間）で合算した量を集計在庫（全ロットの合計）と比べる。
+  // FEFO ロット 1 件と比べると、複数レシピで在庫が足りるのに「不足」と出るため（#1358）
+  const ready = hasPendingRecipes && itemsLoaded && isShoppingLoaded;
   const itemsById: Record<string, Item | undefined> = Object.fromEntries(
     items.map((item) => [item.id, item]),
   );
@@ -92,15 +70,9 @@ export const DailyMenuShopping = ({
           pendingRecipes,
           itemsById,
           plannedShoppingItems ?? [],
-          fefoLotByItemId ?? {},
           (dateKey) => formatMenuDate(dateKey, i18n.language),
         )
-      : buildDailyMenuShoppingCandidates(
-          pendingRecipes,
-          itemsById,
-          plannedShoppingItems ?? [],
-          fefoLotByItemId ?? {},
-        );
+      : buildDailyMenuShoppingCandidates(pendingRecipes, itemsById, plannedShoppingItems ?? []);
   const candidates = ready ? buildCandidates() : [];
 
   // 候補が無くなったらシートを閉じた状態に戻す。open が残ると、候補が戻ったときに勝手に開くため（#1360）
