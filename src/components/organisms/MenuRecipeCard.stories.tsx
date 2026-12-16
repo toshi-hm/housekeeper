@@ -82,3 +82,12 @@ export const ShortStock: Story = {
     defaultExpanded: true,
   },
 };
+
+// 「作った」記録のあるレシピは、在庫が不足していても「不足分を買い物リストへ」を出さない（#1359）
+export const CookedShortStock: Story = {
+  args: {
+    recipe: { ...salmonRecipe, cooked_at: "2026-12-08T03:30:00Z" },
+    items: menuFixtureItems.map((item) => ({ ...item, units: 1 })),
+    defaultExpanded: true,
+  },
+};

@@ -464,6 +464,21 @@ describe("MenuRecipeCard", () => {
     expect(queryByRole("button", { name: i18n.t("menu:addToShopping") })).toBeNull();
   });
 
+  it("「作った」記録のあるレシピは不足があっても「不足分を買い物リストへ」を出さない (#1359)", async () => {
+    // 鮭は 3 切れ、5 切れ必要で不足だが、作った後なので買い足しの候補にしない
+    const recipe = {
+      ...salmonRecipe,
+      cooked_at: "2026-12-08T03:30:00Z",
+      ingredients: [{ ...ingredientWithItem, consume_amount: 5 }, ingredientWithoutItem],
+    };
+    const { findByText, queryByRole } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    expect(await findByText(i18n.t("menu:stockShort"))).toBeDefined();
+    expect(queryByRole("button", { name: i18n.t("menu:addToShopping") })).toBeNull();
+  });
+
   it("不足の食材を選んで買い物リストへ追加し、件数を toast で伝える (#1336)", async () => {
     // 鮭は 3 切れ、5 切れ必要で不足。塩は未紐づけ（既定では選ばない）
     const recipe = {
