@@ -426,13 +426,28 @@ export const importMenuPlan = async (payload: MenuImportPayload): Promise<MenuIm
   };
 };
 
+/** 取り込みプレビューの既存レシピのキーの 2 番目の要素（`["menus", "import-existing", dates]`） */
+const MENU_IMPORT_EXISTING_SEGMENT = "import-existing";
+
+/**
+ * 取り込み成功後に献立のクエリを取り直す。取り込みプレビューの既存レシピ（`import-existing`）は除く。
+ * ダイアログが閉じるまでこのクエリは有効なため、一緒に取り直すと今登録した行が「置き換え」と判定され、
+ * 送信ボタンが一瞬「置き換えて登録する」に変わる（不要なリクエストも 1 回増える。#1361）。
+ * プレビューは `staleTime: 0` なので、次にダイアログを開いたときに取り直される。
+ */
+export const invalidateAfterMenuImport = (qc: QueryClient) =>
+  qc.invalidateQueries({
+    queryKey: MENUS_KEY,
+    predicate: (query) => query.queryKey[1] !== MENU_IMPORT_EXISTING_SEGMENT,
+  });
+
 export const useImportMenuPlan = () => {
   const qc = useQueryClient();
   const onError = useMenuMutationErrorToast();
   return useMutation({
     mutationFn: importMenuPlan,
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: MENUS_KEY });
+      await invalidateAfterMenuImport(qc);
     },
     onError,
   });
@@ -457,8 +472,8 @@ export const fetchMenuImportExistingRecipes = async (
 /** 取り込みのプレビュー中だけ、取り込む日付の既存レシピを読む（`dates` が null の間は読まない）。 */
 export const useMenuImportExistingRecipes = (dates: readonly string[] | null) =>
   useQuery({
-    // MENUS_KEY を接頭辞にして、取り込み後の invalidate で捨てる
-    queryKey: [...MENUS_KEY, "import-existing", dates ?? []],
+    // 取り込み後の invalidate からは外す（`invalidateAfterMenuImport`、#1361）
+    queryKey: [...MENUS_KEY, MENU_IMPORT_EXISTING_SEGMENT, dates ?? []],
     queryFn: () => fetchMenuImportExistingRecipes(dates ?? []),
     enabled: dates !== null && dates.length > 0,
     // 取り込み直前の状態を見たいので、毎回取り直す
