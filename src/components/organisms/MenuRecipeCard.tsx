@@ -163,6 +163,12 @@ export const MenuRecipeCard = ({
     expanded && itemsLoaded && !isStockChecking && !isCooked
       ? buildMenuShoppingCandidates(recipe, itemsById, plannedShoppingItems ?? [], fefoLotByItemId)
       : [];
+  // 候補が無くなったらシートを閉じる。開いたままだと空の一覧と押せない追加ボタンだけが残るため。
+  // 1 日分のまとめ追加（DailyMenuShopping）と揃える（#1360, #1371）
+  const isShoppingReady = expanded && itemsLoaded && !isStockChecking;
+  if (shoppingOpen && isShoppingReady && shoppingCandidates.length === 0) {
+    setShoppingOpen(false);
+  }
   const availableAmountOf = (itemId: string | null): number | undefined => {
     const item = itemId ? itemsById[itemId] : undefined;
     return item ? getConsumableAmount(item, fefoLotByItemId[item.id]) : undefined;

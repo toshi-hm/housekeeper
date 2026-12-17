@@ -37,11 +37,17 @@ const resolveDaySwipe = (dx: number, dy: number): -1 | 1 | null => {
 };
 
 /** ダイアログ・シートの中や入力欄（テキスト選択のドラッグ）では日付を切り替えない */
-const isSwipeExcluded = (target: EventTarget | null): boolean =>
-  target instanceof Element &&
-  target.closest(
-    '[role="dialog"],[role="alertdialog"],input,textarea,select,[contenteditable]:not([contenteditable="false"])',
-  ) !== null;
+const SWIPE_EXCLUDED_SELECTOR =
+  '[role="dialog"],[role="alertdialog"],input,textarea,select,[contenteditable]:not([contenteditable="false"])';
+
+/**
+ * スワイプで日付を切り替えないタッチか。
+ * モーダル（シート・確認ダイアログ）はポータルを使わずカードの中で描画されるため、
+ * 背景のオーバーレイで払ったタッチもここに届く。モーダルが開いている間は日付を切り替えない（#1367）。
+ */
+const isSwipeExcluded = (target: EventTarget | null, root: Element): boolean =>
+  (target instanceof Element && target.closest(SWIPE_EXCLUDED_SELECTOR) !== null) ||
+  root.querySelector('[aria-modal="true"]') !== null;
 
 /** 献立の日表示。日付ナビ + スワイプ + 朝・昼・夜の 3 枠。前後の日は先読みする。 */
 export const DailyMenuView = ({ date, today, onDateChange }: DailyMenuViewProps) => {
@@ -62,7 +68,7 @@ export const DailyMenuView = ({ date, today, onDateChange }: DailyMenuViewProps)
 
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
     const touch = e.touches[0];
-    if (e.touches.length !== 1 || !touch || isSwipeExcluded(e.target)) {
+    if (e.touches.length !== 1 || !touch || isSwipeExcluded(e.target, e.currentTarget)) {
       touchStartRef.current = null;
       return;
     }

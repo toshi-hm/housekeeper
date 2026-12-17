@@ -212,6 +212,19 @@ describe("DailyMenuView", () => {
     expect(onDateChange).not.toHaveBeenCalled();
   });
 
+  it("確認ダイアログの背景（オーバーレイ）で横に払っても切り替えない (#1367)", () => {
+    const { getByRole, onDateChange } = renderView();
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:expand", { name: "鮭の塩焼き" }) }));
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:delete") }));
+    const dialog = getByRole("alertdialog");
+    // 背景は role を持たない兄弟要素（ダイアログ本体の外）
+    const backdrop = dialog.parentElement?.firstElementChild as Element;
+    expect(backdrop).not.toBe(dialog);
+    swipe(backdrop, -120, 0);
+    swipe(backdrop, 120, 0);
+    expect(onDateChange).not.toHaveBeenCalled();
+  });
+
   it("しきい値未満・縦方向が大きい動きでは切り替えない", () => {
     const { container, onDateChange } = renderView();
     const root = container.firstElementChild as Element;

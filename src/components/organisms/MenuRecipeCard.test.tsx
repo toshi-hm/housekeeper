@@ -22,6 +22,7 @@ import {
   ingredientWithoutItem,
   menuFixtureItems,
   oyakodonRecipe,
+  salmonItem,
   salmonRecipe,
 } from "./menu.fixtures";
 import { MenuRecipeCard } from "./MenuRecipeCard";
@@ -514,6 +515,30 @@ describe("MenuRecipeCard", () => {
     });
     // すべて追加できたらシートを閉じる
     await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+  });
+
+  it("シートを開いたまま候補が 0 件になったら閉じ、候補が戻っても勝手に開かない (#1371)", async () => {
+    // 鮭は 3 切れ、5 切れ必要で不足
+    const recipe = { ...salmonRecipe, ingredients: [{ ...ingredientWithItem, consume_amount: 5 }] };
+    const { findByRole, getByRole, queryByRole, rerender } = render(
+      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(await findByRole("button", { name: i18n.t("menu:addToShopping") }));
+    expect(getByRole("dialog")).toBeDefined();
+
+    // 別の世帯メンバーが補充し、在庫が足りるようになる
+    const restocked = menuFixtureItems.map((item) =>
+      item.id === salmonItem.id ? { ...item, units: 10 } : item,
+    );
+    rerender(<MenuRecipeCard recipe={recipe} items={restocked} defaultExpanded />);
+    expect(queryByRole("dialog")).toBeNull();
+    expect(queryByRole("button", { name: i18n.t("menu:addToShopping") })).toBeNull();
+
+    // また不足になっても、ボタンだけ出てシートは開かない
+    rerender(<MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />);
+    expect(await findByRole("button", { name: i18n.t("menu:addToShopping") })).toBeDefined();
+    expect(queryByRole("dialog")).toBeNull();
   });
 
   it("一部の追加に失敗したら警告 toast も出す (#1336)", async () => {
