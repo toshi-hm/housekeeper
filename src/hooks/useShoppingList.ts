@@ -244,6 +244,8 @@ export const restoreShoppingItem = async (item: ShoppingItem): Promise<void> => 
     desired_units: item.desired_units,
     note: item.note,
     linked_item_id: item.linked_item_id,
+    // 自動補充で追加された行は、戻しても「自動追加」のまま（#1380）
+    auto_added: item.auto_added,
     status: item.status,
     purchased_at: item.purchased_at,
     created_item_id: item.created_item_id,

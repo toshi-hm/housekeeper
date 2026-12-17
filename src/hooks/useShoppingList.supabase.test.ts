@@ -71,7 +71,8 @@ mock.module("@/lib/requireOnline", () => ({
   requireOnline: () => undefined,
 }));
 
-const { purchaseShoppingItem, upsertShoppingItem } = await import("@/hooks/useShoppingList");
+const { purchaseShoppingItem, restoreShoppingItem, upsertShoppingItem } =
+  await import("@/hooks/useShoppingList");
 const { ConcurrentUpdateError } = await import("@/lib/requireOnline");
 
 const makeFormValues = (overrides: Partial<ItemFormValues> = {}): ItemFormValues => ({
@@ -725,5 +726,44 @@ describe("upsertShoppingItem (#619: インライン編集での linked_item_id �
     expect(callLog.some((c) => c.table === "shopping_list_items" && c.method === "upsert")).toBe(
       false,
     );
+  });
+});
+
+describe("restoreShoppingItem (#1380: 削除の取り消しで自動追加フラグを保つ)", () => {
+  const deleted = {
+    id: "shop-1",
+    user_id: "user-2",
+    name: "牛乳",
+    desired_units: 2,
+    note: null,
+    linked_item_id: "item-milk",
+    auto_added: true,
+    status: "planned" as const,
+    purchased_at: null,
+    created_item_id: null,
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+  };
+
+  test("insert に auto_added を含め、元の行と同じ値で戻す", async () => {
+    await restoreShoppingItem(deleted);
+    const insert = callLog.find((c) => c.table === "shopping_list_items" && c.method === "insert");
+    expect(insert?.args[0]).toMatchObject({
+      id: "shop-1",
+      linked_item_id: "item-milk",
+      auto_added: true,
+      desired_units: 2,
+    });
+  });
+
+  test("手で追加した行は auto_added: false のまま戻す", async () => {
+    await restoreShoppingItem({ ...deleted, auto_added: false });
+    const insert = callLog.find((c) => c.table === "shopping_list_items" && c.method === "insert");
+    expect(insert?.args[0]).toMatchObject({ auto_added: false });
+  });
+
+  test("insert のエラーは投げる", async () => {
+    responseQueues.shopping_list_items = [{ data: null, error: { message: "denied" } }];
+    await expect(restoreShoppingItem(deleted)).rejects.toThrow("denied");
   });
 });
