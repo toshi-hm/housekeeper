@@ -7,6 +7,7 @@ import { PURCHASE_HISTORY_KEY } from "@/hooks/usePurchaseHistory";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
 import { supabase } from "@/lib/supabase";
+import { classifySaveError, getErrorDetail, type SaveErrorKind } from "@/lib/supabaseErrors";
 import { fetchAllPages } from "@/lib/supabasePagination";
 import { useToast } from "@/lib/toast-context";
 import type { Item, ItemFormValues } from "@/types/item";
@@ -526,15 +527,6 @@ export const purchaseShoppingItem = async ({
   // （reservedItemId は冒頭の shoppingRowForLink 取得で既に読み込み済み）
   const newItemId = reservedItemId ?? crypto.randomUUID();
 
-  // アイテム作成前に created_item_id を予約（失敗時のリトライで重複作成を防ぐ）
-  if (!reservedItemId) {
-    const { error: reserveError } = await supabase
-      .from("shopping_list_items")
-      .update({ created_item_id: newItemId })
-      .eq("id", shoppingItemId);
-    if (reserveError) throw reserveError;
-  }
-
   // #732: reuse the same field list as the normal creation path
   // (useItems.ts's createItem) so expiry_type / minimum_stock / auto_reorder /
   // reorder_threshold / pin position etc. aren't silently dropped just
@@ -548,7 +540,25 @@ export const purchaseShoppingItem = async ({
     )
     .select()
     .single();
-  if (itemError) throw new Error(itemError.message);
+  // PostgrestError のまま投げ、code（RLS 拒否・制約違反など）を onError の分類に残す。
+  if (itemError) throw itemError;
+
+  // created_item_id はアイテム作成「後」に予約する。shopping_list_items の RLS は
+  // 「created_item_id が同じ世帯の items に存在すること」を要求するため、作成前に
+  // 予約すると必ず `new row violates row-level security policy` で失敗し、既存
+  // アイテムと紐付かない商品が在庫に追加できなかった（世帯共有 RLS 導入後の回帰）。
+  // 予約に失敗した場合は、作ったばかりのアイテム（ロット未作成）を消してから投げ、
+  // リトライ時に別 ID のアイテムが重複作成されないようにする。
+  if (!reservedItemId) {
+    const { error: reserveError } = await supabase
+      .from("shopping_list_items")
+      .update({ created_item_id: newItemId })
+      .eq("id", shoppingItemId);
+    if (reserveError) {
+      await supabase.from("items").delete().eq("id", newItemId);
+      throw reserveError;
+    }
+  }
 
   // Fix #211: ロットが未作成の場合のみ追加（リトライ時の重複を防ぐ）
   const { data: existingLots, error: existingLotsError } = await supabase
@@ -567,6 +577,20 @@ export const purchaseShoppingItem = async ({
   return newItem as Item;
 };
 
+/**
+ * 購入確定（在庫に追加）失敗時のトーストメッセージ。CLAUDE.md「i18n キーの動的参照ルール」に
+ * 従い Key Map 経由で参照する（i18next-parser は抽出できないため locales 側は手動管理）。
+ */
+const SAVE_ERROR_MESSAGE_KEY = {
+  network: "networkError",
+  auth: "sessionExpiredError",
+  schemaMismatch: "schemaMismatchError",
+  permission: "permissionError",
+  invalidInput: "invalidInputError",
+  duplicate: "duplicateError",
+  unknown: "unknownError",
+} as const satisfies Record<SaveErrorKind, string>;
+
 export const usePurchaseShoppingItem = () => {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -583,9 +607,17 @@ export const usePurchaseShoppingItem = () => {
     onError: (error) => {
       if (error instanceof OfflineError) {
         toast(t("offlineError"), "error");
-      } else {
-        toast(t("unknownError"), "error");
+        return;
       }
+      // 「エラーが発生しました」だけでは原因も次の行動も分からないため、原因別の
+      // メッセージに DB が返した詳細を添え、長めに表示する。調査用に元のエラーも残す。
+      // oxlint-disable-next-line no-console
+      console.error("Failed to purchase shopping item:", error);
+      const message = t(SAVE_ERROR_MESSAGE_KEY[classifySaveError(error)]);
+      const detail = getErrorDetail(error);
+      toast(detail ? t("errorWithDetail", { message, detail }) : message, "error", {
+        durationMs: 10000,
+      });
     },
   });
 };

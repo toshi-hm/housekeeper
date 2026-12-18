@@ -767,3 +767,100 @@ describe("restoreShoppingItem (#1380: 削除の取り消しで自動追加フラ
     await expect(restoreShoppingItem(deleted)).rejects.toThrow("denied");
   });
 });
+
+describe("purchaseShoppingItem (新規アイテム作成パスの RLS 違反防止)", () => {
+  test("items を作成してから created_item_id を予約する（作成前の予約は RLS で拒否されるため）", async () => {
+    responseQueues.shopping_list_items = [
+      { data: { linked_item_id: null, created_item_id: null }, error: null }, // shoppingRowForLink
+      { data: null, error: null }, // reserve created_item_id update
+      { data: null, error: null }, // markShoppingItemPurchased
+    ];
+    responseQueues.items = [
+      { data: { id: "new-item-1" }, error: null }, // upsert新規アイテム
+      { data: { content_amount: 1 }, error: null }, // syncItemAggregate content_amount
+      { data: null, error: null }, // syncItemAggregate update
+    ];
+    responseQueues.item_lots = [
+      { data: [], error: null }, // existingLots検索
+      { data: { id: "lot-1" }, error: null }, // createLot insert
+      { data: [], error: null }, // syncItemAggregateのロット取得
+    ];
+
+    await purchaseShoppingItem({
+      shoppingItemId: "shopping-1",
+      itemValues: makeFormValues({ barcode: "" }),
+    });
+
+    const upsertIndex = callLog.findIndex((c) => c.table === "items" && c.method === "upsert");
+    const reserveIndex = callLog.findIndex(
+      (c) =>
+        c.table === "shopping_list_items" &&
+        c.method === "update" &&
+        typeof c.args[0] === "object" &&
+        c.args[0] !== null &&
+        "created_item_id" in c.args[0] &&
+        !("status" in c.args[0]), // markShoppingItemPurchased の update は除く
+    );
+    expect(upsertIndex).toBeGreaterThanOrEqual(0);
+    expect(reserveIndex).toBeGreaterThan(upsertIndex);
+  });
+
+  test("created_item_id の予約に失敗したら、作成したアイテムを削除してから元のエラーを投げる", async () => {
+    const rlsError = {
+      code: "42501",
+      message: 'new row violates row-level security policy for table "shopping_list_items"',
+    };
+    responseQueues.shopping_list_items = [
+      { data: { linked_item_id: null, created_item_id: null }, error: null }, // shoppingRowForLink
+      { data: null, error: rlsError }, // reserve created_item_id update
+    ];
+    responseQueues.items = [
+      { data: { id: "new-item-1" }, error: null }, // upsert新規アイテム
+      { data: null, error: null }, // rollback delete
+    ];
+
+    await expect(
+      purchaseShoppingItem({
+        shoppingItemId: "shopping-1",
+        itemValues: makeFormValues({ barcode: "" }),
+      }),
+    ).rejects.toBe(rlsError);
+
+    expect(callLog.some((c) => c.table === "items" && c.method === "delete")).toBe(true);
+    expect(callLog.some((c) => c.table === "item_lots")).toBe(false);
+  });
+
+  test("予約済み(リトライ)なら予約 update を再実行せず同じ ID で upsert する", async () => {
+    responseQueues.shopping_list_items = [
+      { data: { linked_item_id: null, created_item_id: "reserved-1" }, error: null },
+      { data: null, error: null }, // markShoppingItemPurchased
+    ];
+    responseQueues.items = [
+      { data: { id: "reserved-1" }, error: null }, // upsert
+      { data: { content_amount: 1 }, error: null },
+      { data: null, error: null },
+    ];
+    responseQueues.item_lots = [
+      { data: [{ id: "lot-1" }], error: null }, // existingLots（作成済み → createLot しない）
+      { data: [], error: null },
+    ];
+
+    await purchaseShoppingItem({
+      shoppingItemId: "shopping-1",
+      itemValues: makeFormValues({ barcode: "" }),
+    });
+
+    const itemsUpsert = callLog.find((c) => c.table === "items" && c.method === "upsert");
+    expect(itemsUpsert?.args[0]).toMatchObject({ id: "reserved-1" });
+    const reserveUpdates = callLog.filter(
+      (c) =>
+        c.table === "shopping_list_items" &&
+        c.method === "update" &&
+        typeof c.args[0] === "object" &&
+        c.args[0] !== null &&
+        "created_item_id" in c.args[0] &&
+        !("status" in c.args[0]), // markShoppingItemPurchased の update は除く
+    );
+    expect(reserveUpdates).toHaveLength(0);
+  });
+});

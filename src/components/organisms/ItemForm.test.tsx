@@ -74,6 +74,39 @@ describe("ItemForm — aria-describedby / aria-invalid (#621)", () => {
     expect(errorEl?.textContent).not.toBe("");
   });
 
+  it("不備のまま送信すると、送信ボタン上に不備項目と理由の一覧を出し、最初の不備項目へフォーカスする", async () => {
+    const { container, getByRole } = render(
+      <ItemForm
+        onSubmit={() => {}}
+        defaultValues={{ name: "", purchase_date: "2026-05-10", expiry_date: "2026-05-01" }}
+      />,
+      { wrapper },
+    );
+    fireEvent.submit(container.querySelector("form")!);
+
+    const summary = getByRole("alert");
+    const text = summary.textContent ?? "";
+    expect(text).toContain(i18n.t("items:validationSummaryTitle"));
+    expect(text).toContain(`${i18n.t("items:name")}: ${i18n.t("common:required")}`);
+    expect(text).toContain(
+      `${i18n.t("items:expiryDate")}: ${i18n.t("items:expiryBeforePurchaseDate")}`,
+    );
+    expect(document.activeElement).toBe(container.querySelector("#name"));
+
+    // 項目を直すと一覧からその行が消える
+    await userEvent.type(container.querySelector("#name")!, "牛乳");
+    expect(getByRole("alert").textContent).not.toContain(i18n.t("common:required"));
+  });
+
+  it("不備がなければ一覧は表示されない", () => {
+    const { container, queryByRole } = render(
+      <ItemForm onSubmit={() => {}} defaultValues={{ name: "牛乳" }} />,
+      { wrapper },
+    );
+    fireEvent.submit(container.querySelector("form")!);
+    expect(queryByRole("alert")).toBeNull();
+  });
+
   it("個数が0の状態でも送信できる（消費し切った在庫のメタデータ編集を許可する、#1093）", () => {
     const onSubmit = mock(() => {});
     const { container } = render(

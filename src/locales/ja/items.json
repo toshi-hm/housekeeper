@@ -279,6 +279,7 @@
   "urgentBannerDetails": "対象の商品を表示",
   "urgentBannerNoExpiredItems": "期限切れの商品はありません",
   "urgentBannerNoExpiringSoonItems": "期限間近の商品はありません",
+  "validationSummaryTitle": "入力内容に不備があります。次の項目を確認してください",
   "verifyStock": "在庫確認済み",
   "verifySuccess": "在庫確認を記録しました",
   "viewModeGrid": "グリッド表示",

@@ -298,6 +298,7 @@
   "urgentBannerDetails": "Show affected items",
   "urgentBannerNoExpiredItems": "No expired items",
   "urgentBannerNoExpiringSoonItems": "No expiring-soon items",
+  "validationSummaryTitle": "Please check the following fields",
   "verifyStock": "Verify stock",
   "verifySuccess": "Stock verified",
   "viewModeGrid": "Grid view",
