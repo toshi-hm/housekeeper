@@ -159,9 +159,16 @@ const errorMessageOf = (error: unknown): string | undefined => {
  * オフライン（`OfflineError`）は呼び出し側で先に判定すること（循環 import を避けるため）。
  */
 export const classifySaveError = (error: unknown): SaveErrorKind => {
-  if (isNetworkFetchError(error)) return "network";
   const code = errorCodeOf(error);
   const message = errorMessageOf(error) ?? "";
+  // postgrest-js は fetch の失敗を TypeError のまま投げず、
+  // `{ message: "TypeError: Failed to fetch", code: "" }` のような結果に変換して返す。
+  if (
+    isNetworkFetchError(error) ||
+    /^(TypeError|FetchError|AbortError)\b.*(fetch|network|abort)/i.test(message)
+  ) {
+    return "network";
+  }
   if (message === "Not authenticated" || /jwt expired/i.test(message)) return "auth";
   if (isSchemaMismatchError(error)) return "schemaMismatch";
   if ((code && PERMISSION_CODES.has(code)) || /row-level security policy/i.test(message)) {

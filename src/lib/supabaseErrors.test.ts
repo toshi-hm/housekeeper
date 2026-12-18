@@ -172,6 +172,8 @@ describe("classifySaveError", () => {
   test("未ログインは auth、fetch 失敗は network、スキーマ不一致は schemaMismatch", () => {
     expect(classifySaveError(new Error("Not authenticated"))).toBe("auth");
     expect(classifySaveError(new TypeError("Failed to fetch"))).toBe("network");
+    // postgrest-js が fetch 失敗を変換して返す形
+    expect(classifySaveError({ message: "TypeError: Failed to fetch", code: "" })).toBe("network");
     expect(classifySaveError(postgrestError("PGRST204", "column not found"))).toBe(
       "schemaMismatch",
     );

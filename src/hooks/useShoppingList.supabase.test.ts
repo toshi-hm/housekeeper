@@ -805,28 +805,33 @@ describe("purchaseShoppingItem (新規アイテム作成パスの RLS 違反防�
     expect(reserveIndex).toBeGreaterThan(upsertIndex);
   });
 
-  test("created_item_id の予約に失敗したら、作成したアイテムを削除してから元のエラーを投げる", async () => {
+  test("created_item_id の予約に失敗してもリトライは同じ ID を upsert し、アイテムを二重作成しない", async () => {
     const rlsError = {
       code: "42501",
       message: 'new row violates row-level security policy for table "shopping_list_items"',
     };
-    responseQueues.shopping_list_items = [
-      { data: { linked_item_id: null, created_item_id: null }, error: null }, // shoppingRowForLink
-      { data: null, error: rlsError }, // reserve created_item_id update
-    ];
-    responseQueues.items = [
-      { data: { id: "new-item-1" }, error: null }, // upsert新規アイテム
-      { data: null, error: null }, // rollback delete
-    ];
+    const attempt = async () => {
+      responseQueues.shopping_list_items = [
+        { data: { linked_item_id: null, created_item_id: null }, error: null }, // shoppingRowForLink
+        { data: null, error: rlsError }, // reserve created_item_id update
+      ];
+      responseQueues.items = [{ data: { id: "x" }, error: null }]; // upsert新規アイテム
+      await expect(
+        purchaseShoppingItem({
+          shoppingItemId: "shopping-1",
+          itemValues: makeFormValues({ barcode: "" }),
+        }),
+      ).rejects.toBe(rlsError);
+    };
 
-    await expect(
-      purchaseShoppingItem({
-        shoppingItemId: "shopping-1",
-        itemValues: makeFormValues({ barcode: "" }),
-      }),
-    ).rejects.toBe(rlsError);
+    await attempt();
+    await attempt();
 
-    expect(callLog.some((c) => c.table === "items" && c.method === "delete")).toBe(true);
+    const upsertIds = callLog
+      .filter((c) => c.table === "items" && c.method === "upsert")
+      .map((c) => (c.args[0] as { id: string }).id);
+    expect(upsertIds).toHaveLength(2);
+    expect(upsertIds[0]).toBe(upsertIds[1]);
     expect(callLog.some((c) => c.table === "item_lots")).toBe(false);
   });
 

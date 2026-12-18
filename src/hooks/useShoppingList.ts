@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { createLot, LOTS_KEY, reviveSoftDeletedItem, syncItemAggregate } from "@/hooks/useItemLots";
 import { normalizeCreateValues, normalizeUpdateValues } from "@/hooks/useItems";
 import { PURCHASE_HISTORY_KEY } from "@/hooks/usePurchaseHistory";
+import { purchaseItemIdFor } from "@/lib/deterministicId";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
 import { supabase } from "@/lib/supabase";
@@ -524,8 +525,11 @@ export const purchaseShoppingItem = async ({
 
   // バーコードなし or 既存アイテムなし → 新規作成（冪等化）
   // created_item_id が既に設定されている場合はリトライ: 同じIDでupsert
-  // （reservedItemId は冒頭の shoppingRowForLink 取得で既に読み込み済み）
-  const newItemId = reservedItemId ?? crypto.randomUUID();
+  // （reservedItemId は冒頭の shoppingRowForLink 取得で既に読み込み済み）。
+  // 未予約なら買い物行 ID から決定的に導いた ID を使う。下の予約がアイテム作成後に
+  // しか書けないため、作成後・予約前に失敗しても次の試行が同じアイテムを upsert し、
+  // 在庫アイテムが二重に作られない。
+  const newItemId = reservedItemId ?? (await purchaseItemIdFor(shoppingItemId));
 
   // #732: reuse the same field list as the normal creation path
   // (useItems.ts's createItem) so expiry_type / minimum_stock / auto_reorder /
@@ -547,17 +551,13 @@ export const purchaseShoppingItem = async ({
   // 「created_item_id が同じ世帯の items に存在すること」を要求するため、作成前に
   // 予約すると必ず `new row violates row-level security policy` で失敗し、既存
   // アイテムと紐付かない商品が在庫に追加できなかった（世帯共有 RLS 導入後の回帰）。
-  // 予約に失敗した場合は、作ったばかりのアイテム（ロット未作成）を消してから投げ、
-  // リトライ時に別 ID のアイテムが重複作成されないようにする。
+  // 予約に失敗しても、ID は買い物行から決まるのでリトライで重複作成はされない。
   if (!reservedItemId) {
     const { error: reserveError } = await supabase
       .from("shopping_list_items")
       .update({ created_item_id: newItemId })
       .eq("id", shoppingItemId);
-    if (reserveError) {
-      await supabase.from("items").delete().eq("id", newItemId);
-      throw reserveError;
-    }
+    if (reserveError) throw reserveError;
   }
 
   // Fix #211: ロットが未作成の場合のみ追加（リトライ時の重複を防ぐ）
