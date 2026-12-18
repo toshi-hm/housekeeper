@@ -1,8 +1,6 @@
 // send-expiry-notifications/date.ts と同一のタイムゾーン解決パターン（#660）。
 // 各 Edge Function は個別にデプロイされるため、_shared/ 以外の他関数ディレクトリを
 // 直接importできず（このリポジトリの既存の慣習どおり）、複製する。
-// ここでは notify_at の「時」判定にしか使わないため zonedNow のみを複製する
-// （zonedDateString は不要）。
 
 /** 不正な/未知のタイムゾーン文字列であれば既定の Asia/Tokyo にフォールバックする。 */
 const safeTimezone = (timezone: string): string => {
@@ -14,14 +12,67 @@ const safeTimezone = (timezone: string): string => {
   }
 };
 
-/** 指定タイムゾーンでの現在の「時」(0-23)を返す（#660）。 */
-export const zonedNowHour = (timezone: string): number => {
-  const now = new Date(Date.now());
+const WEEKDAY_INDEX: Readonly<Record<string, number>> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+/** 指定タイムゾーンでの現在の暦（曜日・時・日付）。 */
+export interface ZonedNow {
+  /** 0=日曜 .. 6=土曜 */
+  weekday: number;
+  /** 0-23 */
+  hour: number;
+  /** その地域の暦日の 0 時を UTC として表した Date（週の区切り計算用、#1378） */
+  localDate: Date;
+}
+
+/** 指定タイムゾーンでの現在の曜日・時・暦日を返す（#1378）。 */
+export const zonedNow = (timezone: string, now: Date = new Date(Date.now())): ZonedNow => {
   const tz = safeTimezone(timezone);
-  const hourStr = new Intl.DateTimeFormat("en-US", {
+  const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
     hour: "2-digit",
     hour12: false,
-  }).format(now);
-  return Number(hourStr) % 24;
+  }).formatToParts(now);
+  const get = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return {
+    weekday: WEEKDAY_INDEX[get("weekday")] ?? 0,
+    hour: Number(get("hour")) % 24,
+    localDate: new Date(
+      Date.UTC(Number(get("year")), Number(get("month")) - 1, Number(get("day"))),
+    ),
+  };
 };
+
+/** 指定タイムゾーンでの現在の「時」(0-23)を返す（#660）。 */
+export const zonedNowHour = (timezone: string, now: Date = new Date(Date.now())): number =>
+  zonedNow(timezone, now).hour;
+
+const MONDAY = 1;
+const DEFAULT_NOTIFY_HOUR = 8;
+
+/** notify_at（"HH:MM"）の「時」。未設定・不正値は既定の 8 時。 */
+export const notifyHourOf = (notifyAt: string | null): number => {
+  if (!notifyAt) return DEFAULT_NOTIFY_HOUR;
+  const hour = Number.parseInt(notifyAt.split(":")[0] ?? "", 10);
+  return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_NOTIFY_HOUR;
+};
+
+/**
+ * 定期実行で、この利用者に今ダイジェストを送る時刻か（#1378）。
+ * 利用者のタイムゾーンで「月曜」かつ「notify_at の時」のときだけ true。
+ * pg_cron は UTC で動くため、曜日の判定も関数側で利用者のタイムゾーンに合わせる。
+ */
+export const isWasteDigestDue = (zoned: ZonedNow, notifyAt: string | null): boolean =>
+  zoned.weekday === MONDAY && zoned.hour === notifyHourOf(notifyAt);
