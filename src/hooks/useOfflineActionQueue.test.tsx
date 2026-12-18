@@ -705,7 +705,6 @@ describe("useOfflineActionQueue", () => {
     expect(purchase).not.toHaveBeenCalled();
   });
 
-  // #1020: オフラインキュー経由の購入確定で選択済み画像が同期されず消失する問題の回帰テスト。
   test("オフラインで同じ購入確定・同じアラート追加を押し直しても二重に積まない (#1379)", async () => {
     setOnline(false);
     const toastCalls: ToastCall[] = [];
@@ -742,6 +741,7 @@ describe("useOfflineActionQueue", () => {
     expect(result.current.queueLength).toBe(2);
   });
 
+  // #1020: オフラインキュー経由の購入確定で選択済み画像が同期されず消失する問題の回帰テスト。
   describe("画像添付の購入確定 (#1020)", () => {
     test("オフライン時にpendingImageFileを渡すと、キューに積んだアクションのidをキーに画像を保存する", async () => {
       const storeSpy = spyOn(
