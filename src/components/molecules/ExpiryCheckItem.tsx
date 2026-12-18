@@ -2,20 +2,22 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ColorDot } from "@/components/atoms/ColorDot";
-import { useToast } from "@/lib/toast-context";
 import { cn } from "@/lib/utils";
 import type { Item } from "@/types/item";
 
 interface ExpiryCheckItemProps {
   item: Item;
   categoryColor?: string | null;
-  onCheck: (item: Item) => Promise<void>;
+  /**
+   * 使い切りの処理。何もしなかった（対象のロットが無い等）ときは false を返すと
+   * チェック表示を戻す（#1388）。失敗時の通知は呼び出し側で行い、例外を投げる。
+   */
+  onCheck: (item: Item) => Promise<boolean | void>;
 }
 
 export const ExpiryCheckItem = ({ item, categoryColor, onCheck }: ExpiryCheckItemProps) => {
   const [checked, setChecked] = useState(false);
-  const { i18n, t } = useTranslation("calendar");
-  const { toast } = useToast();
+  const { i18n } = useTranslation("calendar");
   const isProcessingRef = useRef(false);
 
   const handleChange = async () => {
@@ -23,10 +25,12 @@ export const ExpiryCheckItem = ({ item, categoryColor, onCheck }: ExpiryCheckIte
     isProcessingRef.current = true;
     setChecked(true);
     try {
-      await onCheck(item);
+      const consumed = await onCheck(item);
+      if (consumed === false) setChecked(false);
     } catch {
+      // #1388: エラーの通知は onCheck（useCalendarConsume）が内容に応じて出すため、
+      // ここではチェック表示を戻すだけにする（トーストの二重表示を防ぐ）。
       setChecked(false);
-      toast(t("checkError"), "error");
     } finally {
       isProcessingRef.current = false;
     }

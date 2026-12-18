@@ -5,7 +5,15 @@ import { Spinner } from "@/components/atoms/Spinner";
 import { ExpiryCheckItem } from "@/components/molecules/ExpiryCheckItem";
 import { ExpiryCalendar } from "@/components/organisms/ExpiryCalendar";
 import { Button } from "@/components/ui/button";
+import { calendarCheckCutoff } from "@/types/calendar";
 import { type Category, dropExpiryForDailyGoods, type Item } from "@/types/item";
+
+/**
+ * #1388: 消費で在庫数や期限が変わったら行を作り直し、チェック表示を戻す。
+ * 同じアイテムに期限の近いロットが残っていれば、続けてチェックできる。
+ */
+const checkItemKey = (item: Item): string =>
+  `${item.id}:${item.units}:${item.opened_remaining ?? ""}:${item.expiry_date ?? ""}`;
 
 interface CalendarPageProps {
   items: Item[];
@@ -14,7 +22,7 @@ interface CalendarPageProps {
   isError?: boolean;
   onRetry?: () => void;
   warningDays?: number;
-  onCheck: (item: Item) => Promise<void>;
+  onCheck: (item: Item) => Promise<boolean | void>;
   onUndo: (lotId: string) => Promise<void>;
   pendingRemovals: { lotId: string; itemId: string; itemName: string }[];
 }
@@ -45,7 +53,9 @@ export const CalendarPage = ({
   today.setHours(0, 0, 0, 0);
   const weekLater = new Date(today);
   weekLater.setDate(today.getDate() + 7);
-  const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  // #1387: 月末の週は「今週」欄が翌月にかかるため、チェックで消費できる範囲
+  // （useCalendarConsume と同じ calendarCheckCutoff）を上限にする。
+  const checkCutoff = calendarCheckCutoff(today);
 
   const expired: Item[] = [];
   const thisWeek: Item[] = [];
@@ -60,7 +70,7 @@ export const CalendarPage = ({
       expired.push(item);
     } else if (exp <= weekLater) {
       thisWeek.push(item);
-    } else if (exp <= monthEnd) {
+    } else if (exp <= checkCutoff) {
       thisMonth.push(item);
     }
   }
@@ -130,7 +140,7 @@ export const CalendarPage = ({
               <div className="space-y-2">
                 {expired.map((item) => (
                   <ExpiryCheckItem
-                    key={item.id}
+                    key={checkItemKey(item)}
                     item={item}
                     categoryColor={
                       item.category_id ? (categoryMap.get(item.category_id)?.color ?? null) : null
@@ -150,7 +160,7 @@ export const CalendarPage = ({
               <div className="space-y-2">
                 {thisWeek.map((item) => (
                   <ExpiryCheckItem
-                    key={item.id}
+                    key={checkItemKey(item)}
                     item={item}
                     categoryColor={
                       item.category_id ? (categoryMap.get(item.category_id)?.color ?? null) : null
@@ -171,7 +181,7 @@ export const CalendarPage = ({
             <div className="space-y-2">
               {thisMonth.map((item) => (
                 <ExpiryCheckItem
-                  key={item.id}
+                  key={checkItemKey(item)}
                   item={item}
                   categoryColor={
                     item.category_id ? (categoryMap.get(item.category_id)?.color ?? null) : null
