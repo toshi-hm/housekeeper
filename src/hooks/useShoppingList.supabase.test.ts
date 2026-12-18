@@ -12,12 +12,37 @@ const responseQueues: Record<string, SupabaseResponse[]> = {};
 
 const defaultResponse: SupabaseResponse = { data: null, error: null };
 
-const makeBuilder = (table: string, response: SupabaseResponse) => {
+/**
+ * 購入確定冒頭の「前回の新規作成の続きか」チェック（items を `select("id")` で
+ * 引くクエリ）。既定では該当なしを返し、各テストの items キューを消費させない。
+ * 再開を試すテストだけ `resumableItemResponse` を差し替える。
+ */
+let resumableItemResponse: SupabaseResponse = defaultResponse;
+
+const makeBuilder = (table: string) => {
   const builder: Record<string, unknown> = {};
+  const ownCalls: Array<{ method: string; args: unknown[] }> = [];
+  let resolved: SupabaseResponse | undefined;
+  // レスポンスは終端呼び出し時に決める（クエリ内容で再開チェックを見分けるため）。
+  const response = (): SupabaseResponse => {
+    if (resolved) return resolved;
+    const isResumeCheck =
+      table === "items" &&
+      ownCalls.some((c) => c.method === "select" && c.args[0] === "id") &&
+      ownCalls.some((c) => c.method === "eq" && c.args[0] === "id");
+    if (isResumeCheck) {
+      resolved = resumableItemResponse;
+    } else {
+      const queue = responseQueues[table];
+      resolved = queue && queue.length > 0 ? queue.shift()! : defaultResponse;
+    }
+    return resolved;
+  };
   const chainMethod =
     (method: string) =>
     (...args: unknown[]) => {
       callLog.push({ table, method, args });
+      ownCalls.push({ method, args });
       return builder;
     };
 
@@ -35,23 +60,19 @@ const makeBuilder = (table: string, response: SupabaseResponse) => {
     upsert: chainMethod("upsert"),
     single: () => {
       callLog.push({ table, method: "single", args: [] });
-      return Promise.resolve(response);
+      return Promise.resolve(response());
     },
     maybeSingle: () => {
       callLog.push({ table, method: "maybeSingle", args: [] });
-      return Promise.resolve(response);
+      return Promise.resolve(response());
     },
     then: (resolve: (v: SupabaseResponse) => void, reject?: (e: unknown) => void) =>
-      Promise.resolve(response).then(resolve, reject),
+      Promise.resolve(response()).then(resolve, reject),
   });
   return builder;
 };
 
-const fromMock = mock((table: string) => {
-  const queue = responseQueues[table];
-  const response = queue && queue.length > 0 ? queue.shift()! : defaultResponse;
-  return makeBuilder(table, response);
-});
+const fromMock = mock((table: string) => makeBuilder(table));
 
 const getUserMock = mock(() => Promise.resolve({ data: { user: { id: "user-1" } } }));
 
@@ -94,6 +115,7 @@ const makeFormValues = (overrides: Partial<ItemFormValues> = {}): ItemFormValues
 beforeEach(() => {
   callLog = [];
   for (const key of Object.keys(responseQueues)) delete responseQueues[key];
+  resumableItemResponse = defaultResponse;
 });
 
 describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の防止)", () => {
@@ -867,5 +889,48 @@ describe("purchaseShoppingItem (新規アイテム作成パスの RLS 違反防�
         !("status" in c.args[0]), // markShoppingItemPurchased の update は除く
     );
     expect(reserveUpdates).toHaveLength(0);
+  });
+
+  test("前回アイテム作成後・予約前に失敗していたら、バーコードが一致しても新規作成の続きから再開する", async () => {
+    resumableItemResponse = { data: { id: "derived" }, error: null };
+    responseQueues.shopping_list_items = [
+      { data: { linked_item_id: null, created_item_id: null }, error: null }, // shoppingRowForLink
+      { data: null, error: null }, // reserve created_item_id update
+      { data: null, error: null }, // markShoppingItemPurchased
+    ];
+    responseQueues.items = [
+      { data: { id: "derived" }, error: null }, // upsert（同じ ID）
+      { data: { content_amount: 1 }, error: null },
+      { data: null, error: null },
+    ];
+    responseQueues.item_lots = [
+      { data: [{ id: "lot-1" }], error: null }, // existingLots（前回作成済み → createLot しない）
+      { data: [], error: null },
+    ];
+
+    const result = await purchaseShoppingItem({
+      shoppingItemId: "shopping-1",
+      itemValues: makeFormValues({ barcode: "4901234567890" }),
+    });
+
+    // バーコード一致検索をしていない（スタック扱いにならない）
+    expect(
+      callLog.some((c) => c.table === "items" && c.method === "eq" && c.args[0] === "barcode"),
+    ).toBe(false);
+    expect(result).not.toHaveProperty("_stacked");
+    // ロットは二重作成しない
+    expect(callLog.some((c) => c.table === "item_lots" && c.method === "insert")).toBe(false);
+    // 予約は今回書く
+    expect(
+      callLog.some(
+        (c) =>
+          c.table === "shopping_list_items" &&
+          c.method === "update" &&
+          typeof c.args[0] === "object" &&
+          c.args[0] !== null &&
+          "created_item_id" in c.args[0] &&
+          !("status" in c.args[0]),
+      ),
+    ).toBe(true);
   });
 });

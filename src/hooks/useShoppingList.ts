@@ -364,6 +364,71 @@ const reserveAndCreateLot = async (
 };
 
 /**
+ * 購入確定の新規作成パス（バーコードなし or 既存アイテムなし）。
+ * `derivedItemId` は買い物行 ID から決まる ID（{@link purchaseItemIdFor}）。
+ */
+const createItemForPurchase = async (
+  shoppingItemId: string,
+  userId: string,
+  itemValues: ItemFormValues,
+  reservedItemId: string | null,
+  derivedItemId: string,
+): Promise<Item> => {
+  // バーコードなし or 既存アイテムなし → 新規作成（冪等化）
+  // created_item_id が既に設定されている場合はリトライ: 同じIDでupsert
+  // （reservedItemId は冒頭の shoppingRowForLink 取得で既に読み込み済み）。
+  // 未予約なら買い物行 ID から決定的に導いた ID を使う。下の予約がアイテム作成後に
+  // しか書けないため、作成後・予約前に失敗しても次の試行が同じアイテムを upsert し、
+  // 在庫アイテムが二重に作られない。
+  const newItemId = reservedItemId ?? derivedItemId;
+
+  // #732: reuse the same field list as the normal creation path
+  // (useItems.ts's createItem) so expiry_type / minimum_stock / auto_reorder /
+  // reorder_threshold / pin position etc. aren't silently dropped just
+  // because the item happened to be created via the shopping list purchase
+  // flow instead of NewItemPage.
+  const { data: newItem, error: itemError } = await supabase
+    .from("items")
+    .upsert(
+      { ...normalizeCreateValues(itemValues), id: newItemId, user_id: userId },
+      { onConflict: "id" },
+    )
+    .select()
+    .single();
+  // PostgrestError のまま投げ、code（RLS 拒否・制約違反など）を onError の分類に残す。
+  if (itemError) throw itemError;
+
+  // created_item_id はアイテム作成「後」に予約する。shopping_list_items の RLS は
+  // 「created_item_id が同じ世帯の items に存在すること」を要求するため、作成前に
+  // 予約すると必ず `new row violates row-level security policy` で失敗し、既存
+  // アイテムと紐付かない商品が在庫に追加できなかった（世帯共有 RLS 導入後の回帰）。
+  // 予約に失敗しても、ID は買い物行から決まるのでリトライで重複作成はされない。
+  if (!reservedItemId) {
+    const { error: reserveError } = await supabase
+      .from("shopping_list_items")
+      .update({ created_item_id: newItemId })
+      .eq("id", shoppingItemId);
+    if (reserveError) throw reserveError;
+  }
+
+  // Fix #211: ロットが未作成の場合のみ追加（リトライ時の重複を防ぐ）
+  const { data: existingLots, error: existingLotsError } = await supabase
+    .from("item_lots")
+    .select("id")
+    .eq("item_id", newItemId)
+    .limit(1);
+  if (existingLotsError) throw existingLotsError;
+  if (!existingLots || existingLots.length === 0) {
+    await createLot(userId, newItem.id, lotValuesFromForm(itemValues));
+  }
+
+  await syncItemAggregate(newItem.id);
+  await markShoppingItemPurchased(shoppingItemId, newItem.id);
+
+  return newItem as Item;
+};
+
+/**
  * ショッピングリストのアイテムを「購入済み」にし、対応する在庫アイテムを
  * 作成/スタック/復活させる。各クエリの `error` を必ず検査し、失敗時は
  * throw して mutation を失敗させることで、重複アイテム作成を防ぐ（#440）。
@@ -392,6 +457,23 @@ export const purchaseShoppingItem = async ({
   if (shoppingRowForLinkError) throw shoppingRowForLinkError;
   const linkedItemId = shoppingRowForLink?.linked_item_id ?? null;
   const reservedItemId = shoppingRowForLink?.created_item_id ?? null;
+
+  // 前回の試行が新規作成パスでアイテムを作った後、created_item_id の予約前に
+  // 失敗していた場合は、その続きから再開する。でないとバーコード一致経路が
+  // 作成済みのアイテムを「既存アイテム」として拾い、スタック扱い（画像を
+  // アップロードしない）になったり、ロットを二重に作ったりする。
+  const derivedItemId = await purchaseItemIdFor(shoppingItemId);
+  if (!reservedItemId) {
+    const { data: resumableItem, error: resumableItemError } = await supabase
+      .from("items")
+      .select("id")
+      .eq("id", derivedItemId)
+      .maybeSingle();
+    if (resumableItemError) throw resumableItemError;
+    if (resumableItem) {
+      return createItemForPurchase(shoppingItemId, user.id, itemValues, null, derivedItemId);
+    }
+  }
 
   if (linkedItemId) {
     const { data: linkedActiveItem, error: linkedActiveItemError } = await supabase
@@ -523,58 +605,7 @@ export const purchaseShoppingItem = async ({
     }
   }
 
-  // バーコードなし or 既存アイテムなし → 新規作成（冪等化）
-  // created_item_id が既に設定されている場合はリトライ: 同じIDでupsert
-  // （reservedItemId は冒頭の shoppingRowForLink 取得で既に読み込み済み）。
-  // 未予約なら買い物行 ID から決定的に導いた ID を使う。下の予約がアイテム作成後に
-  // しか書けないため、作成後・予約前に失敗しても次の試行が同じアイテムを upsert し、
-  // 在庫アイテムが二重に作られない。
-  const newItemId = reservedItemId ?? (await purchaseItemIdFor(shoppingItemId));
-
-  // #732: reuse the same field list as the normal creation path
-  // (useItems.ts's createItem) so expiry_type / minimum_stock / auto_reorder /
-  // reorder_threshold / pin position etc. aren't silently dropped just
-  // because the item happened to be created via the shopping list purchase
-  // flow instead of NewItemPage.
-  const { data: newItem, error: itemError } = await supabase
-    .from("items")
-    .upsert(
-      { ...normalizeCreateValues(itemValues), id: newItemId, user_id: user.id },
-      { onConflict: "id" },
-    )
-    .select()
-    .single();
-  // PostgrestError のまま投げ、code（RLS 拒否・制約違反など）を onError の分類に残す。
-  if (itemError) throw itemError;
-
-  // created_item_id はアイテム作成「後」に予約する。shopping_list_items の RLS は
-  // 「created_item_id が同じ世帯の items に存在すること」を要求するため、作成前に
-  // 予約すると必ず `new row violates row-level security policy` で失敗し、既存
-  // アイテムと紐付かない商品が在庫に追加できなかった（世帯共有 RLS 導入後の回帰）。
-  // 予約に失敗しても、ID は買い物行から決まるのでリトライで重複作成はされない。
-  if (!reservedItemId) {
-    const { error: reserveError } = await supabase
-      .from("shopping_list_items")
-      .update({ created_item_id: newItemId })
-      .eq("id", shoppingItemId);
-    if (reserveError) throw reserveError;
-  }
-
-  // Fix #211: ロットが未作成の場合のみ追加（リトライ時の重複を防ぐ）
-  const { data: existingLots, error: existingLotsError } = await supabase
-    .from("item_lots")
-    .select("id")
-    .eq("item_id", newItemId)
-    .limit(1);
-  if (existingLotsError) throw existingLotsError;
-  if (!existingLots || existingLots.length === 0) {
-    await createLot(user.id, newItem.id, lotValuesFromForm(itemValues));
-  }
-
-  await syncItemAggregate(newItem.id);
-  await markShoppingItemPurchased(shoppingItemId, newItem.id);
-
-  return newItem as Item;
+  return createItemForPurchase(shoppingItemId, user.id, itemValues, reservedItemId, derivedItemId);
 };
 
 /**

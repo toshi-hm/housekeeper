@@ -421,7 +421,16 @@ export const ItemForm = ({
     { id: "unit_price", label: t("unitPrice"), message: unitPriceError },
     { id: "reorder_threshold", label: t("reorderThreshold"), message: reorderThresholdError },
     { id: "reorder_lead_days", label: t("reorderLeadDays"), message: reorderLeadDaysError },
-  ].filter((entry) => entry.message !== "");
+  ].filter(
+    (entry) =>
+      entry.message !== "" &&
+      // 非表示になった欄（日用品の期限・自動補充 OFF の補充欄）は一覧に出さない。
+      !(isDailyGoods && entry.id === "expiry_date") &&
+      !(
+        !values.auto_reorder &&
+        (entry.id === "reorder_threshold" || entry.id === "reorder_lead_days")
+      ),
+  );
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -473,23 +482,27 @@ export const ItemForm = ({
       invalidIds.push("unit_price");
     }
 
-    if (
-      typeof values.reorder_threshold === "number" &&
-      (isNaN(values.reorder_threshold) || values.reorder_threshold < 0)
-    ) {
+    // 自動補充が OFF の間は補充欄が描画されない。見えない欄の不備で送信できなく
+    // ならないよう、表示中の欄だけを検証する（日用品の期限欄も同じ）。
+    const isValidNonNegative = (value: number | null | undefined) =>
+      typeof value !== "number" || (!isNaN(value) && value >= 0);
+
+    if (values.auto_reorder && !isValidNonNegative(values.reorder_threshold)) {
       setReorderThresholdError(t("reorderThresholdInvalid"));
       invalidIds.push("reorder_threshold");
     }
 
-    if (
-      typeof values.reorder_lead_days === "number" &&
-      (isNaN(values.reorder_lead_days) || values.reorder_lead_days < 0)
-    ) {
+    if (values.auto_reorder && !isValidNonNegative(values.reorder_lead_days)) {
       setReorderLeadDaysError(t("reorderLeadDaysInvalid"));
       invalidIds.push("reorder_lead_days");
     }
 
-    if (values.purchase_date && values.expiry_date && values.expiry_date < values.purchase_date) {
+    if (
+      !isDailyGoods &&
+      values.purchase_date &&
+      values.expiry_date &&
+      values.expiry_date < values.purchase_date
+    ) {
       setExpiryDateError(t("expiryBeforePurchaseDate"));
       invalidIds.push("expiry_date");
     }
@@ -515,6 +528,13 @@ export const ItemForm = ({
       // 出続けるのを防ぐため、明示的に空で送って消す。
       expiry_date: isDailyGoods ? undefined : values.expiry_date || undefined,
       expiry_type: isDailyGoods ? null : values.expiry_type,
+      // 自動補充 OFF で非表示の補充欄に不正値が残っていても、DB の制約違反にしない。
+      reorder_threshold: isValidNonNegative(values.reorder_threshold)
+        ? values.reorder_threshold
+        : null,
+      reorder_lead_days: isValidNonNegative(values.reorder_lead_days)
+        ? values.reorder_lead_days
+        : null,
       notes: values.notes || undefined,
       image_path: values.image_path || undefined,
     });
@@ -1068,7 +1088,10 @@ export const ItemForm = ({
               checked={values.auto_reorder}
               onChange={(e) => {
                 set("auto_reorder", e.target.checked);
-                if (!e.target.checked) setReorderThresholdError("");
+                if (!e.target.checked) {
+                  setReorderThresholdError("");
+                  setReorderLeadDaysError("");
+                }
               }}
               className="rounded"
             />
