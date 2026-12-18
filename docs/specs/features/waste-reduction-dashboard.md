@@ -55,7 +55,7 @@
 
 ## 対象範囲（v1）
 
-- 新規 Edge Function `send-waste-digest`（`pg_cron` 週次、月曜 8:00 相当）
+- 新規 Edge Function `send-waste-digest`（`pg_cron` は UTC の日〜火曜に毎時実行し、利用者のタイムゾーンで月曜の `notify_at`（既定 8:00）に送る。#1378）
 - `waste_streaks` migration + 週次バッチでの更新ロジック
 - `WasteStreakBadge` atom + Story
 - 通知設定画面に「週次ダイジェストを受け取る」トグルを追加

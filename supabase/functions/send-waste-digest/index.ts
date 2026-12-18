@@ -2,7 +2,7 @@ import { resolveHouseholdId } from "../_shared/household.ts";
 import { fetchAllPages } from "../_shared/pagination.ts";
 import { isAuthorizedCronRequest } from "./auth.ts";
 import { recordNotificationFailure } from "../_shared/notificationFailures.ts";
-import { zonedNowHour } from "./date.ts";
+import { isWasteDigestDue, zonedNow } from "./date.ts";
 import { buildWasteDigestMessage, resolveWasteDigestLanguage } from "./digestText.ts";
 import {
   computeNextWasteStreak,
@@ -61,8 +61,8 @@ export const handler = async (req: Request): Promise<Response> => {
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
   // send-expiry-notifications と同じ方針: pg_cron からの定期実行
-  // (?scheduled=true, 毎週月曜に毎時実行)ではユーザーのnotify_atの「時」
-  // (そのユーザーのtimezone基準)に一致する場合のみ送信し、対象週の重複評価を
+  // (?scheduled=true, 日〜火曜(UTC)に毎時実行)では、そのユーザーのtimezone基準で
+  // 「月曜」かつ notify_at の「時」に一致する場合のみ送信し(#1378)、対象週の重複評価を
   // waste_streaks.last_evaluated_week で防ぐ。手動呼び出しは即時送信する。
   const scheduled = new URL(req.url).searchParams.get("scheduled") === "true";
 
@@ -88,16 +88,18 @@ export const handler = async (req: Request): Promise<Response> => {
   }
 
   const now = new Date();
-  const targetWeekStart = targetWeekStartDateString(now);
 
   const results = await Promise.allSettled(
     prefs.map(async (pref) => {
       const timezone = pref.timezone ?? "Asia/Tokyo";
+      const zoned = zonedNow(timezone, now);
 
-      if (scheduled) {
-        const notifyHour = pref.notify_at ? parseInt(pref.notify_at.split(":")[0], 10) : 8;
-        if (notifyHour !== zonedNowHour(timezone)) return;
-      }
+      if (scheduled && !isWasteDigestDue(zoned, pref.notify_at)) return;
+
+      // #1378: 対象週は利用者のタイムゾーンでの暦日を基準に決める。UTC の現在時刻を
+      // 使うと、JST の月曜朝(=UTC の日曜)に 1 週前の週を対象にしてしまう。
+      const weekReference = zoned.localDate;
+      const targetWeekStart = targetWeekStartDateString(weekReference);
 
       // #1210: items / consumption_logs は世帯単位で共有されるため、作成者(user_id)
       // ではなく世帯で絞る。ストリーク(waste_streaks)等の通知状態は従来どおり user_id 単位。
@@ -183,7 +185,7 @@ export const handler = async (req: Request): Promise<Response> => {
       const alreadyEvaluatedThisWeek = !shouldEvaluateWasteWeek(lastEvaluatedWeek, targetWeekStart);
       if (scheduled && alreadyEvaluatedThisWeek) return;
 
-      const digest = computeWeeklyWasteDigest(wasteItems, now);
+      const digest = computeWeeklyWasteDigest(wasteItems, weekReference);
 
       // ストリーク評価は対象週ごとに1回だけ・週次バッチ実行時のみ更新し、
       // クライアント側では再計算しない(spec「やらないこと」、複数デバイスでの
