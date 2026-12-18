@@ -4,6 +4,9 @@ import {
   clearOfflineActionQueue,
   dequeueOfflineAction,
   enqueueOfflineAction,
+  hasQueuedDuplicate,
+  queuedAddAlertLinkedItemIds,
+  queuedPurchaseShoppingItemIds,
   readOfflineActionQueue,
 } from "@/lib/offlineActionQueue";
 import type { ItemFormValues } from "@/types/item";
@@ -143,5 +146,62 @@ describe("offlineActionQueue", () => {
 
   test("何も保存されていない状態でclearOfflineActionQueueを呼んでも例外を投げない", () => {
     expect(() => clearOfflineActionQueue()).not.toThrow();
+  });
+});
+
+describe("送信待ちの重複判定 (#1379)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  const queue = enqueueOfflineAction(
+    enqueueOfflineAction([], { kind: "purchase", payload: purchasePayload }, "household-1"),
+    { kind: "add-alert", payload: addAlertPayload },
+    "household-1",
+  );
+
+  test("送信待ちのアラート追加の在庫 id を集める", () => {
+    expect([...queuedAddAlertLinkedItemIds(queue)]).toEqual(["item-1"]);
+  });
+
+  test("送信待ちの購入確定の買い物リスト行 id を集める", () => {
+    expect([...queuedPurchaseShoppingItemIds(queue)]).toEqual(["shopping-1"]);
+  });
+
+  test("同じ行の購入確定は重複とみなす", () => {
+    expect(hasQueuedDuplicate(queue, { kind: "purchase", payload: purchasePayload })).toBe(true);
+    expect(
+      hasQueuedDuplicate(queue, {
+        kind: "purchase",
+        payload: { ...purchasePayload, shoppingItemId: "shopping-2" },
+      }),
+    ).toBe(false);
+  });
+
+  test("同じ在庫のアラート追加は重複とみなす（名前が違っても）", () => {
+    expect(
+      hasQueuedDuplicate(queue, {
+        kind: "add-alert",
+        payload: { name: "別名", linked_item_id: "item-1" },
+      }),
+    ).toBe(true);
+    expect(
+      hasQueuedDuplicate(queue, {
+        kind: "add-alert",
+        payload: { name: "醤油", linked_item_id: "item-2" },
+      }),
+    ).toBe(false);
+  });
+
+  test("在庫に紐づかない追加は名前で判定する", () => {
+    const unlinked = enqueueOfflineAction(
+      [],
+      { kind: "add-alert", payload: { name: "卵" } },
+      "household-1",
+    );
+    expect(hasQueuedDuplicate(unlinked, { kind: "add-alert", payload: { name: "卵" } })).toBe(true);
+    expect(hasQueuedDuplicate(unlinked, { kind: "add-alert", payload: { name: "牛乳" } })).toBe(
+      false,
+    );
   });
 });

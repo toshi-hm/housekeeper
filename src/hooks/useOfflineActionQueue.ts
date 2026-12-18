@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   dequeueOfflineAction,
   enqueueOfflineAction,
+  hasQueuedDuplicate,
   type OfflineQueuedAction,
   readOfflineActionQueue,
 } from "@/lib/offlineActionQueue";
@@ -274,6 +275,8 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
       const enqueueWithPendingImage = async () => {
         const householdId = optionsRef.current.householdId;
         if (!householdId) return false;
+        // #1379: 同じ行の購入確定がすでに送信待ちなら積み直さない（二重購入を防ぐ）。
+        if (hasQueuedDuplicate(queueRef.current, { kind: "purchase", payload: input })) return true;
         const id = crypto.randomUUID();
         if (pendingImageFile) await storePendingPurchaseImage(id, pendingImageFile);
         enqueue({ kind: "purchase", payload: input }, householdId, id);
@@ -298,12 +301,22 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
     [enqueue],
   );
 
+  // #1379: 同じ在庫のアラート追加がすでに送信待ちなら積み直さない。再送時に
+  // upsertShoppingItem が数量を足し込むため、重複を積むと数量が増えてしまう。
+  const enqueueAddAlert = useCallback(
+    (input: UpsertShoppingItemInput, householdId: string) => {
+      if (hasQueuedDuplicate(queueRef.current, { kind: "add-alert", payload: input })) return;
+      enqueue({ kind: "add-alert", payload: input }, householdId);
+    },
+    [enqueue],
+  );
+
   const queueAddAlert = useCallback(
     async (input: UpsertShoppingItemInput): Promise<OfflineQueueSendResult<TAddAlertResult>> => {
       if (!navigator.onLine) {
         const householdId = optionsRef.current.householdId;
         return householdId
-          ? (enqueue({ kind: "add-alert", payload: input }, householdId), { status: "queued" })
+          ? (enqueueAddAlert(input, householdId), { status: "queued" })
           : { status: "blocked" };
       }
       try {
@@ -315,13 +328,13 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
         if (err instanceof OfflineError || isNetworkFetchError(err)) {
           const householdId = optionsRef.current.householdId;
           return householdId
-            ? (enqueue({ kind: "add-alert", payload: input }, householdId), { status: "queued" })
+            ? (enqueueAddAlert(input, householdId), { status: "queued" })
             : { status: "blocked" };
         }
         throw err;
       }
     },
-    [enqueue],
+    [enqueueAddAlert],
   );
 
   return {

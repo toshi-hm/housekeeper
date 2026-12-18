@@ -705,6 +705,42 @@ describe("useOfflineActionQueue", () => {
     expect(purchase).not.toHaveBeenCalled();
   });
 
+  test("オフラインで同じ購入確定・同じアラート追加を押し直しても二重に積まない (#1379)", async () => {
+    setOnline(false);
+    const toastCalls: ToastCall[] = [];
+    const { Wrapper } = makeWrapper(toastCalls);
+    const purchase = mock(async () => ({ id: "created-item" }));
+    const addAlert = mock(async () => ({ id: "shopping-1" }));
+
+    const { result } = renderHook(
+      () =>
+        useOfflineActionQueue({
+          householdId: "household-1",
+          getCurrentHouseholdId: async () => "household-1",
+          purchase,
+          addAlert,
+        }),
+      { wrapper: Wrapper },
+    );
+
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => {
+        expect(await result.current.queuePurchase(purchaseInput("s1"))).toEqual({
+          status: "queued",
+        });
+      });
+      await act(async () => {
+        expect(await result.current.queueAddAlert(addAlertInput("i1"))).toEqual({
+          status: "queued",
+        });
+      });
+    }
+
+    const persisted = readOfflineActionQueue();
+    expect(persisted.map((action) => action.kind)).toEqual(["purchase", "add-alert"]);
+    expect(result.current.queueLength).toBe(2);
+  });
+
   // #1020: オフラインキュー経由の購入確定で選択済み画像が同期されず消失する問題の回帰テスト。
   describe("画像添付の購入確定 (#1020)", () => {
     test("オフライン時にpendingImageFileを渡すと、キューに積んだアクションのidをキーに画像を保存する", async () => {

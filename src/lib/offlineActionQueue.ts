@@ -122,3 +122,45 @@ export const clearOfflineActionQueue = (): void => {
   }
   window.dispatchEvent(new Event("housekeeper:offline-action-queue-cleared"));
 };
+
+/**
+ * #1379: 送信待ちの「アラートから買い物リストへ追加」が対象にしている在庫アイテム id。
+ * 画面の「追加済み」判定に含め、オフライン中に同じアラートを二重に積まないために使う。
+ */
+export const queuedAddAlertLinkedItemIds = (queue: readonly OfflineQueuedAction[]): Set<string> =>
+  new Set(
+    queue.flatMap((action) =>
+      action.kind === "add-alert" && action.payload.linked_item_id
+        ? [action.payload.linked_item_id]
+        : [],
+    ),
+  );
+
+/** #1379: 送信待ちの「購入確定」が対象にしている買い物リスト行の id。 */
+export const queuedPurchaseShoppingItemIds = (queue: readonly OfflineQueuedAction[]): Set<string> =>
+  new Set(
+    queue.flatMap((action) => (action.kind === "purchase" ? [action.payload.shoppingItemId] : [])),
+  );
+
+/**
+ * #1379: 同じ対象へのアクションがすでにキューにあるか。
+ * - 購入確定: 同じ買い物リスト行（shoppingItemId）
+ * - アラートからの追加: 同じ在庫アイテム（linked_item_id）。紐づけが無い場合は同じ名前
+ * 再送時に `upsertShoppingItem` が数量を足し込むため、重複を積むと数量が増えてしまう。
+ */
+export const hasQueuedDuplicate = (
+  queue: readonly OfflineQueuedAction[],
+  action: OfflineActionInput,
+): boolean =>
+  queue.some((queued) => {
+    if (action.kind === "purchase") {
+      return (
+        queued.kind === "purchase" &&
+        queued.payload.shoppingItemId === action.payload.shoppingItemId
+      );
+    }
+    if (queued.kind !== "add-alert") return false;
+    const linkedId = action.payload.linked_item_id ?? null;
+    if (linkedId) return queued.payload.linked_item_id === linkedId;
+    return !queued.payload.linked_item_id && queued.payload.name === action.payload.name;
+  });
