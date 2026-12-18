@@ -7,7 +7,11 @@ import { maybeAutoReorder } from "@/lib/autoReorder";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast-context";
-import { computeCalendarDelta, type PendingLotRemoval } from "@/types/calendar";
+import {
+  calendarCheckCutoff,
+  computeCalendarDelta,
+  type PendingLotRemoval,
+} from "@/types/calendar";
 import type { Item } from "@/types/item";
 
 const invalidateCalendarQueries = async (qc: ReturnType<typeof useQueryClient>, itemId: string) => {
@@ -55,7 +59,12 @@ export const useCalendarConsume = () => {
     },
   });
 
-  const check = async (item: Item): Promise<void> => {
+  /**
+   * 期限の近いロットを 1 つ使い切る。消費したら true、対象のロットが無く何もしなかったら
+   * false を返す（#1388: 呼び出し側でチェック表示を戻すため）。失敗時はここでトーストを
+   * 出してから例外を投げ直す。
+   */
+  const check = async (item: Item): Promise<boolean> => {
     try {
       requireOnline();
       const {
@@ -73,19 +82,19 @@ export const useCalendarConsume = () => {
 
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+      const cutoff = calendarCheckCutoff(today);
 
       const targetLot = (lots ?? []).find((lot) => {
         if (lot.units <= 0 && lot.opened_remaining === null) return false;
         if (!lot.expiry_date) return false;
         const [y, m, d] = lot.expiry_date.split("-").map(Number) as [number, number, number];
         const exp = new Date(y, m - 1, d);
-        return exp <= monthEnd;
+        return exp <= cutoff;
       });
 
       if (!targetLot) {
         toast(tc("noEligibleLot"), "warning");
-        return;
+        return false;
       }
 
       // Optimistic concurrency: only zero out the lot if it still has the
@@ -153,6 +162,7 @@ export const useCalendarConsume = () => {
         openedAt: targetLot.opened_at,
         logId: logData?.id ?? null,
       });
+      return true;
     } catch (err) {
       const message =
         err instanceof OfflineError

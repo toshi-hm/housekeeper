@@ -19,3 +19,16 @@ export const computeCalendarDelta = (
   }
   return units * contentAmount;
 };
+
+/**
+ * 期限カレンダーで「チェック（使い切り）」の対象にするロットの期限の上限（#1387）。
+ * 「今週」欄は今日から 7 日以内、「今月」欄は月末までを表示するため、その遅い方を
+ * 上限にする。月末の週に「今週」欄へ出る翌月初めの期限のロットも消費できるようにする。
+ * `today` はローカル時刻の 0 時を渡す。
+ */
+export const calendarCheckCutoff = (today: Date): Date => {
+  const weekLater = new Date(today);
+  weekLater.setDate(today.getDate() + 7);
+  const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  return weekLater > monthEnd ? weekLater : monthEnd;
+};

@@ -81,7 +81,7 @@ describe("ExpiryCheckItem", () => {
     expect(checkbox.checked).toBe(true);
   });
 
-  it("resets checkbox and shows error toast when onCheck throws", async () => {
+  it("resets checkbox without its own toast when onCheck throws (#1388)", async () => {
     const onCheck = mock(async () => {
       throw new Error("network error");
     });
@@ -91,9 +91,24 @@ describe("ExpiryCheckItem", () => {
     });
     const checkbox = getByLabelText("牛乳 1L") as HTMLInputElement;
     fireEvent.click(checkbox);
-    await waitFor(() => expect(stub.calls.length).toBe(1));
-    expect(checkbox.checked).toBe(false);
-    expect(stub.calls[0]?.variant).toBe("error");
+    await waitFor(() => expect(checkbox.checked).toBe(false));
+    expect(onCheck).toHaveBeenCalledTimes(1);
+    // エラーの通知は onCheck（useCalendarConsume）側が出す
+    expect(stub.calls).toHaveLength(0);
+  });
+
+  it("resets checkbox when onCheck reports nothing was consumed (#1388)", async () => {
+    const onCheck = mock(async () => false);
+    const stub = makeStubToast();
+    const { getByLabelText } = render(<ExpiryCheckItem item={baseItem} onCheck={onCheck} />, {
+      wrapper: makeWrapper(stub),
+    });
+    const checkbox = getByLabelText("牛乳 1L") as HTMLInputElement;
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(onCheck).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(checkbox.checked).toBe(false));
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(onCheck).toHaveBeenCalledTimes(2));
   });
 
   it("does not call onCheck a second time while processing", async () => {

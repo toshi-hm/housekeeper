@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
@@ -101,7 +101,7 @@ const makeItem = (overrides: Partial<Item> = {}): Item => ({
 });
 
 // Build an expiry_date guaranteed to fall within "this month" regardless of
-// the host clock, matching useCalendarConsume.check's monthEnd cutoff.
+// the host clock, matching useCalendarConsume.check's calendarCheckCutoff.
 const todayStr = (() => {
   const today = new Date();
   const y = today.getFullYear();
@@ -313,13 +313,38 @@ describe("useCalendarConsume.check", () => {
 
     const { result } = renderHook(() => useCalendarConsume(), { wrapper: makeWrapper() });
 
+    let consumed: boolean | undefined;
     await act(async () => {
-      await result.current.check(makeItem());
+      consumed = await result.current.check(makeItem());
     });
 
+    // #1388: 何も消費しなかったことを呼び出し側へ返す
+    expect(consumed).toBe(false);
     const lotUpdateCall = callLog.find((c) => c.table === "item_lots" && c.method === "update");
     expect(lotUpdateCall).toBeUndefined();
     expect(result.current.pendingRemovalList).toEqual([]);
+  });
+
+  test("月末の週は「今週」欄に出る翌月初め期限のロットも消費する (#1387)", async () => {
+    setSystemTime(new Date(2026, 11, 28, 10, 0, 0));
+    try {
+      responseQueues.item_lots = [
+        {
+          data: [{ id: "lot-jan", units: 1, opened_remaining: null, expiry_date: "2027-01-02" }],
+          error: null,
+        },
+      ];
+      const { result } = renderHook(() => useCalendarConsume(), { wrapper: makeWrapper() });
+
+      await act(async () => {
+        await result.current.check(makeItem()).catch(() => undefined);
+      });
+
+      const lotUpdateCall = callLog.find((c) => c.table === "item_lots" && c.method === "update");
+      expect(lotUpdateCall).toBeDefined();
+    } finally {
+      setSystemTime();
+    }
   });
 
   test("同時更新で対象ロットが変化済みなら競合として扱い、ログを作らない", async () => {

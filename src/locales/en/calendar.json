@@ -1,5 +1,4 @@
 {
-  "checkError": "Failed to update inventory",
   "close": "Close",
   "expired": "Expired",
   "expiryItemsOnDate": "Items expiring on {{date}}",
@@ -8,7 +7,7 @@
   "legendSoon": "Expiring soon",
   "nextMonth": "Next month",
   "nextYear": "Next year",
-  "noEligibleLot": "No lot expiring this month found",
+  "noEligibleLot": "No lot with an upcoming expiry found",
   "noExpired": "No expired items",
   "noItems": "No items with expiry dates",
   "noItemsHint": "Set expiry dates on your items to see them here",
