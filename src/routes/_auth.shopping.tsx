@@ -57,7 +57,11 @@ import { ITEM_TAGS_KEY, setItemTags } from "@/hooks/useTags";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import { parseLocalDate } from "@/lib/dateUtils";
-import type { OfflineQueuedAction } from "@/lib/offlineActionQueue";
+import {
+  type OfflineQueuedAction,
+  queuedAddAlertLinkedItemIds,
+  queuedPurchaseShoppingItemIds,
+} from "@/lib/offlineActionQueue";
 import { takePendingPurchaseImage } from "@/lib/offlinePendingPurchaseImage";
 import { OfflineError } from "@/lib/requireOnline";
 import { safeGetItem, safeSetItem } from "@/lib/safeStorage";
@@ -616,7 +620,14 @@ export const ShoppingPage = () => {
   // 買い物中モード（#1008）: 店内で行ったり来たりしないよう、カテゴリの表示順
   // （お店の売り場順）でリストを並べる。通常タブのソート設定（sort state）とは
   // 独立して、常にカテゴリ順を使う（この画面は編集操作を持たずソートUIも無い）。
-  const shoppingModePlannedItems = sortShoppingItems(plannedItems, "category", resolveCategory);
+  // #1379: 購入確定を送信待ちにした行は、オンラインで購入したときと同じく一覧から外す
+  // （送信待ちの内容は OfflineQueuePanel に出る）。残すと再び購入確定を押せてしまう。
+  const queuedPurchaseIds = queuedPurchaseShoppingItemIds(offlineQueue.queuedActions);
+  const shoppingModePlannedItems = sortShoppingItems(
+    plannedItems.filter((item) => !queuedPurchaseIds.has(item.id)),
+    "category",
+    resolveCategory,
+  );
 
   // #1009: 直前に追加したアイテムと同じ「購入完了」バッチで一緒にアーカイブされてきた
   // 商品名の頻度を集計する。既にリストにあるものは除外する。件数が少なくコストも低いため
@@ -689,9 +700,11 @@ export const ShoppingPage = () => {
         />
       ),
     }));
-  const addedAlertItemIds = new Set(
-    plannedItems.flatMap((item) => (item.linked_item_id ? [item.linked_item_id] : [])),
-  );
+  // #1379: 送信待ちの「追加」も追加済みとして扱い、同じアラートを二重に積ませない。
+  const addedAlertItemIds = new Set([
+    ...plannedItems.flatMap((item) => (item.linked_item_id ? [item.linked_item_id] : [])),
+    ...queuedAddAlertLinkedItemIds(offlineQueue.queuedActions),
+  ]);
   // 買い物中モード（#977, #986）: 元データ未取得の間に「確認事項なし」を誤表示しないための
   // ローディング判定。消費ペース予測（#392, #985）の取得は shoppingMode が true の間だけ走るため、
   // shoppingMode が false のときはこの判定に含めない（未取得のまま常時 loading にならないように）。
