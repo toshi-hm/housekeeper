@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { OfflineError } from "@/lib/requireOnline";
 import {
+  classifySaveError,
+  getErrorDetail,
   isNetworkFetchError,
   isPermanentReplayError,
   isSchemaMismatchError,
@@ -138,5 +140,61 @@ describe("isPermanentReplayError", () => {
     expect(isPermanentReplayError(new OfflineError())).toBe(false);
     expect(isPermanentReplayError(null)).toBe(false);
     expect(isPermanentReplayError(undefined)).toBe(false);
+  });
+});
+
+describe("classifySaveError", () => {
+  test("RLS 拒否はコードでもメッセージでも permission", () => {
+    expect(classifySaveError(postgrestError("42501", "permission denied"))).toBe("permission");
+    expect(
+      classifySaveError(
+        new Error('new row violates row-level security policy for table "shopping_list_items"'),
+      ),
+    ).toBe("permission");
+  });
+
+  test("制約違反・不正な入力値は invalidInput", () => {
+    expect(classifySaveError(postgrestError("23514", "violates check constraint"))).toBe(
+      "invalidInput",
+    );
+    expect(classifySaveError(new Error('invalid input syntax for type integer: "abc"'))).toBe(
+      "invalidInput",
+    );
+    expect(classifySaveError(postgrestError("22003", "numeric field overflow"))).toBe(
+      "invalidInput",
+    );
+  });
+
+  test("一意制約違反は duplicate", () => {
+    expect(classifySaveError(postgrestError("23505", "duplicate key value"))).toBe("duplicate");
+  });
+
+  test("未ログインは auth、fetch 失敗は network、スキーマ不一致は schemaMismatch", () => {
+    expect(classifySaveError(new Error("Not authenticated"))).toBe("auth");
+    expect(classifySaveError(new TypeError("Failed to fetch"))).toBe("network");
+    // postgrest-js が fetch 失敗を変換して返す形
+    expect(classifySaveError({ message: "TypeError: Failed to fetch", code: "" })).toBe("network");
+    expect(classifySaveError(postgrestError("PGRST204", "column not found"))).toBe(
+      "schemaMismatch",
+    );
+  });
+
+  test("判別できないものは unknown", () => {
+    expect(classifySaveError(new Error("boom"))).toBe("unknown");
+    expect(classifySaveError(null)).toBe("unknown");
+  });
+});
+
+describe("getErrorDetail", () => {
+  test("メッセージとコードを併記する", () => {
+    expect(getErrorDetail(postgrestError("42501", "permission denied"))).toBe(
+      "permission denied (42501)",
+    );
+  });
+
+  test("コードが無ければメッセージのみ、メッセージが無ければコードのみ", () => {
+    expect(getErrorDetail(new Error("boom"))).toBe("boom");
+    expect(getErrorDetail({ code: "XX000" })).toBe("XX000");
+    expect(getErrorDetail(null)).toBeUndefined();
   });
 });

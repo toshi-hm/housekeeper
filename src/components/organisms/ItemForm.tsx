@@ -1,5 +1,5 @@
 import { Barcode, Camera, Loader2, Search } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ExpiryTypeSelect } from "@/components/atoms/ExpiryTypeSelect";
@@ -98,6 +98,19 @@ interface ItemFormProps {
   onViewSimilarItem?: (itemId: string) => void;
 }
 
+/** 入力チェック対象の項目 id（画面の表示順）。最初の不備項目へのフォーカスに使う。 */
+const VALIDATED_FIELD_ORDER = [
+  "name",
+  "units",
+  "content_amount",
+  "expiry_date",
+  "minimum_stock",
+  "days_use_after_opening",
+  "unit_price",
+  "reorder_threshold",
+  "reorder_lead_days",
+] as const;
+
 export const ItemForm = ({
   defaultValues,
   onSubmit,
@@ -171,6 +184,9 @@ export const ItemForm = ({
   const [reorderThresholdError, setReorderThresholdError] = useState("");
   const [reorderLeadDaysError, setReorderLeadDaysError] = useState("");
   const [expiryDateError, setExpiryDateError] = useState("");
+  // 送信を試みた後だけ、送信ボタン直上に不備のある項目の一覧を出す。
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [barcodeImageUrl, setBarcodeImageUrl] = useState<string | null>(null);
   const [lookupResult, setLookupResult] = useState<ProductInfo | null | undefined>(undefined);
@@ -390,28 +406,56 @@ export const ItemForm = ({
     onPendingImageUrlChange?.(null);
   };
 
+  // 各項目のエラーから組み立てるため、項目を直すとその行は自動で消える。
+  const validationSummary = [
+    { id: "name", label: t("name"), message: nameError },
+    { id: "units", label: t("units"), message: unitsError },
+    { id: "content_amount", label: t("contentAmount"), message: contentAmountError },
+    { id: "expiry_date", label: t("expiryDate"), message: expiryDateError },
+    { id: "minimum_stock", label: t("minimumStock"), message: minimumStockError },
+    {
+      id: "days_use_after_opening",
+      label: t("daysUseAfterOpening"),
+      message: daysUseAfterOpeningError,
+    },
+    { id: "unit_price", label: t("unitPrice"), message: unitPriceError },
+    { id: "reorder_threshold", label: t("reorderThreshold"), message: reorderThresholdError },
+    { id: "reorder_lead_days", label: t("reorderLeadDays"), message: reorderLeadDaysError },
+  ].filter(
+    (entry) =>
+      entry.message !== "" &&
+      // 非表示になった欄（日用品の期限・自動補充 OFF の補充欄）は一覧に出さない。
+      !(isDailyGoods && entry.id === "expiry_date") &&
+      !(
+        !values.auto_reorder &&
+        (entry.id === "reorder_threshold" || entry.id === "reorder_lead_days")
+      ),
+  );
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    let hasError = false;
+    // 不備のある項目を表示順に集め、最初の項目へフォーカスする。ダイアログ内では
+    // 送信ボタンから離れた上部の項目のエラーが画面外になり、何が不備か分からないため。
+    const invalidIds: (typeof VALIDATED_FIELD_ORDER)[number][] = [];
 
     if (!values.name.trim()) {
       setNameError(t("common:required"));
-      hasError = true;
+      invalidIds.push("name");
     }
 
     const parsedUnits = parseInt(unitsRaw, 10);
     if (unitsRaw.trim() === "" || isNaN(parsedUnits)) {
       setUnitsError(t("unitsRequired"));
-      hasError = true;
+      invalidIds.push("units");
     } else if (parsedUnits < 0) {
       setUnitsError(t("unitsPositive"));
-      hasError = true;
+      invalidIds.push("units");
     }
 
     const parsedContentAmount = Math.round(parseFloat(contentAmountRaw) * 100) / 100;
     if (contentAmountRaw.trim() === "" || isNaN(parsedContentAmount) || parsedContentAmount <= 0) {
       setContentAmountError(t("contentAmountRequired"));
-      hasError = true;
+      invalidIds.push("content_amount");
     }
 
     if (
@@ -419,7 +463,7 @@ export const ItemForm = ({
       (isNaN(values.minimum_stock) || values.minimum_stock < 0)
     ) {
       setMinimumStockError(t("minimumStockInvalid"));
-      hasError = true;
+      invalidIds.push("minimum_stock");
     }
 
     if (
@@ -427,7 +471,7 @@ export const ItemForm = ({
       (isNaN(values.days_use_after_opening) || values.days_use_after_opening < 1)
     ) {
       setDaysUseAfterOpeningError(t("daysUseAfterOpeningInvalid"));
-      hasError = true;
+      invalidIds.push("days_use_after_opening");
     }
 
     if (
@@ -435,31 +479,42 @@ export const ItemForm = ({
       (isNaN(values.unit_price) || values.unit_price < 0)
     ) {
       setUnitPriceError(t("unitPriceInvalid"));
-      hasError = true;
+      invalidIds.push("unit_price");
     }
 
-    if (
-      typeof values.reorder_threshold === "number" &&
-      (isNaN(values.reorder_threshold) || values.reorder_threshold < 0)
-    ) {
+    // 自動補充が OFF の間は補充欄が描画されない。見えない欄の不備で送信できなく
+    // ならないよう、表示中の欄だけを検証する（日用品の期限欄も同じ）。
+    const isValidNonNegative = (value: number | null | undefined) =>
+      typeof value !== "number" || (!isNaN(value) && value >= 0);
+
+    if (values.auto_reorder && !isValidNonNegative(values.reorder_threshold)) {
       setReorderThresholdError(t("reorderThresholdInvalid"));
-      hasError = true;
+      invalidIds.push("reorder_threshold");
+    }
+
+    if (values.auto_reorder && !isValidNonNegative(values.reorder_lead_days)) {
+      setReorderLeadDaysError(t("reorderLeadDaysInvalid"));
+      invalidIds.push("reorder_lead_days");
     }
 
     if (
-      typeof values.reorder_lead_days === "number" &&
-      (isNaN(values.reorder_lead_days) || values.reorder_lead_days < 0)
+      !isDailyGoods &&
+      values.purchase_date &&
+      values.expiry_date &&
+      values.expiry_date < values.purchase_date
     ) {
-      setReorderLeadDaysError(t("reorderLeadDaysInvalid"));
-      hasError = true;
-    }
-
-    if (values.purchase_date && values.expiry_date && values.expiry_date < values.purchase_date) {
       setExpiryDateError(t("expiryBeforePurchaseDate"));
-      hasError = true;
+      invalidIds.push("expiry_date");
     }
 
-    if (hasError) return;
+    setSubmitAttempted(true);
+    if (invalidIds.length > 0) {
+      const firstId = VALIDATED_FIELD_ORDER.find((id) => invalidIds.includes(id)) ?? invalidIds[0];
+      const first = formRef.current?.querySelector<HTMLElement>(`#${firstId}`);
+      first?.focus();
+      first?.scrollIntoView?.({ block: "center" });
+      return;
+    }
 
     onSubmit({
       ...values,
@@ -473,6 +528,13 @@ export const ItemForm = ({
       // 出続けるのを防ぐため、明示的に空で送って消す。
       expiry_date: isDailyGoods ? undefined : values.expiry_date || undefined,
       expiry_type: isDailyGoods ? null : values.expiry_type,
+      // 自動補充 OFF で非表示の補充欄に不正値が残っていても、DB の制約違反にしない。
+      reorder_threshold: isValidNonNegative(values.reorder_threshold)
+        ? values.reorder_threshold
+        : null,
+      reorder_lead_days: isValidNonNegative(values.reorder_lead_days)
+        ? values.reorder_lead_days
+        : null,
       notes: values.notes || undefined,
       image_path: values.image_path || undefined,
     });
@@ -516,7 +578,7 @@ export const ItemForm = ({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4 pb-6">
+      <form ref={formRef} onSubmit={handleSubmit} className="space-y-4 pb-6">
         {/* Barcode */}
         <div className="space-y-2">
           <Label htmlFor="barcode">{t("barcode")}</Label>
@@ -1026,7 +1088,10 @@ export const ItemForm = ({
               checked={values.auto_reorder}
               onChange={(e) => {
                 set("auto_reorder", e.target.checked);
-                if (!e.target.checked) setReorderThresholdError("");
+                if (!e.target.checked) {
+                  setReorderThresholdError("");
+                  setReorderLeadDaysError("");
+                }
               }}
               className="rounded"
             />
@@ -1125,6 +1190,34 @@ export const ItemForm = ({
             }
           />
         </div>
+
+        {submitAttempted && validationSummary.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            <p className="font-medium">{t("validationSummaryTitle")}</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {validationSummary.map(({ id, label, message }) => (
+                <li key={id}>
+                  <a
+                    href={`#${id}`}
+                    className="underline underline-offset-2"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const el = formRef.current?.querySelector<HTMLElement>(`#${id}`);
+                      el?.focus();
+                      el?.scrollIntoView?.({ block: "center" });
+                    }}
+                  >
+                    {label}
+                  </a>
+                  : {message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <Button type="submit" disabled={isSubmitting} className="w-full">
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
