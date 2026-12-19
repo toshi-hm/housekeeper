@@ -1,7 +1,7 @@
 -- RLS regression tests for shared floor plans and storage-location markers.
 begin;
 
-select plan(18);
+select plan(19);
 
 insert into auth.users (id, email)
 values
@@ -137,6 +137,15 @@ select is((select count(*) from floor_plan_item_placements)::int, 0, 'deleting a
 
 -- #1390: 同じ世帯の C は、A が作った保管場所・アイテムを自分の間取りに置ける。
 -- 間取り自体はユーザー単位のまま（A の間取りは見えない）。
+-- 上で A の間取りを削除したので、C から見えないことを確かめるために A の間取りを作り直す。
+insert into floor_plans (id, user_id, name, document)
+values (
+  'aaaaaaaa-0000-0000-0000-000000000007',
+  '11111111-1111-1111-1111-111111111111',
+  'Home plan 2',
+  '{"schemaVersion":1,"units":"cm","width":600,"height":400,"gridSize":10,"walls":[],"shapes":[]}'::jsonb
+);
+
 select set_config('request.jwt.claims', json_build_object('sub', '33333333-3333-3333-3333-333333333333', 'role', 'authenticated')::text, true);
 
 insert into floor_plans (id, user_id, name, document)
@@ -167,7 +176,15 @@ select throws_ok(
   'household member cannot place a storage location from another household'
 );
 
-select is((select count(*) from floor_plans)::int, 1, 'household member sees only their own floor plan');
+select throws_ok(
+  $$insert into floor_plan_item_placements (user_id, floor_plan_id, item_id, x, y)
+    values ('33333333-3333-3333-3333-333333333333', 'cccccccc-0000-0000-0000-000000000003', 'bbbbbbbb-0000-0000-0000-000000000002', 2, 2)$$,
+  '42501',
+  'new row violates row-level security policy for table "floor_plan_item_placements"',
+  'household member cannot place an item from another household'
+);
+
+select is((select count(*) from floor_plans)::int, 1, 'household member sees only their own floor plan, not the other member''s');
 
 select * from finish();
 rollback;
