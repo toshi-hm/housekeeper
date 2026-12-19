@@ -112,7 +112,7 @@ atoms / molecules / organisms には対応する `.stories.tsx` とテストを�
 - `rotation numeric not null default 0`
 - `unique(floor_plan_id, storage_location_id)`
 
-`floor_plans` はユーザーごとに1件の共通間取りとし、保管場所の位置はマーカーとして別テーブルに保持する。RLSは行の `user_id` だけでなく、参照先の間取り・保管場所・アイテムも呼び出しユーザー所有であることを検証する。
+`floor_plans` はユーザーごとに1件の共通間取りとし、保管場所の位置はマーカーとして別テーブルに保持する。RLSは行の `user_id` と参照先の間取りが呼び出しユーザー所有であることに加え、参照先の保管場所・アイテムが呼び出しユーザーと同じ世帯（`household_id = private.current_household_id()`）の行であることを検証する。保管場所・アイテムは世帯で共有されるため、他のメンバーが作った行も自分の間取りに配置できる（#1390）。
 
 ## エラー
 
@@ -134,4 +134,4 @@ atoms / molecules / organisms には対応する `.stories.tsx` とテストを�
 - ドア・窓・壁厚・寸法線。
 - GLB/OBJインポートと家具ライブラリ。
 - 間取りの複数revision履歴・差分表示。
-- Household Sharing対応後の共同編集・権限（現状の間取りRLSは意図的にユーザー単位。世帯共有化は別Issueで仕様判断する）。
+- Household Sharing対応後の共同編集・権限（間取り自体のRLSは意図的にユーザー単位。配置できる保管場所・アイテムは世帯単位（#1390）。間取りそのものの世帯共有化は別Issueで仕様判断する）。
