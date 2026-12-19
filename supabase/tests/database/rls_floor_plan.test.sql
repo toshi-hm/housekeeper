@@ -1,12 +1,21 @@
 -- RLS regression tests for shared floor plans and storage-location markers.
 begin;
 
-select plan(14);
+select plan(18);
 
 insert into auth.users (id, email)
 values
   ('11111111-1111-1111-1111-111111111111', 'user-a+rls-floor-plan@example.com'),
-  ('22222222-2222-2222-2222-222222222222', 'user-b+rls-floor-plan@example.com');
+  ('22222222-2222-2222-2222-222222222222', 'user-b+rls-floor-plan@example.com'),
+  ('33333333-3333-3333-3333-333333333333', 'user-c+rls-floor-plan@example.com');
+
+-- #1390: C は A の世帯のメンバー（B は別世帯のまま）。
+update household_members
+set household_id = (
+  select household_id from household_members
+  where user_id = '11111111-1111-1111-1111-111111111111'
+)
+where user_id = '33333333-3333-3333-3333-333333333333';
 
 insert into storage_locations (id, user_id, name)
 values
@@ -125,6 +134,40 @@ select is((select count(*)::int from upd), 1, 'owner can UPDATE their placement'
 delete from floor_plans where id = 'aaaaaaaa-0000-0000-0000-000000000003';
 select is((select count(*) from floor_plan_storage_location_markers)::int, 0, 'deleting a floor plan cascades markers');
 select is((select count(*) from floor_plan_item_placements)::int, 0, 'deleting a floor plan cascades placements');
+
+-- #1390: 同じ世帯の C は、A が作った保管場所・アイテムを自分の間取りに置ける。
+-- 間取り自体はユーザー単位のまま（A の間取りは見えない）。
+select set_config('request.jwt.claims', json_build_object('sub', '33333333-3333-3333-3333-333333333333', 'role', 'authenticated')::text, true);
+
+insert into floor_plans (id, user_id, name, document)
+values (
+  'cccccccc-0000-0000-0000-000000000003',
+  '33333333-3333-3333-3333-333333333333',
+  'C plan',
+  '{"schemaVersion":1,"units":"cm","width":600,"height":400,"gridSize":10,"walls":[],"shapes":[]}'::jsonb
+);
+
+select lives_ok(
+  $$insert into floor_plan_storage_location_markers (user_id, floor_plan_id, storage_location_id, x, y)
+    values ('33333333-3333-3333-3333-333333333333', 'cccccccc-0000-0000-0000-000000000003', 'aaaaaaaa-0000-0000-0000-000000000005', 1, 1)$$,
+  'household member can place a marker for a storage location another member created'
+);
+
+select lives_ok(
+  $$insert into floor_plan_item_placements (user_id, floor_plan_id, item_id, x, y)
+    values ('33333333-3333-3333-3333-333333333333', 'cccccccc-0000-0000-0000-000000000003', 'aaaaaaaa-0000-0000-0000-000000000002', 1, 1)$$,
+  'household member can place an item another member created'
+);
+
+select throws_ok(
+  $$insert into floor_plan_storage_location_markers (user_id, floor_plan_id, storage_location_id, x, y)
+    values ('33333333-3333-3333-3333-333333333333', 'cccccccc-0000-0000-0000-000000000003', 'bbbbbbbb-0000-0000-0000-000000000001', 2, 2)$$,
+  '42501',
+  'new row violates row-level security policy for table "floor_plan_storage_location_markers"',
+  'household member cannot place a storage location from another household'
+);
+
+select is((select count(*) from floor_plans)::int, 1, 'household member sees only their own floor plan');
 
 select * from finish();
 rollback;
