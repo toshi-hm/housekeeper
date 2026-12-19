@@ -92,7 +92,7 @@ mock.module("@/lib/requireOnline", () => ({
   requireOnline: () => undefined,
 }));
 
-const { purchaseShoppingItem, restoreShoppingItem, upsertShoppingItem } =
+const { purchaseShoppingItem, requireAuthenticatedUser, restoreShoppingItem, upsertShoppingItem } =
   await import("@/hooks/useShoppingList");
 const { ConcurrentUpdateError } = await import("@/lib/requireOnline");
 
@@ -932,5 +932,43 @@ describe("purchaseShoppingItem (新規アイテム作成パスの RLS 違反防�
           !("status" in c.args[0]),
       ),
     ).toBe(true);
+  });
+});
+
+describe("requireAuthenticatedUser (#1398: 通信失敗をログイン切れと扱わない)", () => {
+  test("ユーザーがいればそのまま返す", async () => {
+    await expect(requireAuthenticatedUser()).resolves.toEqual({ id: "user-1" });
+  });
+
+  test("getUser が AuthRetryableFetchError を返したら、そのエラーを投げる", async () => {
+    const fetchError = new Error("Failed to fetch");
+    fetchError.name = "AuthRetryableFetchError";
+    getUserMock.mockImplementationOnce(
+      () => Promise.resolve({ data: { user: null }, error: fetchError }) as never,
+    );
+    await expect(requireAuthenticatedUser()).rejects.toBe(fetchError);
+  });
+
+  test("通信失敗以外でユーザーがいなければ Not authenticated を投げる", async () => {
+    const missing = new Error("Auth session missing!");
+    missing.name = "AuthSessionMissingError";
+    getUserMock.mockImplementationOnce(
+      () => Promise.resolve({ data: { user: null }, error: missing }) as never,
+    );
+    await expect(requireAuthenticatedUser()).rejects.toThrow("Not authenticated");
+  });
+
+  test("purchaseShoppingItem も通信失敗をそのまま投げる（オフラインキューへ振り分けられる）", async () => {
+    const fetchError = new Error("Failed to fetch");
+    fetchError.name = "AuthRetryableFetchError";
+    getUserMock.mockImplementationOnce(
+      () => Promise.resolve({ data: { user: null }, error: fetchError }) as never,
+    );
+    await expect(
+      purchaseShoppingItem({
+        shoppingItemId: "shopping-1",
+        itemValues: makeFormValues(),
+      }),
+    ).rejects.toBe(fetchError);
   });
 });

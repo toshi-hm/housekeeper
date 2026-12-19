@@ -503,6 +503,38 @@ describe("useOfflineActionQueue", () => {
     expect(readOfflineActionQueue()).toHaveLength(1);
   });
 
+  // #1398: postgrest-js は fetch 失敗を `"TypeError: Failed to fetch"` という message の
+  // 結果に変換し、呼び出し側が `new Error(error.message)` で投げ直す。
+  test('ラップされた Error("TypeError: Failed to fetch") でもキューへ積む(purchase)', async () => {
+    const toastCalls: ToastCall[] = [];
+    const { Wrapper } = makeWrapper(toastCalls);
+    const purchase = mock(async () => {
+      throw new Error("TypeError: Failed to fetch");
+    });
+    const addAlert = mock(async () => ({ id: "shopping-1" }));
+
+    const { result } = renderHook(
+      () =>
+        useOfflineActionQueue({
+          householdId: "household-1",
+          getCurrentHouseholdId: async () => "household-1",
+          purchase,
+          addAlert,
+        }),
+      {
+        wrapper: Wrapper,
+      },
+    );
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.queuePurchase(purchaseInput("s1"));
+    });
+
+    expect(outcome).toEqual({ status: "queued" });
+    expect(readOfflineActionQueue()).toHaveLength(1);
+  });
+
   test("オンライン判定がtrueでも、fetch失敗(TypeError)ならキューへ積む(addAlert)", async () => {
     const toastCalls: ToastCall[] = [];
     const { Wrapper } = makeWrapper(toastCalls);

@@ -8,7 +8,12 @@ import { purchaseItemIdFor } from "@/lib/deterministicId";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
 import { supabase } from "@/lib/supabase";
-import { classifySaveError, getErrorDetail, type SaveErrorKind } from "@/lib/supabaseErrors";
+import {
+  classifySaveError,
+  getErrorDetail,
+  isNetworkFetchError,
+  type SaveErrorKind,
+} from "@/lib/supabaseErrors";
 import { fetchAllPages } from "@/lib/supabasePagination";
 import { useToast } from "@/lib/toast-context";
 import type { Item, ItemFormValues } from "@/types/item";
@@ -21,6 +26,21 @@ import type {
 
 export const QUERY_KEY = "shopping";
 
+/**
+ * ログイン中のユーザーを返す。`getUser()` は通信失敗でも `user: null` を返すため、
+ * そのときは「ログイン切れ」ではなく通信エラーとして投げ、オフラインキューに
+ * 振り分けられるようにする（#1398）。
+ */
+export const requireAuthenticatedUser = async () => {
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (user) return user;
+  if (isNetworkFetchError(error)) throw error;
+  throw new Error("Not authenticated");
+};
+
 export const useShoppingList = (
   status: ShoppingStatus = "planned",
   options?: { enabled?: boolean },
@@ -28,10 +48,7 @@ export const useShoppingList = (
   return useQuery<ShoppingItem[]>({
     queryKey: [QUERY_KEY, status],
     queryFn: async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
+      await requireAuthenticatedUser();
 
       // #1320: 1 回の select だと PostgREST の 1000 行上限で購入済み履歴が欠落する。
       return fetchAllPages(async (from, to) => {
@@ -124,10 +141,7 @@ const mergeIntoDuplicatePlannedItem = async (
 /** `useUpsertShoppingItem` の実処理。単体テストのため素の関数として切り出している。 */
 export const upsertShoppingItem = async (input: UpsertShoppingItemInput) => {
   requireOnline();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not authenticated");
+  const user = await requireAuthenticatedUser();
 
   if (!input.id) {
     const merged = await mergeIntoDuplicatePlannedItem(input);
@@ -439,10 +453,7 @@ export const purchaseShoppingItem = async ({
   applyMergeFields = false,
 }: PurchaseInput): Promise<Item & { _stacked?: boolean; _revived?: boolean }> => {
   requireOnline();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not authenticated");
+  const user = await requireAuthenticatedUser();
 
   // Fix #447: linked_item_id（「補充」等で元アイテムに紐付けられた行）があれば、
   // バーコード一致より優先して元アイテムへ統合する。バーコード未登録のアイテムでも
