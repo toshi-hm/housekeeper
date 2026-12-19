@@ -44,9 +44,9 @@ export const isSchemaMismatchError = (error: unknown): boolean =>
  * #1022: fetch自体が失敗した（DNS解決不可・接続不可・タイムアウト等）ことを示す
  * ネットワークエラーかどうか。ブラウザの `fetch()` はネットワークレベルの失敗を
  * `TypeError` で reject する（Chrome/Edge: "Failed to fetch"、Firefox:
- * "NetworkError when attempting to fetch resource."）。`supabase-js` はこれらを
- * 特別なエラー型にラップせず、内部の `fetch()` 呼び出しが reject した
- * `TypeError` をそのまま呼び出し元へ伝播させる。
+ * "NetworkError when attempting to fetch resource."）。ただし postgrest-js は
+ * これを throw せず `"TypeError: Failed to fetch"` という message の結果に変換し、
+ * auth-js は `AuthRetryableFetchError` にして返すため、どちらも通信エラーとして扱う（#1398）。
  *
  * `navigator.onLine` は「OS/ブラウザがネットワークインターフェースを検出しているか」
  * の粗い判定でしかなく、弱電波・輻輳等で実際の通信が失敗していても `true` の
@@ -55,10 +55,20 @@ export const isSchemaMismatchError = (error: unknown): boolean =>
  * オフラインキューへの振り分けを行う。`useBarcodeLookup.ts` の `isNetworkError`
  * と同じ判定方針（メッセージに `fetch`/`network` を含むかどうか）。
  */
+const POSTGREST_FETCH_FAILURE_MESSAGE = /^(TypeError|FetchError)\b.*(fetch|network)/i;
+
 export const isNetworkFetchError = (error: unknown): boolean => {
-  if (!(error instanceof TypeError)) return false;
-  const message = error.message.toLowerCase();
-  return message.includes("fetch") || message.includes("network");
+  if (error instanceof TypeError) {
+    const message = error.message.toLowerCase();
+    return message.includes("fetch") || message.includes("network");
+  }
+  // #1398: auth-js の `getUser()` は通信失敗を `AuthRetryableFetchError` にして返す。
+  if (error instanceof Error && error.name === "AuthRetryableFetchError") return true;
+  // #1398: postgrest-js（2.x）は fetch の失敗を throw せず、
+  // `{ message: "TypeError: Failed to fetch", code: "" }` に変換して返す。呼び出し側が
+  // `new Error(error.message)` でラップすると TypeError ではなくなるため、文言でも判定する。
+  const message = errorMessageOf(error);
+  return message !== undefined && POSTGREST_FETCH_FAILURE_MESSAGE.test(message);
 };
 
 /**

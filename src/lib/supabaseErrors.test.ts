@@ -99,6 +99,31 @@ describe("isNetworkFetchError", () => {
   });
 });
 
+describe("isNetworkFetchError (#1398: postgrest-js / auth-js が返す通信失敗)", () => {
+  test("postgrest-js が変換した TypeError: Failed to fetch を Error でラップしても検出する", () => {
+    expect(isNetworkFetchError(new Error("TypeError: Failed to fetch"))).toBe(true);
+    expect(isNetworkFetchError({ code: "", message: "TypeError: Failed to fetch" })).toBe(true);
+    expect(
+      isNetworkFetchError(new Error("TypeError: NetworkError when attempting to fetch resource.")),
+    ).toBe(true);
+    expect(isNetworkFetchError(new Error("FetchError: fetch failed"))).toBe(true);
+  });
+
+  test("auth-js の AuthRetryableFetchError を検出する", () => {
+    const error = new Error("Failed to fetch");
+    error.name = "AuthRetryableFetchError";
+    expect(isNetworkFetchError(error)).toBe(true);
+  });
+
+  test("先頭が TypeError でない文言や、他の認証エラーは false", () => {
+    expect(isNetworkFetchError(new Error("could not fetch the item"))).toBe(false);
+    expect(isNetworkFetchError(new Error("TypeError: x is not a function"))).toBe(false);
+    const authError = new Error("Auth session missing!");
+    authError.name = "AuthSessionMissingError";
+    expect(isNetworkFetchError(authError)).toBe(false);
+  });
+});
+
 describe("isPermanentReplayError", () => {
   test("PostgreSQLの制約違反系コードを恒久的エラーとして検出する", () => {
     expect(isPermanentReplayError(postgrestError("23502", 'null value in column "name"'))).toBe(
