@@ -109,6 +109,12 @@ describe("isNetworkFetchError (#1398: postgrest-js / auth-js が返す通信失�
     expect(isNetworkFetchError(new Error("FetchError: fetch failed"))).toBe(true);
   });
 
+  test("Safari の TypeError: Load failed を検出する（生の TypeError / ラップ後の両方）", () => {
+    expect(isNetworkFetchError(new TypeError("Load failed"))).toBe(true);
+    expect(isNetworkFetchError(new Error("TypeError: Load failed"))).toBe(true);
+    expect(isNetworkFetchError({ code: "", message: "TypeError: Load failed" })).toBe(true);
+  });
+
   test("auth-js の AuthRetryableFetchError を検出する", () => {
     const error = new Error("Failed to fetch");
     error.name = "AuthRetryableFetchError";
