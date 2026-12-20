@@ -34,3 +34,16 @@ const PURCHASE_ITEM_ID_NAMESPACE = "0b8f4d36-5c1e-4f5a-9a51-3f0f6d1c7e21";
  */
 export const purchaseItemIdFor = (shoppingItemId: string): Promise<string> =>
   uuidV5(shoppingItemId, PURCHASE_ITEM_ID_NAMESPACE);
+
+/** 購入確定で既存アイテムに追加するロット ID 用の名前空間（固定値。変更しないこと）。 */
+const PURCHASE_LOT_ID_NAMESPACE = "6a1d2f4e-8b3c-4e7a-b5d9-2c4f8e0a1b37";
+
+/**
+ * 購入確定で既存アイテム（linked / バーコード一致 / 復活）に追加するロットの ID を、
+ * 買い物リスト行の ID と追加先のアイテム ID から決める（#1404）。
+ *
+ * ロット作成と `created_item_id` の予約は別リクエストのため、その間で通信が切れて
+ * キューから再送されても、同じ ID の insert は一意制約で弾かれ、ロットが二重に作られない。
+ */
+export const purchaseLotIdFor = (shoppingItemId: string, itemId: string): Promise<string> =>
+  uuidV5(`${shoppingItemId}:${itemId}`, PURCHASE_LOT_ID_NAMESPACE);

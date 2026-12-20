@@ -45,10 +45,16 @@ export const createLot = async (
     expiry_date?: string | null;
     store_name?: string | null;
   },
+  /**
+   * 再送しても二重に作らないための決まった ID（#1404）。指定時、同じ ID のロットが
+   * 既にあれば（一意制約違反 23505）新しく作らず既存のロットを返す。
+   */
+  lotId?: string,
 ): Promise<ItemLot> => {
   const { data, error } = await supabase
     .from("item_lots")
     .insert({
+      ...(lotId ? { id: lotId } : {}),
       user_id: userId,
       item_id: itemId,
       units: lot.units,
@@ -61,7 +67,20 @@ export const createLot = async (
     })
     .select()
     .single();
-  if (error) throw error;
+  if (error) {
+    // 前回の試行でこのロットは作成済み（応答だけ失われた等）。upsert にすると
+    // ON CONFLICT DO UPDATE が作成者変更の禁止トリガーに触れうるため、既存行を読み直す。
+    if (lotId && error.code === "23505") {
+      const { data: existing, error: existingError } = await supabase
+        .from("item_lots")
+        .select()
+        .eq("id", lotId)
+        .single();
+      if (existingError) throw existingError;
+      return existing as ItemLot;
+    }
+    throw error;
+  }
   return data as ItemLot;
 };
 
