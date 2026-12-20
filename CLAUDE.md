@@ -16,7 +16,7 @@ docs/specs/features/auth.md.
 - Supabase (client-side only, RLS + Auth)
 - Tailwind CSS v4 + shadcn/ui
 - Zod (validation)
-- oxlint / bun fmt (lint/format)
+- bun lint + Stylelint / bun fmt (lint/format)
 - Package manager: bun (always use bun, never npm/yarn)
 - Component Design: Atomic Design
 - Component Documentation: Storybook 10
@@ -114,7 +114,7 @@ Read the relevant spec file before implementing any feature.
 
 - Dev: `bun run dev`
 - Build: `bun run build`
-- Lint: `bun run lint` (oxlint + eslint)
+- Lint: `bun run lint` (bun lint + Stylelint)
 - Typecheck: `bun run typecheck` (tsc --noEmit)
 - Format check: `bun run format:check` (bun fmt --check)
 - Format (fix): `bun run format` (bun fmt)

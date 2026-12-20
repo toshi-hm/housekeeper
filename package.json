@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
-    "lint": "oxlint --config oxlint.json src && eslint src && stylelint \"src/**/*.css\"",
+    "lint": "bun lint src && stylelint \"src/**/*.css\" --max-warnings 0",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "check": "bun run lint && bun run typecheck",
@@ -63,7 +63,6 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
-    "@eslint/js": "^10.0.1",
     "@happy-dom/global-registrator": "^20.10.6",
     "@playwright/test": "^1.61.1",
     "@storybook/addon-a11y": "^10.4.6",
@@ -88,27 +87,21 @@
     "axe-playwright": "^2.2.2",
     "changelogen": "^0.6.2",
     "chromatic": "^18.0.1",
-    "eslint": "^10.2.1",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.2",
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "fake-indexeddb": "^6.2.5",
-    "globals": "^17.5.0",
     "i18next-parser": "^9.4.0",
     "jest-image-snapshot": "^6.5.2",
     "knip": "^6.17.1",
-    "oxlint": "1.83.0",
     "storybook": "^10.3.5",
     "stylelint": "^17.11.0",
     "stylelint-config-standard": "^40.0.0",
     "supabase": "^2.107.0",
     "tailwindcss": "^4.2.4",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.59.1",
     "vite": "^8.0.10",
     "vite-plugin-pwa": "^1.2.0"
   },
   "engines": {
-    "bun": ">=1.4.4"
+    "bun": ">=1.5.0"
   }
 }
