@@ -240,7 +240,7 @@ Issue 本文の指紋コメントが、実行をまたいだ**唯一の永続的
 
 ```bash
 bun fmt          # フォーマット自動修正
-bun run check        # lint（oxlint + eslint + stylelint）+ typecheck
+bun run check        # lint（bun lint + Stylelint）+ typecheck
 bun test             # 単体テスト
 ```
 

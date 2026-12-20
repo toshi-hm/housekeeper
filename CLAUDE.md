@@ -173,4 +173,4 @@ bun fmt && bun run check
   import type { Foo } from "./foo";
   import { type Foo } from "./foo";
   ```
-- **import順序**: ESLintの `simple-import-sort` で自動整列（`bun run lint` で検出、IDEの自動修正も可）
+- **import順序**: `bun lint` が `eslint-plugin-simple-import-sort` を読み込んで検査する（`bun run lint` で検出、`bun lint --no-script --fix src` で自動整列）
