@@ -114,23 +114,26 @@ Deno.test("canInferContentTypeFromPath - false for a specific disallowed type", 
   assert.strictEqual(canInferContentTypeFromPath("text/html"), false);
 });
 
-Deno.test("fetchAllowedUrl - disallowed redirect is rejected before its host is fetched", async () => {
-  const fetched: string[] = [];
-  const fetcher = ((input: string | URL | Request) => {
-    fetched.push(String(input));
-    return Promise.resolve(
-      new Response(null, {
-        status: 302,
-        headers: { Location: "http://169.254.169.254/latest/meta-data" },
-      }),
-    );
-  }) as typeof fetch;
+Deno.test(
+  "fetchAllowedUrl - disallowed redirect is rejected before its host is fetched",
+  async () => {
+    const fetched: string[] = [];
+    const fetcher = ((input: string | URL | Request) => {
+      fetched.push(String(input));
+      return Promise.resolve(
+        new Response(null, {
+          status: 302,
+          headers: { Location: "http://169.254.169.254/latest/meta-data" },
+        }),
+      );
+    }) as typeof fetch;
 
-  await assert.rejects(() =>
-    fetchAllowedUrl(new URL("https://item-shopping.c.yimg.jp/image.jpg"), fetcher),
-  );
-  assert.deepStrictEqual(fetched, ["https://item-shopping.c.yimg.jp/image.jpg"]);
-});
+    await assert.rejects(() =>
+      fetchAllowedUrl(new URL("https://item-shopping.c.yimg.jp/image.jpg"), fetcher),
+    );
+    assert.deepStrictEqual(fetched, ["https://item-shopping.c.yimg.jp/image.jpg"]);
+  },
+);
 
 Deno.test("fetchAllowedUrl - follows a validated relative redirect manually", async () => {
   const fetched: string[] = [];

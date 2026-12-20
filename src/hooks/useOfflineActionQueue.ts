@@ -21,9 +21,7 @@ import type { PurchaseInput, UpsertShoppingItemInput } from "@/types/shopping";
 /** `queuePurchase`/`queueAddAlert` の呼び出し結果。`"sent"` はオンラインで実際に
  *  実行できたことを、`"queued"` はオフラインのためキューに積んだだけであることを表す。 */
 type OfflineQueueSendResult<TResult> =
-  | { status: "sent"; result: TResult }
-  | { status: "queued" }
-  | { status: "blocked" };
+  { status: "sent"; result: TResult } | { status: "queued" } | { status: "blocked" };
 
 export interface UseOfflineActionQueueOptions<TPurchaseResult, TAddAlertResult> {
   /** Queue entries are bound to the household that was active when created. */

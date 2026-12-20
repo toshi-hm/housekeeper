@@ -83,17 +83,20 @@ Deno.test("readImageInput - error statuses", async () => {
   assert.ok(!tooLargeBase64.ok && tooLargeBase64.status === 413);
 });
 
-Deno.test("readImageInput - accepts MIME line-wrapped base64 of an image just under 5MB", async () => {
-  const bytes = new Uint8Array(MAX_IMAGE_BYTES - 1024);
-  bytes.set(PNG);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  const wrapped = (btoa(binary).match(/.{1,76}/g) ?? []).join("\r\n");
-  const result = await readImageInput(
-    req(JSON.stringify({ data: `data:image/png;base64,${wrapped}` }), "application/json"),
-  );
-  assert.ok(result.ok, JSON.stringify(!result.ok && result));
-  assert.strictEqual(result.bytes.byteLength, bytes.byteLength);
-});
+Deno.test(
+  "readImageInput - accepts MIME line-wrapped base64 of an image just under 5MB",
+  async () => {
+    const bytes = new Uint8Array(MAX_IMAGE_BYTES - 1024);
+    bytes.set(PNG);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    const wrapped = (btoa(binary).match(/.{1,76}/g) ?? []).join("\r\n");
+    const result = await readImageInput(
+      req(JSON.stringify({ data: `data:image/png;base64,${wrapped}` }), "application/json"),
+    );
+    assert.ok(result.ok, JSON.stringify(!result.ok && result));
+    assert.strictEqual(result.bytes.byteLength, bytes.byteLength);
+  },
+);

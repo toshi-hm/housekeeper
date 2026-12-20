@@ -20,14 +20,10 @@ interface ImageDb extends Pick<
 > {}
 
 export type ReplaceRecipeImageResult =
-  | { status: "ok"; imagePath: string }
-  | { status: "not_found" }
-  | { status: "conflict" };
+  { status: "ok"; imagePath: string } | { status: "not_found" } | { status: "conflict" };
 
 export type DeleteRecipeImageResult =
-  | { status: "ok"; deleted: boolean }
-  | { status: "not_found" }
-  | { status: "conflict" };
+  { status: "ok"; deleted: boolean } | { status: "not_found" } | { status: "conflict" };
 
 export const buildRecipeImagePath = (
   householdId: string,

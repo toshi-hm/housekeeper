@@ -291,33 +291,36 @@ Deno.test("menu-api - GET /menus returns the §3.1 days shape with ids and cooke
   assert.ok(!("planned_date" in recipe));
 });
 
-Deno.test("menu-api - PUT /menus imports with the token's household/user and default source", async () => {
-  const summaries: MenuRecipeSummary[] = [
-    { id: "r1", date: "2026-12-09", slot: "dinner", position: 0, name: "鮭の塩焼き" },
-    // 書き込んでいない枠（lunch）は返さない
-    { id: "r9", date: "2026-12-09", slot: "lunch", position: 0, name: "うどん" },
-    { id: "r2", date: "2026-12-09", slot: "dinner", position: 1, name: "味噌汁" },
-    { id: "r0", date: "2026-12-09", slot: "breakfast", position: 1, name: "納豆" },
-  ];
-  const { handler, calls } = await createFakeDb({ summaries });
-  const response = await handler(
-    request("/menus", { method: "PUT", body: JSON.stringify(validPayload) }),
-  );
-  assert.strictEqual(response.status, 200);
-  assert.deepStrictEqual(await json(response), {
-    imported: { days: 1, recipes: 2 },
-    linked: 1,
-    // 日付 → 朝昼夜 → 位置の順
-    recipes: [summaries[3], summaries[0], summaries[2]],
-  });
-  assert.deepStrictEqual(calls.listRecipeSummaries, [["household-1", ["2026-12-09"]]]);
-  assert.strictEqual(calls.importMenuPlan.length, 1);
-  const [householdId, userId, payload, source] = calls.importMenuPlan[0]!;
-  assert.strictEqual(householdId, "household-1");
-  assert.strictEqual(userId, "user-1");
-  assert.strictEqual(source, "Muse");
-  assert.strictEqual(payload.days[0]?.meals.dinner?.[0]?.name, "鮭の塩焼き");
-});
+Deno.test(
+  "menu-api - PUT /menus imports with the token's household/user and default source",
+  async () => {
+    const summaries: MenuRecipeSummary[] = [
+      { id: "r1", date: "2026-12-09", slot: "dinner", position: 0, name: "鮭の塩焼き" },
+      // 書き込んでいない枠（lunch）は返さない
+      { id: "r9", date: "2026-12-09", slot: "lunch", position: 0, name: "うどん" },
+      { id: "r2", date: "2026-12-09", slot: "dinner", position: 1, name: "味噌汁" },
+      { id: "r0", date: "2026-12-09", slot: "breakfast", position: 1, name: "納豆" },
+    ];
+    const { handler, calls } = await createFakeDb({ summaries });
+    const response = await handler(
+      request("/menus", { method: "PUT", body: JSON.stringify(validPayload) }),
+    );
+    assert.strictEqual(response.status, 200);
+    assert.deepStrictEqual(await json(response), {
+      imported: { days: 1, recipes: 2 },
+      linked: 1,
+      // 日付 → 朝昼夜 → 位置の順
+      recipes: [summaries[3], summaries[0], summaries[2]],
+    });
+    assert.deepStrictEqual(calls.listRecipeSummaries, [["household-1", ["2026-12-09"]]]);
+    assert.strictEqual(calls.importMenuPlan.length, 1);
+    const [householdId, userId, payload, source] = calls.importMenuPlan[0]!;
+    assert.strictEqual(householdId, "household-1");
+    assert.strictEqual(userId, "user-1");
+    assert.strictEqual(source, "Muse");
+    assert.strictEqual(payload.days[0]?.meals.dinner?.[0]?.name, "鮭の塩焼き");
+  },
+);
 
 Deno.test("menu-api - PUT /menus rejects invalid JSON and non-object bodies", async () => {
   const { handler, calls } = await createFakeDb();
@@ -463,65 +466,71 @@ Deno.test("menu-api - PUT /recipes/{id}/image stores a raw image body", async ()
   assert.deepStrictEqual(calls.removeRecipeImages, []);
 });
 
-Deno.test("menu-api - PUT /recipes/{id}/image accepts base64 JSON (data URL) and removes the old image", async () => {
-  const oldPath = `household-1/${RECIPE_ID}/11111111-1111-4111-8111-111111111111.jpg`;
-  const { handler, calls } = await createFakeDb({ recipeImages: { [RECIPE_ID]: oldPath } });
-  const response = await handler(
-    request(`/recipes/${RECIPE_ID}/image`, {
-      method: "PUT",
-      // 宣言は jpeg でも中身で判定する
-      body: JSON.stringify({ data: `data:image/jpeg;base64,${toBase64(PNG)}` }),
-      contentType: "application/json; charset=utf-8",
-    }),
-  );
-  assert.strictEqual(response.status, 200);
-  assert.strictEqual((await json(response)).content_type, "image/png");
-  const newPath = calls.uploadRecipeImage[0]![0];
-  assert.deepStrictEqual(calls.updateRecipeImagePath, [
-    ["household-1", RECIPE_ID, oldPath, newPath],
-  ]);
-  assert.deepStrictEqual(calls.removeRecipeImages, [[oldPath]]);
-});
+Deno.test(
+  "menu-api - PUT /recipes/{id}/image accepts base64 JSON (data URL) and removes the old image",
+  async () => {
+    const oldPath = `household-1/${RECIPE_ID}/11111111-1111-4111-8111-111111111111.jpg`;
+    const { handler, calls } = await createFakeDb({ recipeImages: { [RECIPE_ID]: oldPath } });
+    const response = await handler(
+      request(`/recipes/${RECIPE_ID}/image`, {
+        method: "PUT",
+        // 宣言は jpeg でも中身で判定する
+        body: JSON.stringify({ data: `data:image/jpeg;base64,${toBase64(PNG)}` }),
+        contentType: "application/json; charset=utf-8",
+      }),
+    );
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual((await json(response)).content_type, "image/png");
+    const newPath = calls.uploadRecipeImage[0]![0];
+    assert.deepStrictEqual(calls.updateRecipeImagePath, [
+      ["household-1", RECIPE_ID, oldPath, newPath],
+    ]);
+    assert.deepStrictEqual(calls.removeRecipeImages, [[oldPath]]);
+  },
+);
 
-Deno.test("menu-api - PUT /recipes/{id}/image rejects non-images, bad base64 and unknown content types", async () => {
-  const { handler, calls } = await createFakeDb({ recipeImages: { [RECIPE_ID]: null } });
-  const notImage = await handler(
-    request(`/recipes/${RECIPE_ID}/image`, {
-      method: "PUT",
-      body: new TextEncoder().encode("<svg></svg>"),
-      contentType: "image/png",
-    }),
-  );
-  assert.strictEqual(notImage.status, 415);
+Deno.test(
+  "menu-api - PUT /recipes/{id}/image rejects non-images, bad base64 and unknown content types",
+  async () => {
+    const { handler, calls } = await createFakeDb({ recipeImages: { [RECIPE_ID]: null } });
+    const notImage = await handler(
+      request(`/recipes/${RECIPE_ID}/image`, {
+        method: "PUT",
+        body: new TextEncoder().encode("<svg></svg>"),
+        contentType: "image/png",
+      }),
+    );
+    assert.strictEqual(notImage.status, 415);
 
-  const badBase64 = await handler(
-    request(`/recipes/${RECIPE_ID}/image`, {
-      method: "PUT",
-      body: JSON.stringify({ data: "%%%not base64%%%" }),
-      contentType: "application/json",
-    }),
-  );
-  assert.strictEqual(badBase64.status, 400);
+    const badBase64 = await handler(
+      request(`/recipes/${RECIPE_ID}/image`, {
+        method: "PUT",
+        body: JSON.stringify({ data: "%%%not base64%%%" }),
+        contentType: "application/json",
+      }),
+    );
+    assert.strictEqual(badBase64.status, 400);
 
-  const missingData = await handler(
-    request(`/recipes/${RECIPE_ID}/image`, {
-      method: "PUT",
-      body: JSON.stringify({ url: "https://example.com/a.png" }),
-      contentType: "application/json",
-    }),
-  );
-  assert.strictEqual(missingData.status, 400);
+    const missingData = await handler(
+      request(`/recipes/${RECIPE_ID}/image`, {
+        method: "PUT",
+        body: JSON.stringify({ url: "https://example.com/a.png" }),
+        contentType: "application/json",
+      }),
+    );
+    assert.strictEqual(missingData.status, 400);
 
-  const svg = await handler(
-    request(`/recipes/${RECIPE_ID}/image`, {
-      method: "PUT",
-      body: "<svg></svg>",
-      contentType: "image/svg+xml",
-    }),
-  );
-  assert.strictEqual(svg.status, 415);
-  assert.deepStrictEqual(calls.uploadRecipeImage, []);
-});
+    const svg = await handler(
+      request(`/recipes/${RECIPE_ID}/image`, {
+        method: "PUT",
+        body: "<svg></svg>",
+        contentType: "image/svg+xml",
+      }),
+    );
+    assert.strictEqual(svg.status, 415);
+    assert.deepStrictEqual(calls.uploadRecipeImage, []);
+  },
+);
 
 Deno.test("menu-api - PUT /recipes/{id}/image rejects images over 5MB with 413", async () => {
   const { handler, calls } = await createFakeDb({ recipeImages: { [RECIPE_ID]: null } });
@@ -534,40 +543,59 @@ Deno.test("menu-api - PUT /recipes/{id}/image rejects images over 5MB with 413",
   assert.deepStrictEqual(calls.uploadRecipeImage, []);
 });
 
-Deno.test("menu-api - PUT /recipes/{id}/image returns 404 for recipes outside the household", async () => {
-  const { handler, calls } = await createFakeDb({ recipeImages: {} });
-  const response = await handler(
-    request(`/recipes/${RECIPE_ID}/image`, { method: "PUT", body: PNG, contentType: "image/png" }),
-  );
-  assert.strictEqual(response.status, 404);
-  assert.deepStrictEqual(calls.uploadRecipeImage, []);
-});
+Deno.test(
+  "menu-api - PUT /recipes/{id}/image returns 404 for recipes outside the household",
+  async () => {
+    const { handler, calls } = await createFakeDb({ recipeImages: {} });
+    const response = await handler(
+      request(`/recipes/${RECIPE_ID}/image`, {
+        method: "PUT",
+        body: PNG,
+        contentType: "image/png",
+      }),
+    );
+    assert.strictEqual(response.status, 404);
+    assert.deepStrictEqual(calls.uploadRecipeImage, []);
+  },
+);
 
-Deno.test("menu-api - PUT /recipes/{id}/image returns 409 and removes the new object on conflict", async () => {
-  const { handler, calls } = await createFakeDb({
-    recipeImages: { [RECIPE_ID]: null },
-    imageConflict: true,
-  });
-  const response = await handler(
-    request(`/recipes/${RECIPE_ID}/image`, { method: "PUT", body: PNG, contentType: "image/png" }),
-  );
-  assert.strictEqual(response.status, 409);
-  const newPath = calls.uploadRecipeImage[0]![0];
-  assert.deepStrictEqual(calls.removeRecipeImages, [[newPath]]);
-});
+Deno.test(
+  "menu-api - PUT /recipes/{id}/image returns 409 and removes the new object on conflict",
+  async () => {
+    const { handler, calls } = await createFakeDb({
+      recipeImages: { [RECIPE_ID]: null },
+      imageConflict: true,
+    });
+    const response = await handler(
+      request(`/recipes/${RECIPE_ID}/image`, {
+        method: "PUT",
+        body: PNG,
+        contentType: "image/png",
+      }),
+    );
+    assert.strictEqual(response.status, 409);
+    const newPath = calls.uploadRecipeImage[0]![0];
+    assert.deepStrictEqual(calls.removeRecipeImages, [[newPath]]);
+  },
+);
 
-Deno.test("menu-api - DELETE /recipes/{id}/image clears the path, then removes the object", async () => {
-  const oldPath = `household-1/${RECIPE_ID}/11111111-1111-4111-8111-111111111111.webp`;
-  const { handler, calls } = await createFakeDb({ recipeImages: { [RECIPE_ID]: oldPath } });
-  const response = await handler(request(`/recipes/${RECIPE_ID}/image`, { method: "DELETE" }));
-  assert.strictEqual(response.status, 200);
-  assert.deepStrictEqual(await json(response), { deleted: true });
-  assert.deepStrictEqual(calls.updateRecipeImagePath, [["household-1", RECIPE_ID, oldPath, null]]);
-  assert.deepStrictEqual(calls.removeRecipeImages, [[oldPath]]);
+Deno.test(
+  "menu-api - DELETE /recipes/{id}/image clears the path, then removes the object",
+  async () => {
+    const oldPath = `household-1/${RECIPE_ID}/11111111-1111-4111-8111-111111111111.webp`;
+    const { handler, calls } = await createFakeDb({ recipeImages: { [RECIPE_ID]: oldPath } });
+    const response = await handler(request(`/recipes/${RECIPE_ID}/image`, { method: "DELETE" }));
+    assert.strictEqual(response.status, 200);
+    assert.deepStrictEqual(await json(response), { deleted: true });
+    assert.deepStrictEqual(calls.updateRecipeImagePath, [
+      ["household-1", RECIPE_ID, oldPath, null],
+    ]);
+    assert.deepStrictEqual(calls.removeRecipeImages, [[oldPath]]);
 
-  const again = await handler(request(`/recipes/${RECIPE_ID}/image`, { method: "DELETE" }));
-  assert.deepStrictEqual(await json(again), { deleted: false });
-});
+    const again = await handler(request(`/recipes/${RECIPE_ID}/image`, { method: "DELETE" }));
+    assert.deepStrictEqual(await json(again), { deleted: false });
+  },
+);
 
 Deno.test("menu-api - /recipes/{id}/image allows only PUT and DELETE", async () => {
   const { handler } = await createFakeDb({ recipeImages: { [RECIPE_ID]: null } });
@@ -593,15 +621,18 @@ Deno.test("groupMenusByDay - groups by date and slot, keeping order", () => {
   );
 });
 
-Deno.test("menu-api - PUT /menus still returns 200 (without recipes) when listing recipes fails", async () => {
-  const { handler, calls } = await createFakeDb({ summaries: new Error("network") });
-  const response = await handler(
-    request("/menus", { method: "PUT", body: JSON.stringify(validPayload) }),
-  );
-  assert.strictEqual(response.status, 200);
-  assert.deepStrictEqual(await json(response), {
-    imported: { days: 1, recipes: 2 },
-    linked: 1,
-  });
-  assert.strictEqual(calls.importMenuPlan.length, 1);
-});
+Deno.test(
+  "menu-api - PUT /menus still returns 200 (without recipes) when listing recipes fails",
+  async () => {
+    const { handler, calls } = await createFakeDb({ summaries: new Error("network") });
+    const response = await handler(
+      request("/menus", { method: "PUT", body: JSON.stringify(validPayload) }),
+    );
+    assert.strictEqual(response.status, 200);
+    assert.deepStrictEqual(await json(response), {
+      imported: { days: 1, recipes: 2 },
+      linked: 1,
+    });
+    assert.strictEqual(calls.importMenuPlan.length, 1);
+  },
+);

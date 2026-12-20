@@ -28,12 +28,15 @@ Deno.test("validateCertChain - returns null for an empty chain", () => {
   assert.strictEqual(validateCertChain([]), null);
 });
 
-Deno.test("validateCertChain - rejects a chain whose leaf does not cover echo-api.amazon.com", () => {
-  // The pinned root CAs are not issued for echo-api.amazon.com, so using one
-  // as the "leaf" must fail the hostname check regardless of trust anchor logic.
-  const chain = parseCertChain(TRUSTED_ROOT_PEMS[0]);
-  assert.strictEqual(validateCertChain(chain), null);
-});
+Deno.test(
+  "validateCertChain - rejects a chain whose leaf does not cover echo-api.amazon.com",
+  () => {
+    // The pinned root CAs are not issued for echo-api.amazon.com, so using one
+    // as the "leaf" must fail the hostname check regardless of trust anchor logic.
+    const chain = parseCertChain(TRUSTED_ROOT_PEMS[0]);
+    assert.strictEqual(validateCertChain(chain), null);
+  },
+);
 
 Deno.test("validateCertChain - rejects a chain that does not terminate at a trusted root", () => {
   // Two unrelated self-signed roots concatenated: chain[0] was not issued by

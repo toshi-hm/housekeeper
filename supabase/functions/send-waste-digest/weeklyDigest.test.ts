@@ -33,23 +33,32 @@ Deno.test("computeWeeklyWasteDigest - computes week-over-week percentage and top
   ]);
 });
 
-Deno.test("computeWeeklyWasteDigest - a no-waste target week returns 0 with a defined comparison", () => {
-  const items = [
-    { name: "卵", deleted_at: "2026-08-25T00:00:00Z" },
-    { name: "牛乳", deleted_at: "2026-08-26T00:00:00Z" },
-  ];
-  const result = computeWeeklyWasteDigest(items, now);
-  assert.strictEqual(result.currentWeekCount, 0);
-  assert.strictEqual(result.previousWeekCount, 2);
-  assert.strictEqual(result.changePercent, -100);
-  assert.deepStrictEqual(result.topWasted, []);
-});
+Deno.test(
+  "computeWeeklyWasteDigest - a no-waste target week returns 0 with a defined comparison",
+  () => {
+    const items = [
+      { name: "卵", deleted_at: "2026-08-25T00:00:00Z" },
+      { name: "牛乳", deleted_at: "2026-08-26T00:00:00Z" },
+    ];
+    const result = computeWeeklyWasteDigest(items, now);
+    assert.strictEqual(result.currentWeekCount, 0);
+    assert.strictEqual(result.previousWeekCount, 2);
+    assert.strictEqual(result.changePercent, -100);
+    assert.deepStrictEqual(result.topWasted, []);
+  },
+);
 
-Deno.test("targetWeekStartDateString - resolves the Monday that starts the completed target week", () => {
-  assert.strictEqual(targetWeekStartDateString(now), "2026-08-31");
-});
+Deno.test(
+  "targetWeekStartDateString - resolves the Monday that starts the completed target week",
+  () => {
+    assert.strictEqual(targetWeekStartDateString(now), "2026-08-31");
+  },
+);
 
-Deno.test("targetWeekStartDateString - is stable across any day within the same current week", () => {
-  const midweek = new Date("2026-09-10T23:00:00Z"); // Thursday, same week as `now`
-  assert.strictEqual(targetWeekStartDateString(midweek), "2026-08-31");
-});
+Deno.test(
+  "targetWeekStartDateString - is stable across any day within the same current week",
+  () => {
+    const midweek = new Date("2026-09-10T23:00:00Z"); // Thursday, same week as `now`
+    assert.strictEqual(targetWeekStartDateString(midweek), "2026-08-31");
+  },
+);

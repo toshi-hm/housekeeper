@@ -112,148 +112,162 @@ Deno.test("fetchRecipeSuggestions does not call Rakuten without the existing App
   assert.strictEqual(fetchCalled, false);
 });
 
-Deno.test("fetchRecipeSuggestions clearly reports a missing access key before any API call", async () => {
-  let fetchCalled = false;
-  const fetchImpl = (() => {
-    fetchCalled = true;
-    return Promise.resolve(new Response("{}", { status: 200 }));
-  }) as typeof fetch;
+Deno.test(
+  "fetchRecipeSuggestions clearly reports a missing access key before any API call",
+  async () => {
+    let fetchCalled = false;
+    const fetchImpl = (() => {
+      fetchCalled = true;
+      return Promise.resolve(new Response("{}", { status: 200 }));
+    }) as typeof fetch;
 
-  const result = await fetchRecipeSuggestions(["牛乳"], {
-    apiKey: credentials.apiKey,
-    accessKey: undefined,
-    fetchImpl,
-  });
+    const result = await fetchRecipeSuggestions(["牛乳"], {
+      apiKey: credentials.apiKey,
+      accessKey: undefined,
+      fetchImpl,
+    });
 
-  assert.deepStrictEqual(result, { kind: "missing_access_key" });
-  assert.strictEqual(fetchCalled, false);
-});
+    assert.deepStrictEqual(result, { kind: "missing_access_key" });
+    assert.strictEqual(fetchCalled, false);
+  },
+);
 
-Deno.test("fetchRecipeSuggestions short-circuits with valid credentials and no item names", async () => {
-  let fetchCalled = false;
-  const fetchImpl = (() => {
-    fetchCalled = true;
-    return Promise.resolve(new Response("{}", { status: 200 }));
-  }) as typeof fetch;
+Deno.test(
+  "fetchRecipeSuggestions short-circuits with valid credentials and no item names",
+  async () => {
+    let fetchCalled = false;
+    const fetchImpl = (() => {
+      fetchCalled = true;
+      return Promise.resolve(new Response("{}", { status: 200 }));
+    }) as typeof fetch;
 
-  const result = await fetchRecipeSuggestions([], { ...credentials, fetchImpl });
+    const result = await fetchRecipeSuggestions([], { ...credentials, fetchImpl });
 
-  assert.deepStrictEqual(result, { kind: "ok", recipes: [] });
-  assert.strictEqual(fetchCalled, false);
-});
+    assert.deepStrictEqual(result, { kind: "ok", recipes: [] });
+    assert.strictEqual(fetchCalled, false);
+  },
+);
 
-Deno.test("fetchRecipeSuggestions requests matching category rankings and filters materials locally", async () => {
-  const requestedUrls: URL[] = [];
-  const requestHeaders: Headers[] = [];
-  const fetchImpl = ((input: string | URL | Request, init?: RequestInit) => {
-    const requestUrl = new URL(input instanceof Request ? input.url : input);
-    requestedUrls.push(requestUrl);
-    requestHeaders.push(new Headers(init?.headers));
+Deno.test(
+  "fetchRecipeSuggestions requests matching category rankings and filters materials locally",
+  async () => {
+    const requestedUrls: URL[] = [];
+    const requestHeaders: Headers[] = [];
+    const fetchImpl = ((input: string | URL | Request, init?: RequestInit) => {
+      const requestUrl = new URL(input instanceof Request ? input.url : input);
+      requestedUrls.push(requestUrl);
+      requestHeaders.push(new Headers(init?.headers));
 
-    if (requestUrl.pathname === "/list") {
-      return Promise.resolve(
-        Response.json({
-          result: {
-            large: [
-              {
-                categoryId: "10",
-                categoryName: "牛乳・乳製品",
-                medium: [{ categoryId: "10-1", categoryName: "たまご", small: [] }],
-              },
-            ],
-          },
-        }),
-      );
-    }
-
-    const categoryId = requestUrl.searchParams.get("categoryId");
-    return Promise.resolve(
-      Response.json({
-        result:
-          categoryId === "10"
-            ? [
+      if (requestUrl.pathname === "/list") {
+        return Promise.resolve(
+          Response.json({
+            result: {
+              large: [
                 {
-                  recipeId: 1,
-                  recipeTitle: "牛乳プリン",
-                  recipeUrl: "https://recipe.rakuten.co.jp/recipe/1/",
-                  recipeMaterial: ["牛乳", "砂糖"],
-                },
-                {
-                  recipeId: 2,
-                  recipeTitle: "別の人気料理",
-                  recipeUrl: "https://recipe.rakuten.co.jp/recipe/2/",
-                  recipeMaterial: ["小麦粉", "水"],
-                },
-              ]
-            : [
-                {
-                  recipeId: 3,
-                  recipeTitle: "たまご料理",
-                  recipeUrl: "https://recipe.rakuten.co.jp/recipe/3/",
-                  recipeMaterial: ["卵", "しょうゆ"],
+                  categoryId: "10",
+                  categoryName: "牛乳・乳製品",
+                  medium: [{ categoryId: "10-1", categoryName: "たまご", small: [] }],
                 },
               ],
-      }),
+            },
+          }),
+        );
+      }
+
+      const categoryId = requestUrl.searchParams.get("categoryId");
+      return Promise.resolve(
+        Response.json({
+          result:
+            categoryId === "10"
+              ? [
+                  {
+                    recipeId: 1,
+                    recipeTitle: "牛乳プリン",
+                    recipeUrl: "https://recipe.rakuten.co.jp/recipe/1/",
+                    recipeMaterial: ["牛乳", "砂糖"],
+                  },
+                  {
+                    recipeId: 2,
+                    recipeTitle: "別の人気料理",
+                    recipeUrl: "https://recipe.rakuten.co.jp/recipe/2/",
+                    recipeMaterial: ["小麦粉", "水"],
+                  },
+                ]
+              : [
+                  {
+                    recipeId: 3,
+                    recipeTitle: "たまご料理",
+                    recipeUrl: "https://recipe.rakuten.co.jp/recipe/3/",
+                    recipeMaterial: ["卵", "しょうゆ"],
+                  },
+                ],
+        }),
+      );
+    }) as typeof fetch;
+
+    const result = await fetchRecipeSuggestions(["牛乳 1L", "卵"], {
+      ...credentials,
+      fetchImpl,
+      categoryListUrl: "https://example.test/list",
+      rankingUrl: "https://example.test/ranking",
+    });
+
+    assert.deepStrictEqual(result, {
+      kind: "ok",
+      recipes: [
+        {
+          id: "3",
+          title: "たまご料理",
+          url: "https://recipe.rakuten.co.jp/recipe/3/",
+          imageUrl: null,
+        },
+        {
+          id: "1",
+          title: "牛乳プリン",
+          url: "https://recipe.rakuten.co.jp/recipe/1/",
+          imageUrl: null,
+        },
+      ],
+    });
+    assert.strictEqual(requestedUrls.length, 3);
+    assert.strictEqual(requestedUrls[0]?.searchParams.get("applicationId"), credentials.apiKey);
+    assert.strictEqual(requestedUrls[0]?.searchParams.has("keyword"), false);
+    assert.deepStrictEqual(
+      requestedUrls.slice(1).map((url) => url.searchParams.get("categoryId")),
+      ["10-1", "10"],
     );
-  }) as typeof fetch;
-
-  const result = await fetchRecipeSuggestions(["牛乳 1L", "卵"], {
-    ...credentials,
-    fetchImpl,
-    categoryListUrl: "https://example.test/list",
-    rankingUrl: "https://example.test/ranking",
-  });
-
-  assert.deepStrictEqual(result, {
-    kind: "ok",
-    recipes: [
-      {
-        id: "3",
-        title: "たまご料理",
-        url: "https://recipe.rakuten.co.jp/recipe/3/",
-        imageUrl: null,
-      },
-      {
-        id: "1",
-        title: "牛乳プリン",
-        url: "https://recipe.rakuten.co.jp/recipe/1/",
-        imageUrl: null,
-      },
-    ],
-  });
-  assert.strictEqual(requestedUrls.length, 3);
-  assert.strictEqual(requestedUrls[0]?.searchParams.get("applicationId"), credentials.apiKey);
-  assert.strictEqual(requestedUrls[0]?.searchParams.has("keyword"), false);
-  assert.deepStrictEqual(
-    requestedUrls.slice(1).map((url) => url.searchParams.get("categoryId")),
-    ["10-1", "10"],
-  );
-  assert.ok(requestHeaders.every((headers) => headers.get("accessKey") === credentials.accessKey));
-});
-
-Deno.test("fetchRecipeSuggestions falls back to overall ranking when category names do not match", async () => {
-  const requestedUrls: URL[] = [];
-  const fetchImpl = ((input: string | URL | Request) => {
-    const requestUrl = new URL(input instanceof Request ? input.url : input);
-    requestedUrls.push(requestUrl);
-    return Promise.resolve(
-      requestUrl.pathname === "/list"
-        ? Response.json({ result: { large: [{ categoryId: "10", categoryName: "肉料理" }] } })
-        : Response.json({ result: [] }),
+    assert.ok(
+      requestHeaders.every((headers) => headers.get("accessKey") === credentials.accessKey),
     );
-  }) as typeof fetch;
+  },
+);
 
-  const result = await fetchRecipeSuggestions(["牛乳"], {
-    ...credentials,
-    fetchImpl,
-    categoryListUrl: "https://example.test/list",
-    rankingUrl: "https://example.test/ranking",
-  });
+Deno.test(
+  "fetchRecipeSuggestions falls back to overall ranking when category names do not match",
+  async () => {
+    const requestedUrls: URL[] = [];
+    const fetchImpl = ((input: string | URL | Request) => {
+      const requestUrl = new URL(input instanceof Request ? input.url : input);
+      requestedUrls.push(requestUrl);
+      return Promise.resolve(
+        requestUrl.pathname === "/list"
+          ? Response.json({ result: { large: [{ categoryId: "10", categoryName: "肉料理" }] } })
+          : Response.json({ result: [] }),
+      );
+    }) as typeof fetch;
 
-  assert.deepStrictEqual(result, { kind: "ok", recipes: [] });
-  assert.strictEqual(requestedUrls.length, 2);
-  assert.strictEqual(requestedUrls[1]?.searchParams.has("categoryId"), false);
-});
+    const result = await fetchRecipeSuggestions(["牛乳"], {
+      ...credentials,
+      fetchImpl,
+      categoryListUrl: "https://example.test/list",
+      rankingUrl: "https://example.test/ranking",
+    });
+
+    assert.deepStrictEqual(result, { kind: "ok", recipes: [] });
+    assert.strictEqual(requestedUrls.length, 2);
+    assert.strictEqual(requestedUrls[1]?.searchParams.has("categoryId"), false);
+  },
+);
 
 Deno.test("fetchRecipeSuggestions degrades to an error result on an API error", async () => {
   const fetchImpl = (() =>

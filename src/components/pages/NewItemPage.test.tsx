@@ -286,8 +286,7 @@ describe("NewItemPage - location suggestion wiring (#814)", () => {
     // while formatting/diffing the call — read the one prop we care about
     // directly from the mock's recorded call args instead.
     const lastCallProps = itemFormSpy.mock.calls.at(-1)?.[0] as
-      | { enableLocationSuggestion?: boolean }
-      | undefined;
+      { enableLocationSuggestion?: boolean } | undefined;
     expect(lastCallProps?.enableLocationSuggestion).toBe(true);
   });
 });
@@ -321,8 +320,7 @@ describe("NewItemPage - clone carries item_type (#929 follow-up)", () => {
     render(<NewItemPage cloneFrom="item-1" />, { wrapper: Wrapper });
 
     const lastCallProps = itemFormSpy.mock.calls.at(-1)?.[0] as
-      | { defaultValues?: { item_type?: string | null } }
-      | undefined;
+      { defaultValues?: { item_type?: string | null } } | undefined;
     expect(lastCallProps?.defaultValues?.item_type).toBe("daily_goods");
   });
 
@@ -335,8 +333,7 @@ describe("NewItemPage - clone carries item_type (#929 follow-up)", () => {
     render(<NewItemPage cloneFrom="item-1" />, { wrapper: Wrapper });
 
     const lastCallProps = itemFormSpy.mock.calls.at(-1)?.[0] as
-      | { defaultValues?: { item_type?: string | null } }
-      | undefined;
+      { defaultValues?: { item_type?: string | null } } | undefined;
     expect(lastCallProps?.defaultValues?.item_type).toBeNull();
   });
 });

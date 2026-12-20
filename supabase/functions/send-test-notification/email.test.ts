@@ -24,7 +24,10 @@ Deno.test("sendTestEmail - returns error on non-2xx", async () => {
   assert.deepStrictEqual(result, { sent: false, error: "Failed to send test email" });
 });
 
-Deno.test("sendTestEmail - returns error instead of throwing when fetch rejects (#1135)", async () => {
-  const result = await sendTestEmail(params, () => Promise.reject(new TypeError("network down")));
-  assert.deepStrictEqual(result, { sent: false, error: "Failed to send test email" });
-});
+Deno.test(
+  "sendTestEmail - returns error instead of throwing when fetch rejects (#1135)",
+  async () => {
+    const result = await sendTestEmail(params, () => Promise.reject(new TypeError("network down")));
+    assert.deepStrictEqual(result, { sent: false, error: "Failed to send test email" });
+  },
+);

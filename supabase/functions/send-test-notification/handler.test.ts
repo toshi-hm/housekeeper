@@ -12,9 +12,12 @@ Deno.test("send-test-notification handler - rejects unsupported methods", async 
   assert.strictEqual(response.status, 405);
 });
 
-Deno.test("send-test-notification handler - rejects requests without an Authorization header", async () => {
-  const response = await handler(new Request("https://example.test", { method: "POST" }));
-  assert.strictEqual(response.status, 401);
-  const body = (await response.json()) as { error: string };
-  assert.strictEqual(body.error, "Unauthorized");
-});
+Deno.test(
+  "send-test-notification handler - rejects requests without an Authorization header",
+  async () => {
+    const response = await handler(new Request("https://example.test", { method: "POST" }));
+    assert.strictEqual(response.status, 401);
+    const body = (await response.json()) as { error: string };
+    assert.strictEqual(body.error, "Unauthorized");
+  },
+);

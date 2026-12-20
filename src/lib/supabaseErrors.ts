@@ -135,13 +135,7 @@ export const isPermanentReplayError = (error: unknown): boolean => {
  * {@link getErrorDetail} の詳細を添えて「何のエラーか」を画面に残す。
  */
 export type SaveErrorKind =
-  | "network"
-  | "auth"
-  | "schemaMismatch"
-  | "permission"
-  | "invalidInput"
-  | "duplicate"
-  | "unknown";
+  "network" | "auth" | "schemaMismatch" | "permission" | "invalidInput" | "duplicate" | "unknown";
 
 const PERMISSION_CODES = new Set(["42501", "PGRST301", "PGRST302"]);
 const INVALID_INPUT_CODES = new Set([

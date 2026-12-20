@@ -77,33 +77,36 @@ const hasEq = (calls: Call[], table: string, column: string, value: unknown) =>
     (c) => c.table === table && c.method === "eq" && c.args[0] === column && c.args[1] === value,
   );
 
-Deno.test("listInventory - household filter, excludes archived, maps remaining quantity", async () => {
-  const { client, calls } = createFakeClient({
-    table: {
-      data: [
-        {
-          id: "i1",
-          name: "牛乳",
-          units: 2,
-          content_amount: 1000,
-          content_unit: "mL",
-          opened_remaining: 300,
-          expiry_date: null,
-          item_type: "food",
-        },
-      ],
-      error: null,
-    },
-  });
-  const items = await createSupabaseMenuApiDb(client).listInventory("hh-1");
-  assert.ok(hasEq(calls, "items", "household_id", "hh-1"));
-  assert.ok(
-    calls.some((c) => c.method === "is" && c.args[0] === "deleted_at" && c.args[1] === null),
-  );
-  assert.deepStrictEqual(items, [
-    { id: "i1", name: "牛乳", quantity: 1300, unit: "mL", expiry_date: null, item_type: "food" },
-  ]);
-});
+Deno.test(
+  "listInventory - household filter, excludes archived, maps remaining quantity",
+  async () => {
+    const { client, calls } = createFakeClient({
+      table: {
+        data: [
+          {
+            id: "i1",
+            name: "牛乳",
+            units: 2,
+            content_amount: 1000,
+            content_unit: "mL",
+            opened_remaining: 300,
+            expiry_date: null,
+            item_type: "food",
+          },
+        ],
+        error: null,
+      },
+    });
+    const items = await createSupabaseMenuApiDb(client).listInventory("hh-1");
+    assert.ok(hasEq(calls, "items", "household_id", "hh-1"));
+    assert.ok(
+      calls.some((c) => c.method === "is" && c.args[0] === "deleted_at" && c.args[1] === null),
+    );
+    assert.deepStrictEqual(items, [
+      { id: "i1", name: "牛乳", quantity: 1300, unit: "mL", expiry_date: null, item_type: "food" },
+    ]);
+  },
+);
 
 Deno.test("listMenus - household filter and date range", async () => {
   const { client, calls } = createFakeClient({
@@ -293,29 +296,32 @@ Deno.test("listMenus - has_image reflects image_path without exposing it", async
   assert.ok(calls.some((c) => c.method === "select" && String(c.args[0]).includes("image_path")));
 });
 
-Deno.test("listRecipeSummaries - household filter and dates, no query for empty dates", async () => {
-  const { client, calls } = createFakeClient({
-    table: {
-      data: [
-        { id: "r1", planned_date: "2026-12-09", meal_slot: "dinner", position: 0, name: "鮭" },
-      ],
-      error: null,
-    },
-  });
-  const db = createSupabaseMenuApiDb(client);
-  assert.deepStrictEqual(await db.listRecipeSummaries("hh-1", ["2026-12-09"]), [
-    { id: "r1", date: "2026-12-09", slot: "dinner", position: 0, name: "鮭" },
-  ]);
-  assert.ok(hasEq(calls, "menu_recipes", "household_id", "hh-1"));
-  assert.ok(
-    calls.some(
-      (c) => c.method === "in" && c.args[0] === "planned_date" && Array.isArray(c.args[1]),
-    ),
-  );
-  const before = calls.length;
-  assert.deepStrictEqual(await db.listRecipeSummaries("hh-1", []), []);
-  assert.strictEqual(calls.length, before);
-});
+Deno.test(
+  "listRecipeSummaries - household filter and dates, no query for empty dates",
+  async () => {
+    const { client, calls } = createFakeClient({
+      table: {
+        data: [
+          { id: "r1", planned_date: "2026-12-09", meal_slot: "dinner", position: 0, name: "鮭" },
+        ],
+        error: null,
+      },
+    });
+    const db = createSupabaseMenuApiDb(client);
+    assert.deepStrictEqual(await db.listRecipeSummaries("hh-1", ["2026-12-09"]), [
+      { id: "r1", date: "2026-12-09", slot: "dinner", position: 0, name: "鮭" },
+    ]);
+    assert.ok(hasEq(calls, "menu_recipes", "household_id", "hh-1"));
+    assert.ok(
+      calls.some(
+        (c) => c.method === "in" && c.args[0] === "planned_date" && Array.isArray(c.args[1]),
+      ),
+    );
+    const before = calls.length;
+    assert.deepStrictEqual(await db.listRecipeSummaries("hh-1", []), []);
+    assert.strictEqual(calls.length, before);
+  },
+);
 
 Deno.test("getRecipeImagePath - household filter, null when the recipe is missing", async () => {
   const found = createFakeClient({ table: { data: { image_path: "hh-1/r1/a.png" }, error: null } });

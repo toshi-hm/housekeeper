@@ -52,9 +52,7 @@ const badRequest = (error: string, issues: ValidationIssue[] = []): Response =>
 type RouteName = "inventory" | "menus" | "recipeImage";
 
 export type Route =
-  | { name: "inventory" }
-  | { name: "menus" }
-  | { name: "recipeImage"; recipeId: string };
+  { name: "inventory" } | { name: "menus" } | { name: "recipeImage"; recipeId: string };
 
 const ALLOWED_METHODS: Record<RouteName, readonly string[]> = {
   inventory: ["GET"],
