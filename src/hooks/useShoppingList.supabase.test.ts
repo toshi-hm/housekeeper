@@ -95,6 +95,7 @@ mock.module("@/lib/requireOnline", () => ({
 const { purchaseShoppingItem, requireAuthenticatedUser, restoreShoppingItem, upsertShoppingItem } =
   await import("@/hooks/useShoppingList");
 const { ConcurrentUpdateError } = await import("@/lib/requireOnline");
+const { purchaseLotIdFor } = await import("@/lib/deterministicId");
 
 const makeFormValues = (overrides: Partial<ItemFormValues> = {}): ItemFormValues => ({
   name: "テスト商品",
@@ -931,6 +932,55 @@ describe("purchaseShoppingItem (新規アイテム作成パスの RLS 違反防�
           "created_item_id" in c.args[0] &&
           !("status" in c.args[0]),
       ),
+    ).toBe(true);
+  });
+});
+
+describe("purchaseShoppingItem (#1404: 既存アイテムへの統合でロットを二重に作らない)", () => {
+  const setupLinkedPurchase = (lotResponses: SupabaseResponse[]) => {
+    responseQueues.shopping_list_items = [
+      { data: { linked_item_id: "item-1", created_item_id: null }, error: null }, // shoppingRowForLink
+      { data: null, error: null }, // reserve created_item_id update
+      { data: null, error: null }, // markShoppingItemPurchased
+    ];
+    responseQueues.items = [
+      { data: { id: "item-1", name: "牛乳" }, error: null }, // linkedActiveItem
+      { data: { content_amount: 1 }, error: null },
+      { data: null, error: null },
+    ];
+    // 最後は syncItemAggregate のロット取得
+    responseQueues.item_lots = [...lotResponses, { data: [], error: null }];
+  };
+
+  test("統合先へのロットは、買い物行とアイテムから決まる ID で insert する", async () => {
+    setupLinkedPurchase([{ data: { id: "lot-1" }, error: null }]);
+
+    await purchaseShoppingItem({ shoppingItemId: "shopping-1", itemValues: makeFormValues() });
+
+    const lotInsert = callLog.find((c) => c.table === "item_lots" && c.method === "insert");
+    expect(lotInsert?.args[0]).toMatchObject({
+      id: await purchaseLotIdFor("shopping-1", "item-1"),
+      item_id: "item-1",
+    });
+  });
+
+  test("再送で同じ ID のロットが既にあれば（23505）新しく作らず、購入確定を続ける", async () => {
+    setupLinkedPurchase([
+      { data: null, error: { code: "23505", message: "duplicate key" } }, // insert
+      { data: { id: "lot-existing" }, error: null }, // 既存ロットの読み直し
+    ]);
+
+    const result = await purchaseShoppingItem({
+      shoppingItemId: "shopping-1",
+      itemValues: makeFormValues(),
+    });
+
+    expect(result).toMatchObject({ id: "item-1", _stacked: true });
+    expect(callLog.filter((c) => c.table === "item_lots" && c.method === "insert")).toHaveLength(1);
+    // 既存ロットを ID で読み直している
+    const lotId = await purchaseLotIdFor("shopping-1", "item-1");
+    expect(
+      callLog.some((c) => c.table === "item_lots" && c.method === "eq" && c.args[1] === lotId),
     ).toBe(true);
   });
 });
