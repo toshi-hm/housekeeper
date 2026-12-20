@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { createLot, LOTS_KEY, reviveSoftDeletedItem, syncItemAggregate } from "@/hooks/useItemLots";
 import { normalizeCreateValues, normalizeUpdateValues } from "@/hooks/useItems";
 import { PURCHASE_HISTORY_KEY } from "@/hooks/usePurchaseHistory";
-import { purchaseItemIdFor } from "@/lib/deterministicId";
+import { purchaseItemIdFor, purchaseLotIdFor } from "@/lib/deterministicId";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
 import { supabase } from "@/lib/supabase";
@@ -369,7 +369,9 @@ const reserveAndCreateLot = async (
   lot: ReturnType<typeof lotValuesFromForm>,
 ): Promise<void> => {
   if (alreadyReservedItemId === targetItemId) return;
-  await createLot(userId, targetItemId, lot);
+  // #1404: ロット作成と予約の間で通信が切れてキューから再送されても、決まった ID で
+  // 作るため二重にならない。
+  await createLot(userId, targetItemId, lot, await purchaseLotIdFor(shoppingItemId, targetItemId));
   const { error: reserveError } = await supabase
     .from("shopping_list_items")
     .update({ created_item_id: targetItemId })
