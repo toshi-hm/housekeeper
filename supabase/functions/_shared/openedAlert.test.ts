@@ -8,22 +8,31 @@ import {
 
 const daysAgo = (days: number): string => new Date(Date.now() - days * 86400000).toISOString();
 
-Deno.test("resolveOpenedAlertThresholdDays (#967) - アイテム個別の上書きがカテゴリ既定より優先される", () => {
-  assert.strictEqual(
-    resolveOpenedAlertThresholdDays({ days_use_after_opening: 5 }, { days_use_after_opening: 30 }),
-    5,
-  );
-});
+Deno.test(
+  "resolveOpenedAlertThresholdDays (#967) - アイテム個別の上書きがカテゴリ既定より優先される",
+  () => {
+    assert.strictEqual(
+      resolveOpenedAlertThresholdDays(
+        { days_use_after_opening: 5 },
+        { days_use_after_opening: 30 },
+      ),
+      5,
+    );
+  },
+);
 
-Deno.test("resolveOpenedAlertThresholdDays (#967) - アイテム個別が未設定ならカテゴリ既定にフォールバックする", () => {
-  assert.strictEqual(
-    resolveOpenedAlertThresholdDays(
-      { days_use_after_opening: null },
-      { days_use_after_opening: 14 },
-    ),
-    14,
-  );
-});
+Deno.test(
+  "resolveOpenedAlertThresholdDays (#967) - アイテム個別が未設定ならカテゴリ既定にフォールバックする",
+  () => {
+    assert.strictEqual(
+      resolveOpenedAlertThresholdDays(
+        { days_use_after_opening: null },
+        { days_use_after_opening: 14 },
+      ),
+      14,
+    );
+  },
+);
 
 Deno.test("resolveOpenedAlertThresholdDays (#967) - どちらも未設定ならnullを返す", () => {
   assert.strictEqual(

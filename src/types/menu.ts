@@ -153,8 +153,7 @@ const toMenuImportIssues = (error: z.ZodError): MenuImportIssue[] =>
   }));
 
 export type MenuImportParseResult =
-  | { success: true; data: MenuImportPayload }
-  | { success: false; issues: MenuImportIssue[] };
+  { success: true; data: MenuImportPayload } | { success: false; issues: MenuImportIssue[] };
 
 /** 取り込み画面用: JSON 文字列を解析して検証する。JSON として不正なら path は空文字。 */
 export const parseMenuImportJson = (text: string): MenuImportParseResult => {

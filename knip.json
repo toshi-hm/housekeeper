@@ -12,6 +12,7 @@
   ],
   "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts"],
   "ignoreDependencies": [
+    "eslint-plugin-simple-import-sort",
     "tailwindcss",
     "i18next-parser",
     "@stryker-mutator/command-runner",

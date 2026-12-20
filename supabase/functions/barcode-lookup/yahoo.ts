@@ -25,9 +25,7 @@ interface YahooShoppingResponse {
 }
 
 export type YahooLookupResult =
-  | { kind: "ok"; product: YahooProduct | null }
-  | { kind: "timeout" }
-  | { kind: "error" };
+  { kind: "ok"; product: YahooProduct | null } | { kind: "timeout" } | { kind: "error" };
 
 const YAHOO_SHOPPING_API_TIMEOUT_MS = 8000;
 

@@ -89,6 +89,4 @@ export interface GeminiChatResult {
 
 // Discriminated union for Gemini query results.
 export type GeminiResult =
-  | { kind: "ok"; data: GeminiChatResult }
-  | { kind: "timeout" }
-  | { kind: "error" };
+  { kind: "ok"; data: GeminiChatResult } | { kind: "timeout" } | { kind: "error" };

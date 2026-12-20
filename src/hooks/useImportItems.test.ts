@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-import * as useItemLotsModule from "@/hooks/useItemLots";
 import type { ImportItemInput } from "@/lib/export";
 
 interface RpcResponse {
@@ -10,9 +9,33 @@ interface RpcResponse {
 
 let rpcResponse: RpcResponse = { data: [], error: null };
 const rpcMock = mock(() => Promise.resolve(rpcResponse));
+let failedItemId: string | null = null;
+let updatedItemIds: string[] = [];
+// Exercise the actual resync through its I/O boundary. Spying on its ESM export
+// depends on whether another test has already imported and restored that module.
+const lotReadMock = mock((_column: string, itemId: string) =>
+  Promise.resolve({
+    data: [],
+    error: itemId === failedItemId ? new Error("sync failed") : null,
+  }),
+);
+const fromMock = mock((table: string) => ({
+  select: () => ({
+    eq:
+      table === "item_lots"
+        ? lotReadMock
+        : () => ({ single: async () => ({ data: { content_amount: 1000 }, error: null }) }),
+  }),
+  update: () => ({
+    eq: async (_column: string, itemId: string) => {
+      updatedItemIds.push(itemId);
+      return { error: null };
+    },
+  }),
+}));
 
 mock.module("@/lib/supabase", () => ({
-  supabase: { rpc: rpcMock },
+  supabase: { rpc: rpcMock, from: fromMock },
 }));
 
 const { importItems } = await import("@/hooks/useImportItems");
@@ -30,18 +53,12 @@ const makeImportItem = (overrides: Partial<ImportItemInput> = {}): ImportItemInp
   ...overrides,
 });
 
-let syncItemAggregateMock: ReturnType<typeof spyOn<typeof useItemLotsModule, "syncItemAggregate">>;
-
 beforeEach(() => {
   rpcResponse = { data: [], error: null };
   rpcMock.mockClear();
-  syncItemAggregateMock = spyOn(useItemLotsModule, "syncItemAggregate").mockResolvedValue(
-    undefined,
-  );
-});
-
-afterEach(() => {
-  mock.restore();
+  lotReadMock.mockClear();
+  failedItemId = null;
+  updatedItemIds = [];
 });
 
 // #694: importItems now delegates the whole batch to a single atomic RPC
@@ -119,10 +136,11 @@ describe("importItems", () => {
       duplicateStrategy: "overwrite",
     });
 
-    expect(syncItemAggregateMock).toHaveBeenCalledTimes(2);
-    expect(syncItemAggregateMock).toHaveBeenCalledWith("item-1");
-    expect(syncItemAggregateMock).toHaveBeenCalledWith("item-2");
-    expect(syncItemAggregateMock).not.toHaveBeenCalledWith("item-3");
+    expect(lotReadMock).toHaveBeenCalledTimes(2);
+    expect(lotReadMock).toHaveBeenCalledWith("item_id", "item-1");
+    expect(lotReadMock).toHaveBeenCalledWith("item_id", "item-2");
+    expect(lotReadMock).not.toHaveBeenCalledWith("item_id", "item-3");
+    expect(updatedItemIds.toSorted()).toEqual(["item-1", "item-2"]);
   });
 
   test("RPCがエラーを返した場合は何も反映されず例外を投げる", async () => {
@@ -132,7 +150,7 @@ describe("importItems", () => {
       importItems({ items: [makeImportItem()], duplicateStrategy: "skip" }),
     ).rejects.toThrow("batch failed");
 
-    expect(syncItemAggregateMock).not.toHaveBeenCalled();
+    expect(lotReadMock).not.toHaveBeenCalled();
   });
 
   test("1件のsyncItemAggregate失敗が他のアイテムの集計結果に影響しない", async () => {
@@ -143,9 +161,7 @@ describe("importItems", () => {
       ],
       error: null,
     };
-    syncItemAggregateMock.mockImplementation((id: string) =>
-      id === "item-1" ? Promise.reject(new Error("sync failed")) : Promise.resolve(undefined),
-    );
+    failedItemId = "item-1";
 
     const result = await importItems({
       items: [makeImportItem(), makeImportItem()],
@@ -153,6 +169,7 @@ describe("importItems", () => {
     });
 
     expect(result).toEqual({ createdCount: 2, updatedCount: 0, skippedCount: 0 });
-    expect(syncItemAggregateMock).toHaveBeenCalledTimes(2);
+    expect(lotReadMock).toHaveBeenCalledTimes(2);
+    expect(updatedItemIds).toEqual(["item-2"]);
   });
 });

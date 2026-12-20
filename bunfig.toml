@@ -12,3 +12,132 @@ root = "./src"
 # ほぼ全ファイルで失敗する（bunの挙動、要検証確認済み）。functionsが既に0%の
 # ファイルが複数存在するため、functionsは0（実質チェックなし）を明示している。
 coverageThreshold = { lines = 0.03, functions = 0 }
+
+# Keep the existing src lint scope in package.json. Bun runs ESLint's and
+# typescript-eslint's recommended rules natively; explicit rules retain our settings.
+[lint]
+ignorePatterns = ["dist", "node_modules", "src/routeTree.gen.ts"]
+plugins = ["eslint-plugin-simple-import-sort"]
+maxWarnings = 0
+
+[lint.rules]
+"for-direction" = "error"
+"no-async-promise-executor" = "error"
+"no-case-declarations" = "error"
+"no-compare-neg-zero" = "error"
+"no-cond-assign" = ["error", "except-parens"]
+"no-constant-binary-expression" = "error"
+"no-constant-condition" = ["error", { "checkLoops" = "allExceptWhileTrue" }]
+"no-control-regex" = "error"
+"no-debugger" = "error"
+"no-delete-var" = "error"
+"no-dupe-else-if" = "error"
+"no-duplicate-case" = "error"
+"no-empty" = ["error", { "allowEmptyCatch" = false }]
+"no-empty-character-class" = "error"
+"no-empty-pattern" = ["error", { "allowObjectPatternsAsParameters" = false }]
+"no-empty-static-block" = "error"
+"no-ex-assign" = "error"
+"no-extra-boolean-cast" = ["error", {}]
+"no-fallthrough" = ["error", { "allowEmptyCase" = false, "reportUnusedFallthroughComment" = false }]
+"no-global-assign" = ["error", { "exceptions" = [] }]
+"no-invalid-regexp" = ["error", {}]
+"no-irregular-whitespace" = [
+  "error",
+  { "skipComments" = false, "skipJSXText" = false, "skipRegExps" = false, "skipStrings" = true, "skipTemplates" = false },
+]
+"no-loss-of-precision" = "error"
+"no-misleading-character-class" = ["error", { "allowEscape" = false }]
+"no-nonoctal-decimal-escape" = "error"
+"no-octal" = "error"
+"no-prototype-builtins" = "error"
+"no-regex-spaces" = "error"
+"no-self-assign" = ["error", { "props" = true }]
+"no-shadow-restricted-names" = ["error", { "reportGlobalThis" = true }]
+"no-sparse-arrays" = "error"
+"no-unassigned-vars" = "error"
+"no-unexpected-multiline" = "error"
+"no-unsafe-finally" = "error"
+"no-unsafe-optional-chaining" = ["error", { "disallowArithmeticOperators" = false }]
+"no-unused-labels" = "error"
+"no-unused-private-class-members" = "error"
+"no-useless-assignment" = "error"
+"no-useless-backreference" = "error"
+"no-useless-catch" = "error"
+"no-useless-escape" = ["error", { "allowRegexCharacters" = [] }]
+"preserve-caught-error" = ["error", { "requireCatchParameter" = false }]
+"require-yield" = "error"
+"use-isnan" = ["error", { "enforceForIndexOf" = false, "enforceForSwitchCase" = true }]
+"valid-typeof" = ["error", { "requireStringLiterals" = false }]
+"no-var" = "error"
+"prefer-const" = "error"
+"prefer-rest-params" = "error"
+"prefer-spread" = "error"
+"@typescript-eslint/ban-ts-comment" = "error"
+"@typescript-eslint/no-array-constructor" = "error"
+"@typescript-eslint/no-duplicate-enum-values" = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-extra-non-null-assertion" = "error"
+"@typescript-eslint/no-misused-new" = "error"
+"@typescript-eslint/no-namespace" = "error"
+"@typescript-eslint/no-non-null-asserted-optional-chain" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+"@typescript-eslint/no-this-alias" = "error"
+"@typescript-eslint/no-unnecessary-type-constraint" = "error"
+"@typescript-eslint/no-unsafe-declaration-merging" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
+"@typescript-eslint/no-unused-expressions" = [
+  "error",
+  { "allowShortCircuit" = false, "allowTaggedTemplates" = false, "allowTernary" = false },
+]
+"@typescript-eslint/no-unused-vars" = "error"
+"@typescript-eslint/no-wrapper-object-types" = "error"
+"@typescript-eslint/prefer-as-const" = "error"
+"@typescript-eslint/prefer-namespace-keyword" = "error"
+"@typescript-eslint/triple-slash-reference" = "error"
+"react-hooks/rules-of-hooks" = "error"
+"react-hooks/exhaustive-deps" = "warn"
+"react-hooks/static-components" = "error"
+"react-hooks/use-memo" = "error"
+"react-hooks/preserve-manual-memoization" = "error"
+"react-hooks/incompatible-library" = "warn"
+"react-hooks/immutability" = "error"
+"react-hooks/globals" = "error"
+"react-hooks/refs" = "error"
+"react-hooks/set-state-in-effect" = "error"
+"react-hooks/error-boundaries" = "error"
+"react-hooks/purity" = "error"
+"react-hooks/set-state-in-render" = "error"
+"react-hooks/unsupported-syntax" = "warn"
+"react-hooks/config" = "error"
+"react-hooks/gating" = "error"
+"react/only-export-components" = [
+  "warn",
+  { "allowConstantExport" = true, "allowExportNames" = ["Route"] },
+]
+"simple-import-sort/imports" = "error"
+"simple-import-sort/exports" = "error"
+"no-console" = "warn"
+"eqeqeq" = "error"
+"func-style" = ["error", "expression"]
+"typescript/consistent-type-definitions" = ["error", "interface"]
+"typescript/consistent-type-imports" = [
+  "error",
+  { "prefer" = "type-imports", "fixStyle" = "inline-type-imports" },
+]
+"import/no-duplicates" = ["error", { "prefer-inline" = true }]
+"@typescript-eslint/no-empty-object-type" = "off"
+
+# TanStack routes and shadcn/ui intentionally export non-components.
+[[lint.overrides]]
+files = ["src/components/ui/**/*.{ts,tsx}", "src/lib/toast.tsx", "src/routes/**/*.{ts,tsx}"]
+rules = { "react/only-export-components" = "off" }
+
+[fmt]
+printWidth = 100
+tabWidth = 2
+useTabs = false
+semi = true
+singleQuote = false
+trailingComma = "all"
+ignorePatterns = ["src/routeTree.gen.ts", ".serena/"]

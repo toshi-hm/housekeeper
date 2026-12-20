@@ -21,12 +21,15 @@ Deno.test("extractBearerToken - accepts hkp_ bearer tokens only", () => {
   assert.strictEqual(extractBearerToken(`Bearer hkp_${"a".repeat(300)}`), null);
 });
 
-Deno.test("sha256Hex - matches the SQL side encode(sha256(convert_to(token,'UTF8')),'hex')", async () => {
-  assert.strictEqual(
-    await sha256Hex("abc"),
-    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-  );
-});
+Deno.test(
+  "sha256Hex - matches the SQL side encode(sha256(convert_to(token,'UTF8')),'hex')",
+  async () => {
+    assert.strictEqual(
+      await sha256Hex("abc"),
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+  },
+);
 
 Deno.test("authenticate - resolves by hash and never sends the plaintext token", async () => {
   const seen: string[] = [];
@@ -40,12 +43,15 @@ Deno.test("authenticate - resolves by hash and never sends the plaintext token",
   assert.ok(!seen.includes("hkp_fake-key-for-tests"));
 });
 
-Deno.test("authenticate - returns null without calling the resolver for malformed headers", async () => {
-  let called = false;
-  const result = await authenticate("Basic abc", () => {
-    called = true;
-    return Promise.resolve(null);
-  });
-  assert.strictEqual(result, null);
-  assert.strictEqual(called, false);
-});
+Deno.test(
+  "authenticate - returns null without calling the resolver for malformed headers",
+  async () => {
+    let called = false;
+    const result = await authenticate("Basic abc", () => {
+      called = true;
+      return Promise.resolve(null);
+    });
+    assert.strictEqual(result, null);
+    assert.strictEqual(called, false);
+  },
+);

@@ -115,14 +115,17 @@ Deno.test("buildGeminiRequestBody - requests a JSON schema response with low tem
   assert.ok(body.generationConfig.responseSchema);
 });
 
-Deno.test("buildGeminiRequestBody - response schema requires a top-level items array of strings", () => {
-  const body = buildGeminiRequestBody("BASE64DATA", "image/jpeg");
-  const schema = body.generationConfig.responseSchema as {
-    properties: { items: { type: string; items: { type: string } } };
-    required: string[];
-  };
-  assert.ok(schema.properties.items);
-  assert.equal(schema.properties.items.type, "array");
-  assert.equal(schema.properties.items.items.type, "string");
-  assert.ok(schema.required.includes("items"));
-});
+Deno.test(
+  "buildGeminiRequestBody - response schema requires a top-level items array of strings",
+  () => {
+    const body = buildGeminiRequestBody("BASE64DATA", "image/jpeg");
+    const schema = body.generationConfig.responseSchema as {
+      properties: { items: { type: string; items: { type: string } } };
+      required: string[];
+    };
+    assert.ok(schema.properties.items);
+    assert.equal(schema.properties.items.type, "array");
+    assert.equal(schema.properties.items.items.type, "string");
+    assert.ok(schema.required.includes("items"));
+  },
+);

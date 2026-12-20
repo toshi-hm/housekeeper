@@ -104,7 +104,7 @@ GitHub Issues は本ファイルから派生させて運用します（→ §10 
 | 可用性           | 静的ホスティング（Cloudflare Pages）。Edge Function は Supabase 標準 SLA               |
 | アクセシビリティ | キーボード操作、ラベル付与、コントラスト AA                                            |
 | テスト           | `bun test`（happy-dom）でユーティリティ・hooks をユニットカバレッジ目標 70%、VRT で UI |
-| 開発体験         | TypeScript strict、`oxlint` / `oxfmt` / `eslint`（既存）必須通過                       |
+| 開発体験         | TypeScript strict、`bun lint` / `bun fmt` / `Stylelint`必須通過                        |
 | モバイル         | 主要動線はワンハンド操作（ボタンは画面下〜中央寄せ、44px+）                            |
 
 ### 1.3. 決定事項

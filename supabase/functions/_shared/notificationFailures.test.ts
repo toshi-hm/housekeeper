@@ -24,13 +24,16 @@ Deno.test("recordNotificationFailure writes only the fixed failure payload", asy
   });
 });
 
-Deno.test("recordNotificationFailure does not interrupt delivery when persistence fails", async () => {
-  await assert.doesNotReject(() =>
-    recordNotificationFailure(async () => ({ error: new Error("private provider response") }), {
-      user_id: "user-1",
-      notification_type: "low_stock",
-      channel: "push",
-      failure_code: "push_delivery_failed",
-    }),
-  );
-});
+Deno.test(
+  "recordNotificationFailure does not interrupt delivery when persistence fails",
+  async () => {
+    await assert.doesNotReject(() =>
+      recordNotificationFailure(async () => ({ error: new Error("private provider response") }), {
+        user_id: "user-1",
+        notification_type: "low_stock",
+        channel: "push",
+        failure_code: "push_delivery_failed",
+      }),
+    );
+  },
+);

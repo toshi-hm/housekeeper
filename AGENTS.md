@@ -14,7 +14,7 @@ a personal home inventory web app.
 5. Never write `any` in TypeScript. Use `unknown` + Zod.
 6. Before marking any task complete, run all three checks and fix every error/warning:
    - `bun run format:check` — format check (bun fmt)
-   - `bun run lint` — lint (oxlint + eslint)
+   - `bun run lint` — lint (bun lint + Stylelint)
    - `bun run typecheck` — type check (tsc --noEmit)
    - Combined shorthand: `bun run format:check && bun run check`
 7. 新しいコンポーネントは `docs/specs/architecture.md` のAtomicDesign分類に従い配置する

@@ -25,14 +25,20 @@ for (const [label, raw] of [
   ["null", "null"],
   ["an array", "[]"],
 ] as const) {
-  Deno.test(`inventory-chat handler - rejects a body that is ${label} without consuming the rate limit`, async () => {
-    await withStubbedSupabase({}, async (calls) => {
-      const response = await handler(postRequest(raw));
-      assert.strictEqual(response.status, 400);
-      assert.strictEqual(((await response.json()) as { error: string }).error, "Invalid JSON body");
-      assert.ok(!calls.some((path) => path.includes("rate_limit")));
-    });
-  });
+  Deno.test(
+    `inventory-chat handler - rejects a body that is ${label} without consuming the rate limit`,
+    async () => {
+      await withStubbedSupabase({}, async (calls) => {
+        const response = await handler(postRequest(raw));
+        assert.strictEqual(response.status, 400);
+        assert.strictEqual(
+          ((await response.json()) as { error: string }).error,
+          "Invalid JSON body",
+        );
+        assert.ok(!calls.some((path) => path.includes("rate_limit")));
+      });
+    },
+  );
 }
 
 Deno.test("inventory-chat handler - rejects an empty or non-string message", async () => {
@@ -56,14 +62,17 @@ Deno.test("inventory-chat handler - rejects an over-long message", async () => {
   });
 });
 
-Deno.test("inventory-chat handler - returns 429 with Retry-After when the rate limit is exceeded", async () => {
-  await withStubbedSupabase(
-    { rateLimit: { allowed: false, retry_after_seconds: 42 } },
-    async () => {
-      const response = await handler(postRequest(JSON.stringify({ message: "牛乳は？" })));
-      assert.strictEqual(response.status, 429);
-      assert.strictEqual(response.headers.get("Retry-After"), "42");
-      assert.strictEqual(((await response.json()) as { error: string }).error, "rate_limited");
-    },
-  );
-});
+Deno.test(
+  "inventory-chat handler - returns 429 with Retry-After when the rate limit is exceeded",
+  async () => {
+    await withStubbedSupabase(
+      { rateLimit: { allowed: false, retry_after_seconds: 42 } },
+      async () => {
+        const response = await handler(postRequest(JSON.stringify({ message: "牛乳は？" })));
+        assert.strictEqual(response.status, 429);
+        assert.strictEqual(response.headers.get("Retry-After"), "42");
+        assert.strictEqual(((await response.json()) as { error: string }).error, "rate_limited");
+      },
+    );
+  },
+);
