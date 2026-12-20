@@ -44,7 +44,8 @@ import { type Item, itemSchema } from "@/types/item"; // 値と混在する場�
 
 ### import 順序
 
-ESLint の `simple-import-sort` で自動整列。手で並べ替えない。
+`bun lint` が `eslint-plugin-simple-import-sort` を読み込んで検査する。
+`bun lint --no-script --fix src` で自動整列し、手で並べ替えない。
 
 ## バリデーション
 

@@ -132,6 +132,8 @@ bun run preview    # Preview production build
 ```
 
 Use Bun 1.5.0 or later; CI uses the version pinned in `.bun-version`.
+Bun 1.5.0 officially introduced `bun lint` and `bun fmt`, so we moved lint and formatting
+to Bun to consolidate the toolchain. See the [decision log](PLANS.md#9-決定ログ).
 Lint rules, formatting options, and generated-file exclusions live in `bunfig.toml`.
 `bun lint` loads `eslint-plugin-simple-import-sort` to preserve the existing import/export
 ordering rules. Knip lists this plugin in `ignoreDependencies` because it does not detect
