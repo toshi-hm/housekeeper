@@ -380,10 +380,6 @@ const reserveAndCreateLot = async (
 };
 
 /**
- * 購入確定の新規作成パス（バーコードなし or 既存アイテムなし）。
- * `derivedItemId` は買い物行 ID から決まる ID（{@link purchaseItemIdFor}）。
- */
-/**
  * 購入確定で使う在庫アイテム行を書き込む。
  *
  * #1397: 以前は `upsert({ ..., user_id })` だったが、ON CONFLICT DO UPDATE は UPDATE として
@@ -427,6 +423,10 @@ const writePurchaseItem = async (
   return inserted as Item;
 };
 
+/**
+ * 購入確定の新規作成パス（バーコードなし or 既存アイテムなし）。
+ * `derivedItemId` は買い物行 ID から決まる ID（{@link purchaseItemIdFor}）。
+ */
 const createItemForPurchase = async (
   shoppingItemId: string,
   userId: string,
@@ -436,10 +436,10 @@ const createItemForPurchase = async (
   resuming = false,
 ): Promise<Item> => {
   // バーコードなし or 既存アイテムなし → 新規作成（冪等化）
-  // created_item_id が既に設定されている場合はリトライ: 同じIDでupsert
+  // created_item_id が既に設定されている場合はリトライ: 同じIDの既存行を update（無ければ insert）
   // （reservedItemId は冒頭の shoppingRowForLink 取得で既に読み込み済み）。
   // 未予約なら買い物行 ID から決定的に導いた ID を使う。下の予約がアイテム作成後に
-  // しか書けないため、作成後・予約前に失敗しても次の試行が同じアイテムを upsert し、
+  // しか書けないため、作成後・予約前に失敗しても次の試行が同じ ID の行を書き直し、
   // 在庫アイテムが二重に作られない。
   const newItemId = reservedItemId ?? derivedItemId;
 
