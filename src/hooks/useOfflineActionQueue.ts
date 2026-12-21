@@ -18,6 +18,10 @@ import { isNetworkFetchError, isPermanentReplayError } from "@/lib/supabaseError
 import { useToast } from "@/lib/toast-context";
 import type { PurchaseInput, UpsertShoppingItemInput } from "@/types/shopping";
 
+/** #1403: キューが残っている間の定期再送の初回間隔と上限（バックオフ）。 */
+export const OFFLINE_QUEUE_RETRY_BASE_MS = 30_000;
+export const OFFLINE_QUEUE_RETRY_MAX_MS = 5 * 60_000;
+
 /** `queuePurchase`/`queueAddAlert` の呼び出し結果。`"sent"` はオンラインで実際に
  *  実行できたことを、`"queued"` はオフラインのためキューに積んだだけであることを表す。 */
 type OfflineQueueSendResult<TResult> =
@@ -87,8 +91,9 @@ export interface UseOfflineActionQueueResult<TPurchaseResult, TAddAlertResult> {
  * `useShoppingList.ts` 自体のオンライン専用契約（`requireOnline()` で即座に `OfflineError`）は
  * 変更しない。このフックは呼び出し元（`_auth.shopping.tsx` の `ShoppingModeView` 呼び出し箇所）
  * だけがオプトインして使う薄いラッパーで、オフライン時は `localStorage` ベースのキュー
- * （`src/lib/offlineActionQueue.ts`）に積み、`window` の `online` イベント（再接続検知）で
- * 自動的にリプレイする。
+ * （`src/lib/offlineActionQueue.ts`）に積み、`window` の `online` イベント（再接続検知）、
+ * 画面復帰（`visibilitychange` / `focus`）、キューが残っている間のバックオフ付き定期再送
+ * （#1403）で自動的にリプレイする。
  *
  * リプレイは積まれた順に1件ずつ実行する:
  * - 成功: キューから取り除く
@@ -102,7 +107,7 @@ export interface UseOfflineActionQueueResult<TPurchaseResult, TAddAlertResult> {
  *   1件の恒久的失敗が先頭に残り続けて以降の同期が完全に止まる事態を防ぐ
  * - `OfflineError` / ネットワーク起因のfetch失敗（`isNetworkFetchError`, #1022）
  *   （リプレイ中に再びオフラインへ変わった、または一時的な通信断）: このアクション・
- *   残りはキューに残したままリプレイを打ち切り、次の `online` イベントを待つ
+ *   残りはキューに残したままリプレイを打ち切り、次の再送のきっかけ（`online` イベント・画面復帰・定期再送）を待つ
  * - その他の判別できない想定外のエラー: 恒久的と誤判定してユーザーの操作を失わない
  *   よう、保守的にこのアクション・残りをキューに残したままリプレイを打ち切る
  *
@@ -256,12 +261,49 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
       void replay();
     }
     const handleOnline = () => void replay();
+    // #1403: 弱電波で fetch だけが失敗した場合 navigator.onLine は true のままなので、
+    // 電波が戻っても online イベントは発火しない。画面に戻った（visible）・
+    // フォーカスが戻ったときにも、キューが残っていれば再送を試みる。
+    const handleResume = () => {
+      if (document.visibilityState === "hidden") return;
+      if (queueRef.current.length > 0) void replay();
+    };
     window.addEventListener("online", handleOnline);
-    return () => window.removeEventListener("online", handleOnline);
+    window.addEventListener("focus", handleResume);
+    document.addEventListener("visibilitychange", handleResume);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("focus", handleResume);
+      document.removeEventListener("visibilitychange", handleResume);
+    };
     // replay自体は常にqueueRef/optionsRefの最新値を参照するため、マウント時に
     // 一度だけ判定・購読すればよい。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // #1403: 買い物中モードを開いたまま画面を見続けている場合は、visibilitychange も
+  // focus も起きない。キューが残っている間はバックオフ付きで定期的に再送を試みる
+  // （30 秒 → 60 秒 → 120 秒 → … 最大 5 分）。キューが空になったら間隔を戻す。
+  const hasQueuedActions = queue.length > 0;
+  useEffect(() => {
+    if (!hasQueuedActions) return;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      const delay = Math.min(
+        OFFLINE_QUEUE_RETRY_BASE_MS * 2 ** attempt,
+        OFFLINE_QUEUE_RETRY_MAX_MS,
+      );
+      timer = setTimeout(() => {
+        attempt += 1;
+        void replay().finally(schedule);
+      }, delay);
+    };
+    schedule();
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [hasQueuedActions, replay]);
 
   const queuePurchase = useCallback(
     async (

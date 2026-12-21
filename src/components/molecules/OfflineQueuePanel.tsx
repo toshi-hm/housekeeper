@@ -11,7 +11,8 @@ interface OfflineQueuePanelProps {
   actions: OfflineQueuedAction[];
   /** Different or missing household scope stops automatic replay until resolved. */
   householdMismatch?: boolean;
-  /** User-requested replay; the hook verifies the live household before sending. */
+  /** User-requested replay; the hook verifies the live household before sending.
+   *  #1403: 世帯の不一致が無いときも、一覧の先頭に再送ボタンを出す。 */
   onRetry?: () => void;
   /** 指定したアクションの手動破棄をリクエストする。実際の削除確認は呼び出し元
    *  （`_auth.shopping.tsx`）の `ConfirmDialog` に委ね、このコンポーネント自体は
@@ -66,7 +67,7 @@ export const OfflineQueuePanel = ({
       </button>
       {isOpen && (
         <div id="offline-queue-panel-list" className="border-t p-2">
-          {householdMismatch && (
+          {householdMismatch ? (
             <p role="alert" className="mb-2 rounded-md border border-amber-500/40 p-2 text-sm">
               {t("offlineQueueHouseholdMismatch")}
               {onRetry && (
@@ -75,6 +76,14 @@ export const OfflineQueuePanel = ({
                 </Button>
               )}
             </p>
+          ) : (
+            // #1403: 弱電波で積まれた操作は online イベントが来ないことがあるため、
+            // 世帯の不一致が無くても、利用者がいつでも手動で再送できるようにする。
+            onRetry && (
+              <Button variant="outline" className="mb-2 h-11 w-full" onClick={onRetry}>
+                {t("offlineQueueRetry")}
+              </Button>
+            )
           )}
           <ul className="space-y-2">
             {actions.map((action) => (

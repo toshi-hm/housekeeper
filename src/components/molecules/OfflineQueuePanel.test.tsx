@@ -98,6 +98,35 @@ describe("OfflineQueuePanel", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it("世帯の不一致が無くても、onRetryがあれば再送ボタンを出す (#1403)", () => {
+    const onRetry = mock(() => {});
+    const { getByRole, queryByText } = render(
+      <OfflineQueuePanel
+        actions={[purchaseAction("1", "牛乳")]}
+        onRetry={onRetry}
+        onRequestDiscard={() => {}}
+      />,
+      { wrapper },
+    );
+    fireEvent.click(
+      getByRole("button", { name: i18n.t("shopping:offlineQueuePanelTitle", { count: 1 }) }),
+    );
+    expect(queryByText(i18n.t("shopping:offlineQueueHouseholdMismatch"))).toBeNull();
+    fireEvent.click(getByRole("button", { name: i18n.t("shopping:offlineQueueRetry") }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("onRetryが無ければ再送ボタンを出さない", () => {
+    const { getByRole, queryByRole } = render(
+      <OfflineQueuePanel actions={[purchaseAction("1", "牛乳")]} onRequestDiscard={() => {}} />,
+      { wrapper },
+    );
+    fireEvent.click(
+      getByRole("button", { name: i18n.t("shopping:offlineQueuePanelTitle", { count: 1 }) }),
+    );
+    expect(queryByRole("button", { name: i18n.t("shopping:offlineQueueRetry") })).toBeNull();
+  });
+
   it("破棄ボタンをクリックすると対象のアクションでonRequestDiscardを呼ぶ", () => {
     const action = purchaseAction("1", "牛乳");
     const onRequestDiscard = mock(() => {});

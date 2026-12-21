@@ -70,3 +70,19 @@ export const MixedActions: Story = {
     ],
   },
 };
+
+/** #1403: 弱電波で積まれた操作を、利用者がいつでも手動で再送できる。 */
+export const WithRetry: Story = {
+  args: {
+    actions: [purchaseAction("1", "牛乳"), addAlertAction("2", "卵")],
+    onRetry: () => {},
+  },
+};
+
+export const HouseholdMismatch: Story = {
+  args: {
+    actions: [purchaseAction("1", "牛乳")],
+    householdMismatch: true,
+    onRetry: () => {},
+  },
+};

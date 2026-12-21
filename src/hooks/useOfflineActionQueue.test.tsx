@@ -1,9 +1,13 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test, vi } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
-import { useOfflineActionQueue } from "@/hooks/useOfflineActionQueue";
+import {
+  OFFLINE_QUEUE_RETRY_BASE_MS,
+  OFFLINE_QUEUE_RETRY_MAX_MS,
+  useOfflineActionQueue,
+} from "@/hooks/useOfflineActionQueue";
 import i18n from "@/lib/i18n";
 import { readOfflineActionQueue } from "@/lib/offlineActionQueue";
 import * as offlinePendingPurchaseImageModule from "@/lib/offlinePendingPurchaseImage";
@@ -996,6 +1000,151 @@ describe("useOfflineActionQueue", () => {
 
       expect(discardSpy).toHaveBeenCalledWith(queuedId);
       discardSpy.mockRestore();
+    });
+  });
+  describe("onLine=true のまま積まれた操作の再送 (#1403)", () => {
+    // 1 回目は弱電波で fetch が失敗し、2 回目以降は成功する purchase。
+    const makeFlakyPurchase = () => {
+      let calls = 0;
+      return mock(async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError("Failed to fetch");
+        return { id: "created-item" };
+      });
+    };
+
+    const renderQueued = async () => {
+      const toastCalls: ToastCall[] = [];
+      const { Wrapper } = makeWrapper(toastCalls);
+      const purchase = makeFlakyPurchase();
+      const addAlert = mock(async () => ({ id: "shopping-1" }));
+      const rendered = renderHook(
+        () =>
+          useOfflineActionQueue({
+            householdId: "household-1",
+            getCurrentHouseholdId: async () => "household-1",
+            purchase,
+            addAlert,
+          }),
+        { wrapper: Wrapper },
+      );
+      await act(async () => {
+        await rendered.result.current.queuePurchase(purchaseInput("s1"));
+      });
+      expect(readOfflineActionQueue()).toHaveLength(1);
+      return { ...rendered, purchase };
+    };
+
+    const flushMicrotasks = async () => {
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    };
+
+    test("画面が visible に戻ったら再送する", async () => {
+      const { purchase } = await renderQueued();
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await flushMicrotasks();
+      });
+      await waitFor(() => expect(readOfflineActionQueue()).toHaveLength(0));
+      expect(purchase).toHaveBeenCalledTimes(2);
+    });
+
+    test("画面が hidden のときの visibilitychange では再送しない", async () => {
+      const { purchase } = await renderQueued();
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await flushMicrotasks();
+      });
+      expect(purchase).toHaveBeenCalledTimes(1);
+      expect(readOfflineActionQueue()).toHaveLength(1);
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+    });
+
+    test("ウィンドウにフォーカスが戻ったら再送する", async () => {
+      const { purchase } = await renderQueued();
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        await flushMicrotasks();
+      });
+      await waitFor(() => expect(readOfflineActionQueue()).toHaveLength(0));
+      expect(purchase).toHaveBeenCalledTimes(2);
+    });
+
+    test("画面を開いたままでも、一定時間後に自動で再送する（fake timers）", async () => {
+      vi.useFakeTimers();
+      try {
+        const { purchase } = await renderQueued();
+        await act(async () => {
+          vi.advanceTimersByTime(OFFLINE_QUEUE_RETRY_BASE_MS - 1);
+          await flushMicrotasks();
+        });
+        expect(purchase).toHaveBeenCalledTimes(1);
+        await act(async () => {
+          vi.advanceTimersByTime(1);
+          await flushMicrotasks();
+        });
+        expect(purchase).toHaveBeenCalledTimes(2);
+        expect(readOfflineActionQueue()).toHaveLength(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test("再送が失敗し続ける間は間隔を倍にし、上限で頭打ちにする（fake timers）", async () => {
+      vi.useFakeTimers();
+      try {
+        const toastCalls: ToastCall[] = [];
+        const { Wrapper } = makeWrapper(toastCalls);
+        const purchase = mock(async () => {
+          throw new TypeError("Failed to fetch");
+        });
+        const addAlert = mock(async () => ({ id: "shopping-1" }));
+        const { result } = renderHook(
+          () =>
+            useOfflineActionQueue({
+              householdId: "household-1",
+              getCurrentHouseholdId: async () => "household-1",
+              purchase,
+              addAlert,
+            }),
+          { wrapper: Wrapper },
+        );
+        await act(async () => {
+          await result.current.queuePurchase(purchaseInput("s1"));
+        });
+        expect(purchase).toHaveBeenCalledTimes(1);
+
+        let expectedCalls = 1;
+        let delay = OFFLINE_QUEUE_RETRY_BASE_MS;
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          await act(async () => {
+            vi.advanceTimersByTime(delay - 1);
+            await flushMicrotasks();
+          });
+          expect(purchase).toHaveBeenCalledTimes(expectedCalls);
+          await act(async () => {
+            vi.advanceTimersByTime(1);
+            await flushMicrotasks();
+          });
+          expectedCalls += 1;
+          expect(purchase).toHaveBeenCalledTimes(expectedCalls);
+          delay = Math.min(delay * 2, OFFLINE_QUEUE_RETRY_MAX_MS);
+        }
+        expect(readOfflineActionQueue()).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });
