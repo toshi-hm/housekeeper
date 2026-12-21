@@ -289,7 +289,11 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
     if (!hasQueuedActions) return;
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // 再送中にキューが空になる・アンマウントされると cleanup が先に走る。その後に
+    // replay() が終わっても、止める手段の無いタイマーを張り直さないようにする。
+    let cancelled = false;
     const schedule = () => {
+      if (cancelled) return;
       const delay = Math.min(
         OFFLINE_QUEUE_RETRY_BASE_MS * 2 ** attempt,
         OFFLINE_QUEUE_RETRY_MAX_MS,
@@ -301,6 +305,7 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
     };
     schedule();
     return () => {
+      cancelled = true;
       if (timer !== undefined) clearTimeout(timer);
     };
   }, [hasQueuedActions, replay]);

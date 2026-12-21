@@ -1101,6 +1101,60 @@ describe("useOfflineActionQueue", () => {
       }
     });
 
+    test("定期再送の途中でキューが空になったら、そのあとはタイマーを張り直さない（fake timers）", async () => {
+      vi.useFakeTimers();
+      try {
+        const toastCalls: ToastCall[] = [];
+        const { Wrapper } = makeWrapper(toastCalls);
+        const purchase = makeFlakyPurchase();
+        const addAlert = mock(async () => ({ id: "shopping-1" }));
+        const getCurrentHouseholdId = mock(async () => "household-1");
+        // 再送後の画像アップロード等が終わる前に、キューが空になって再レンダーされる状況。
+        let finishAfterReplay: () => void = () => {};
+        const afterPurchaseReplayed = mock(
+          () =>
+            new Promise<void>((resolve) => {
+              finishAfterReplay = resolve;
+            }),
+        );
+        const { result } = renderHook(
+          () =>
+            useOfflineActionQueue({
+              householdId: "household-1",
+              getCurrentHouseholdId,
+              purchase,
+              addAlert,
+              afterPurchaseReplayed,
+            }),
+          { wrapper: Wrapper },
+        );
+        await act(async () => {
+          await result.current.queuePurchase(purchaseInput("s1"));
+        });
+        expect(readOfflineActionQueue()).toHaveLength(1);
+
+        await act(async () => {
+          vi.advanceTimersByTime(OFFLINE_QUEUE_RETRY_BASE_MS);
+          await flushMicrotasks();
+        });
+        expect(purchase).toHaveBeenCalledTimes(2);
+        expect(readOfflineActionQueue()).toHaveLength(0);
+
+        await act(async () => {
+          finishAfterReplay();
+          await flushMicrotasks();
+        });
+        const householdCallsAfterSync = getCurrentHouseholdId.mock.calls.length;
+        await act(async () => {
+          vi.advanceTimersByTime(OFFLINE_QUEUE_RETRY_MAX_MS * 2);
+          await flushMicrotasks();
+        });
+        expect(getCurrentHouseholdId.mock.calls.length).toBe(householdCallsAfterSync);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     test("再送が失敗し続ける間は間隔を倍にし、上限で頭打ちにする（fake timers）", async () => {
       vi.useFakeTimers();
       try {
