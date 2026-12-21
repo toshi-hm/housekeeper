@@ -85,19 +85,16 @@ export const createLot = async (
 };
 
 /**
- * ソフトデリート済みアイテムを復活させる（#1208）。
- *
- * ソフトデリートは `item_lots` を消さないため、旧ロットを残したまま新ロットを追加すると
- * `syncItemAggregate` が旧ロット（廃棄済みの在庫・期限切れ日付）まで合算してしまう。
- * そこで復活時は旧ロットを先に削除し、`deletion_reason` もクリアする。
- * 旧ロット削除 → 復活の順にすることで、途中失敗後のリトライでも旧ロットが混ざらない。
+ * 廃棄記録以外のソフトデリート品を復活させる。
+ * 旧ロットは購入履歴として残し、残量だけをゼロにして再入荷分への混入を防ぐ。
+ * expired_waste の行は廃棄時点の状態を保存するため、呼び出し元で復活対象から除く。
  */
 export const reviveSoftDeletedItem = async (itemId: string): Promise<Item> => {
-  const { error: deleteLotsError } = await supabase
+  const { error: clearLotsError } = await supabase
     .from("item_lots")
-    .delete()
+    .update({ units: 0, opened_remaining: null })
     .eq("item_id", itemId);
-  if (deleteLotsError) throw deleteLotsError;
+  if (clearLotsError) throw clearLotsError;
 
   const { data, error } = await supabase
     .from("items")

@@ -12,6 +12,7 @@
     "format:check": "bun fmt --check",
     "check": "bun run lint && bun run typecheck",
     "preview": "vite preview",
+    "test:functions": "deno test --no-check --allow-env=CRON_SECRET,SUPABASE_URL,SUPABASE_ANON_KEY --coverage=coverage/deno $(find supabase/functions -name '*.test.ts' | sort)",
     "test:e2e": "playwright test",
     "report:untested": "bun run scripts/untestedFiles.ts",
     "report:flaky": "bun run scripts/report-flaky-specs.ts",

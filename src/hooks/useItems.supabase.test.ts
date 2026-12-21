@@ -401,7 +401,7 @@ describe("createItem", () => {
 });
 
 describe("createItem — ソフトデリート済みアイテムの復活 (#1208)", () => {
-  test("復活時は旧ロットを新ロット作成より先に削除し、deletion_reason もクリアする", async () => {
+  test("復活時は購入履歴を残して旧ロットの残量だけをクリアする", async () => {
     responseQueues.items = [
       { data: null, error: null }, // tryStackToActiveItem: no active match
       { data: makeItem({ id: "item-old", deleted_at: "2026-01-01T00:00:00Z" }), error: null }, // tryReviveItem: soft-deleted match
@@ -410,7 +410,7 @@ describe("createItem — ソフトデリート済みアイテムの復活 (#1208
       { data: null, error: null }, // syncItemAggregate update
     ];
     responseQueues.item_lots = [
-      { data: null, error: null }, // 旧ロット削除
+      { data: null, error: null }, // 旧ロットの残量クリア
       { data: { id: "lot-new" }, error: null }, // createLot insert
       { data: [], error: null }, // syncItemAggregate lots
     ];
@@ -423,8 +423,12 @@ describe("createItem — ソフトデリート済みアイテムの復活 (#1208
     const lotMethods = callLog
       .filter((c) => c.table === "item_lots")
       .map((c) => c.method)
-      .filter((m) => m === "delete" || m === "insert");
-    expect(lotMethods).toEqual(["delete", "insert"]);
+      .filter((m) => m === "update" || m === "delete" || m === "insert");
+    expect(lotMethods).toEqual(["update", "insert"]);
+    expect(callLog.find((c) => c.table === "item_lots" && c.method === "update")?.args[0]).toEqual({
+      units: 0,
+      opened_remaining: null,
+    });
     const reviveUpdate = callLog.find(
       (c) =>
         c.table === "items" &&
