@@ -540,9 +540,9 @@ describe("ShoppingPage - 買い物中モードのオフライン耐性強化 (#9
 
     expect(upsertMutateAsync).not.toHaveBeenCalled();
     expect(readOfflineActionQueue()).toHaveLength(1);
-    expect(
-      toastCalls.some((c) => c.message.includes("キューに積みました") || /queued/i.test(c.message)),
-    ).toBe(true);
+    expect(toastCalls.some((c) => c.message === i18n.t("shopping:offlineQueuedAddAlert"))).toBe(
+      true,
+    );
   });
 
   it("オンライン時にアラートから「リストに追加」すると、通常通り実際に追加され成功トーストを出す", async () => {

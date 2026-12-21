@@ -194,7 +194,23 @@ export const upsertShoppingItem = async (input: UpsertShoppingItemInput) => {
   return data;
 };
 
-export const useUpsertShoppingItem = () => {
+export interface ShoppingMutationOptions {
+  /**
+   * #1402: オフラインキュー（`useOfflineActionQueue`）経由で呼ぶ mutation 用。
+   * 通信できなかったエラー（`OfflineError` / `isNetworkFetchError`）はキューに積まれ
+   * あとで再送されるため、エラートーストを出さない（呼び出し元が「キューに積んだ」
+   * ことを伝える）。それ以外のエラーは従来どおりトーストする。
+   */
+  suppressQueueableErrorToast?: boolean;
+}
+
+/** #1402: オフラインキューに積まれる（あとで再送される）エラーか。 */
+export const isQueueableShoppingError = (error: unknown): boolean =>
+  error instanceof OfflineError || isNetworkFetchError(error);
+
+export const useUpsertShoppingItem = ({
+  suppressQueueableErrorToast = false,
+}: ShoppingMutationOptions = {}) => {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t } = useTranslation("common");
@@ -204,6 +220,7 @@ export const useUpsertShoppingItem = () => {
       await qc.invalidateQueries({ queryKey: [QUERY_KEY] });
     },
     onError: (error) => {
+      if (suppressQueueableErrorToast && isQueueableShoppingError(error)) return;
       if (error instanceof OfflineError) {
         toast(t("offlineError"), "error");
       } else if (error instanceof ConcurrentUpdateError) {
@@ -678,7 +695,9 @@ const SAVE_ERROR_MESSAGE_KEY = {
   unknown: "unknownError",
 } as const satisfies Record<SaveErrorKind, string>;
 
-export const usePurchaseShoppingItem = () => {
+export const usePurchaseShoppingItem = ({
+  suppressQueueableErrorToast = false,
+}: ShoppingMutationOptions = {}) => {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t } = useTranslation("common");
@@ -692,6 +711,7 @@ export const usePurchaseShoppingItem = () => {
       ]);
     },
     onError: (error) => {
+      if (suppressQueueableErrorToast && isQueueableShoppingError(error)) return;
       if (error instanceof OfflineError) {
         toast(t("offlineError"), "error");
         return;
