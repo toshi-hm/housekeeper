@@ -10,6 +10,9 @@ where user_id = 'a3990000-0000-0000-0000-000000000002';
 insert into public.items(id, user_id, name, item_type, warranty_until) values
   ('a3990000-0000-0000-0000-000000000011', 'a3990000-0000-0000-0000-000000000001', 'Vacuum', 'daily_goods', '2027-01-20');
 update public.items set receipt_path = household_id::text || '/' || id::text || '/receipt/a3990000-0000-0000-0000-000000000099.png' where id = 'a3990000-0000-0000-0000-000000000011';
+insert into storage.buckets (id, name, public)
+values ('item-images', 'item-images', false)
+on conflict (id) do nothing;
 insert into storage.objects(bucket_id, name) select 'item-images', receipt_path from public.items where id = 'a3990000-0000-0000-0000-000000000011';
 
 set local role authenticated;

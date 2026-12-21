@@ -40,12 +40,21 @@ export const saveWarrantyPhoto = async (params: {
   update = oldPath ? update.eq(column, oldPath) : update.is(column, null);
   const { data, error } = await update.select("id").single();
   if (error || !data) {
-    if (path) await bucket.remove([path]);
+    if (path) {
+      try {
+        await bucket.remove([path]);
+      } catch {
+        // Rollback cleanup must preserve the original persistence error.
+      }
+    }
     throw error ?? new Error("Item not found");
   }
   if (oldPath) {
-    const { error: cleanupError } = await bucket.remove([oldPath]);
-    if (cleanupError) throw cleanupError;
+    try {
+      await bucket.remove([oldPath]);
+    } catch {
+      // The new reference is durable; retiring the old object is best effort.
+    }
   }
 };
 

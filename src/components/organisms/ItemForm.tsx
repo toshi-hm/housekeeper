@@ -581,18 +581,6 @@ export const ItemForm = ({
       )}
 
       <form ref={formRef} onSubmit={handleSubmit} className="space-y-4 pb-6">
-        {isDailyGoods && (
-          <div className="space-y-2">
-            <Label htmlFor="warranty_until">{t("warrantyUntil")}</Label>
-            <Input
-              id="warranty_until"
-              type="date"
-              value={values.warranty_until ?? ""}
-              onChange={(e) => set("warranty_until", e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">{t("warrantyPhotoHelp")}</p>
-          </div>
-        )}
         {/* Barcode */}
         <div className="space-y-2">
           <Label htmlFor="barcode">{t("barcode")}</Label>
@@ -902,6 +890,18 @@ export const ItemForm = ({
               onChange={(e) => set("purchase_date", e.target.value)}
             />
           </div>
+          {isDailyGoods && (
+            <div className="space-y-2">
+              <Label htmlFor="warranty_until">{t("warrantyUntil")}</Label>
+              <Input
+                id="warranty_until"
+                type="date"
+                value={values.warranty_until ?? ""}
+                onChange={(e) => set("warranty_until", e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">{t("warrantyPhotoHelp")}</p>
+            </div>
+          )}
           {!isDailyGoods && (
             <div className="space-y-2">
               <Label htmlFor="expiry_date">{t("expiryDate")}</Label>

@@ -12,7 +12,7 @@ const setup = (failUpdate = false) => {
   const events: string[] = [];
   const remove = mock(async (paths: string[]) => {
     events.push(`remove:${paths[0]}`);
-    return { error: null };
+    return { error: null as Error | null };
   });
   const upload = mock(async (path: string) => {
     events.push(`upload:${path}`);
@@ -42,6 +42,32 @@ const setup = (failUpdate = false) => {
 };
 
 describe("warranty photo persistence", () => {
+  it("keeps a successful save successful when old object cleanup returns an error", async () => {
+    const { remove } = setup();
+    remove.mockResolvedValueOnce({ error: new Error("cleanup failed") });
+    await expect(
+      saveWarrantyPhoto({ itemId: "item", kind: "receipt", oldPath: "old", file: null }),
+    ).resolves.toBeUndefined();
+  });
+  it("keeps a successful save successful when old object cleanup throws", async () => {
+    const { remove } = setup();
+    remove.mockRejectedValueOnce(new Error("cleanup failed"));
+    await expect(
+      saveWarrantyPhoto({ itemId: "item", kind: "receipt", oldPath: "old", file: null }),
+    ).resolves.toBeUndefined();
+  });
+  it("preserves the DB error when rollback cleanup throws", async () => {
+    const { remove } = setup(true);
+    remove.mockRejectedValueOnce(new Error("rollback failed"));
+    await expect(
+      saveWarrantyPhoto({
+        itemId: "item",
+        kind: "receipt",
+        oldPath: "old",
+        file: new File(["photo"], "r.png", { type: "image/png" }),
+      }),
+    ).rejects.toThrow("DB failed");
+  });
   it("uses a separate household object and updates the reference before cleaning up", async () => {
     const { events, upload, update } = setup();
     await saveWarrantyPhoto({
