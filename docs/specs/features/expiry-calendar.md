@@ -134,9 +134,11 @@ CREATE INDEX items_deleted_at_idx ON items (user_id, deleted_at)
 
 ```
 1. 入力 barcode が存在する場合
-2. items テーブルで barcode = ? AND deleted_at IS NOT NULL を検索
+2. items テーブルでバーコードが一致し deleted_at IS NOT NULL の行を検索
+   - deletion_reason = expired_waste は除外（理由が null の旧データは対象）
 3. ヒットした場合 → 新規作成ではなく既存行を UPDATE
-   - deleted_at = NULL
+   - 旧 item_lots は削除せず units = 0 / opened_remaining = NULL にし、購入数量・単価・購入日・店舗・期限を保持
+   - deleted_at = NULL / deletion_reason = NULL
    - units = 新しい units
    - expiry_date = 新しい expiry_date
    - purchase_date = 新しい purchase_date
@@ -145,6 +147,12 @@ CREATE INDEX items_deleted_at_idx ON items (user_id, deleted_at)
 ```
 
 バーコードなしで登録した場合は復活ロジックをスキップ（手動管理）。
+
+期限切れ廃棄の行とロットは変更せず保存し、通常の新規作成へ進む（#1389）。
+これにより廃棄時点の残量・推定金額・月別廃棄数・リピート廃棄アラートの件数と、
+過去の購入支出・店舗別価格履歴を維持する。買い物リストからの購入も同じ方針とし、
+`linked_item_id` が期限切れ廃棄の行を指す場合もその行は復活させない。
+新しい在庫には今回の購入分だけを計上する。
 
 ---
 
