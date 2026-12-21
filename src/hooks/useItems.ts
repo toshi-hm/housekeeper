@@ -321,6 +321,7 @@ const tryReviveItem = async (
     .select("*")
     .in("barcode", barcodeVariants(barcode))
     .not("deleted_at", "is", null)
+    .or("deletion_reason.is.null,deletion_reason.neq.expired_waste")
     .limit(1)
     .maybeSingle();
   if (findError) throw findError;

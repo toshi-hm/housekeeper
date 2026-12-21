@@ -600,7 +600,7 @@ export const purchaseShoppingItem = async ({
       .maybeSingle();
     if (linkedDeletedItemError) throw linkedDeletedItemError;
 
-    if (linkedDeletedItem) {
+    if (linkedDeletedItem && linkedDeletedItem.deletion_reason !== "expired_waste") {
       // このパスはフォームがプリフィルされない（#879セルフレビュー、
       // PurchaseInput.applyMergeFields のコメント参照）ため、items 側の
       // フィールドは復活(deleted_at解除)のみで、フォーム入力は反映しない。
@@ -656,6 +656,7 @@ export const purchaseShoppingItem = async ({
       .select("*")
       .eq("barcode", itemValues.barcode)
       .not("deleted_at", "is", null)
+      .or("deletion_reason.is.null,deletion_reason.neq.expired_waste")
       .limit(1)
       .maybeSingle();
     if (deletedItemError) throw deletedItemError;
