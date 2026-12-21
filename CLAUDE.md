@@ -114,6 +114,12 @@ Read the relevant spec file before implementing any feature.
 
 - Dev: `bun run dev`
 - Build: `bun run build`
+- Frontend unit tests: `bun test`
+- Edge Function tests: `bun run test:functions` (requires Deno 2 on `PATH`; same test files, permissions and coverage options as CI)
+  - `deno.json` uses `nodeModulesDir: "none"` so Deno caches dependencies outside Bun's `node_modules`.
+  - Verify both runtimes in sequence with `bun run test:functions && bun test`. Do not switch `nodeModulesDir` to `auto`: duplicate React installations can break Bun hook tests.
+  - `lock: false` prevents Deno from generating a root `deno.lock`; Bun remains the frontend dependency manager.
+  - Coverage is written to `coverage/deno` (gitignored). `--no-check` matches CI; this command does not replace the separate Edge Function type check.
 - Lint: `bun run lint` (bun lint + Stylelint)
 - Typecheck: `bun run typecheck` (tsc --noEmit)
 - Format check: `bun run format:check` (bun fmt --check)

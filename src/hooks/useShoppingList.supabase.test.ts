@@ -53,6 +53,7 @@ const makeBuilder = (table: string) => {
     range: chainMethod("range"),
     is: chainMethod("is"),
     not: chainMethod("not"),
+    or: chainMethod("or"),
     limit: chainMethod("limit"),
     insert: chainMethod("insert"),
     update: chainMethod("update"),
@@ -279,7 +280,7 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
       { data: null, error: null }, // syncItemAggregate update
     ];
     responseQueues.item_lots = [
-      { data: null, error: null }, // 復活時の旧ロット削除(#1208)
+      { data: null, error: null }, // 復活時の旧ロットの残量クリア (#1389)
       { data: { id: "lot-1" }, error: null }, // createLot insert
       { data: [], error: null }, // syncItemAggregateのロット取得
     ];
@@ -292,12 +293,16 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
     expect(result._revived).toBe(true);
     expect(result.image_path).toBe("existing.jpg");
 
-    // #1208: 旧ロットを新ロット作成より先に削除し、deletion_reason もクリアする
+    // #1389: 購入ロットは残し、残量だけを新ロット作成より先にクリアする
     const methods = callLog
       .filter((c) => c.table === "item_lots")
       .map((c) => c.method)
-      .filter((m) => m === "delete" || m === "insert");
-    expect(methods).toEqual(["delete", "insert"]);
+      .filter((m) => m === "update" || m === "delete" || m === "insert");
+    expect(methods).toEqual(["update", "insert"]);
+    expect(callLog.find((c) => c.table === "item_lots" && c.method === "update")?.args[0]).toEqual({
+      units: 0,
+      opened_remaining: null,
+    });
     const reviveUpdate = callLog.find(
       (c) =>
         c.table === "items" &&
