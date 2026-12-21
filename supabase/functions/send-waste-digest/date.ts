@@ -55,6 +55,43 @@ export const zonedNow = (timezone: string, now: Date = new Date(Date.now())): Zo
   };
 };
 
+/** `instant` の時点での、そのタイムゾーンの UTC からのずれ（ミリ秒、東が正）。 */
+const timezoneOffsetMs = (tz: string, instant: Date): number => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(instant);
+  const get = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((part) => part.type === type)?.value ?? "0");
+  const wallClockAsUtc = Date.UTC(
+    get("year"),
+    get("month") - 1,
+    get("day"),
+    get("hour") % 24,
+    get("minute"),
+    get("second"),
+  );
+  return wallClockAsUtc - Math.floor(instant.getTime() / 1000) * 1000;
+};
+
+/**
+ * 「その地域の暦日の 0 時を UTC として表した Date」（`ZonedNow.localDate` と同じ表現）を、
+ * そのタイムゾーンで実際に 0 時になる UTC の時刻に変換する（#1396）。
+ * 週の境界を利用者の「月曜 0 時」にするために使う。夏時間の切り替え日にも対応するため、
+ * ずれは変換後の時刻で取り直す。
+ */
+export const localMidnightToInstant = (timezone: string, localDate: Date): Date => {
+  const tz = safeTimezone(timezone);
+  const firstGuess = localDate.getTime() - timezoneOffsetMs(tz, localDate);
+  return new Date(localDate.getTime() - timezoneOffsetMs(tz, new Date(firstGuess)));
+};
+
 /** 指定タイムゾーンでの現在の「時」(0-23)を返す（#660）。 */
 export const zonedNowHour = (timezone: string, now: Date = new Date(Date.now())): number =>
   zonedNow(timezone, now).hour;

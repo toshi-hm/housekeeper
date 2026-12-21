@@ -2,7 +2,7 @@ import { resolveHouseholdId } from "../_shared/household.ts";
 import { fetchAllPages } from "../_shared/pagination.ts";
 import { isAuthorizedCronRequest } from "./auth.ts";
 import { recordNotificationFailure } from "../_shared/notificationFailures.ts";
-import { isWasteDigestDue, zonedNow } from "./date.ts";
+import { isWasteDigestDue, localMidnightToInstant, zonedNow } from "./date.ts";
 import { buildWasteDigestMessage, resolveWasteDigestLanguage } from "./digestText.ts";
 import {
   computeNextWasteStreak,
@@ -185,7 +185,11 @@ export const handler = async (req: Request): Promise<Response> => {
       const alreadyEvaluatedThisWeek = !shouldEvaluateWasteWeek(lastEvaluatedWeek, targetWeekStart);
       if (scheduled && alreadyEvaluatedThisWeek) return;
 
-      const digest = computeWeeklyWasteDigest(wasteItems, weekReference);
+      // #1396: 週の境界は利用者のタイムゾーンの「月曜 0 時」。UTC の 0 時で区切ると、
+      // 送信直後〜UTC の月曜 0 時の廃棄がどの週にも数えられなかった。
+      const digest = computeWeeklyWasteDigest(wasteItems, weekReference, (localMidnight) =>
+        localMidnightToInstant(timezone, localMidnight),
+      );
 
       // ストリーク評価は対象週ごとに1回だけ・週次バッチ実行時のみ更新し、
       // クライアント側では再計算しない(spec「やらないこと」、複数デバイスでの

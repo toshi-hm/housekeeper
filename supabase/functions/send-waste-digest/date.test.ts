@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { isWasteDigestDue, notifyHourOf, zonedNow, zonedNowHour } from "./date.ts";
+import {
+  isWasteDigestDue,
+  localMidnightToInstant,
+  notifyHourOf,
+  zonedNow,
+  zonedNowHour,
+} from "./date.ts";
 import { targetWeekStartDateString } from "./weeklyDigest.ts";
 
 Deno.test("zonedNowHour - returns an hour in range 0-23 for a valid IANA timezone", () => {
@@ -61,3 +67,40 @@ Deno.test("zonedNow.localDate - JST の月曜朝は直前の月曜始まりの�
   assert.strictEqual(targetWeekStartDateString(new Date("2026-12-20T23:00:00Z")), "2026-12-07");
   assert.strictEqual(targetWeekStartDateString(zoned.localDate), "2026-12-14");
 });
+
+Deno.test(
+  "localMidnightToInstant - converts a JST calendar day to 15:00 UTC of the previous day (#1396)",
+  () => {
+    const instant = localMidnightToInstant("Asia/Tokyo", new Date("2026-12-21T00:00:00Z"));
+    assert.strictEqual(instant.toISOString(), "2026-12-20T15:00:00.000Z");
+  },
+);
+
+Deno.test("localMidnightToInstant - handles negative offsets (#1396)", () => {
+  const instant = localMidnightToInstant("America/Los_Angeles", new Date("2026-12-21T00:00:00Z"));
+  assert.strictEqual(instant.toISOString(), "2026-12-21T08:00:00.000Z");
+});
+
+Deno.test(
+  "localMidnightToInstant - uses the offset in effect on a DST transition day (#1396)",
+  () => {
+    // 2026-03-08 is the US spring-forward day (02:00 PST -> 03:00 PDT); midnight is still PST.
+    assert.strictEqual(
+      localMidnightToInstant("America/Los_Angeles", new Date("2026-03-08T00:00:00Z")).toISOString(),
+      "2026-03-08T08:00:00.000Z",
+    );
+    // The next day starts in PDT (UTC-7).
+    assert.strictEqual(
+      localMidnightToInstant("America/Los_Angeles", new Date("2026-03-09T00:00:00Z")).toISOString(),
+      "2026-03-09T07:00:00.000Z",
+    );
+  },
+);
+
+Deno.test(
+  "localMidnightToInstant - falls back to Asia/Tokyo for an invalid timezone (#1396)",
+  () => {
+    const instant = localMidnightToInstant("Not/A_Zone", new Date("2026-12-21T00:00:00Z"));
+    assert.strictEqual(instant.toISOString(), "2026-12-20T15:00:00.000Z");
+  },
+);

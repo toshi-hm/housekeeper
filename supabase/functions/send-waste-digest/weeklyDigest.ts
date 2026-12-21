@@ -38,15 +38,25 @@ export const targetWeekStartDateString = (now: Date): string => {
   return currentWeekStart.toISOString().slice(0, 10);
 };
 
+/**
+ * @param now 週を決める基準日。`toInstant` を渡すときは、利用者の暦日の 0 時を UTC として
+ *   表した Date（`ZonedNow.localDate`）を渡す。
+ * @param toInstant 暦日の 0 時（UTC 表現）を、実際の UTC の時刻に変換する関数（#1396）。
+ *   省略時は UTC の 0 時を境界にする（src/types/stats.ts と同じ挙動）。
+ */
 export const computeWeeklyWasteDigest = (
   items: RawWasteDigestItem[],
   now = new Date(),
+  toInstant: (localMidnight: Date) => Date = (localMidnight) => localMidnight,
 ): WeeklyWasteDigest => {
-  const partialWeekStart = utcWeekStart(now);
-  const currentWeekStart = new Date(partialWeekStart.getTime() - 7 * MS_PER_DAY);
-  const currentWeekEnd = partialWeekStart; // exclusive
-  const previousWeekStart = new Date(currentWeekStart.getTime() - 7 * MS_PER_DAY);
+  const partialWeekStartDate = utcWeekStart(now);
+  const dayOffset = (days: number): Date =>
+    toInstant(new Date(partialWeekStartDate.getTime() + days * MS_PER_DAY));
+  // 夏時間をまたぐ週は 7 日ちょうどにならないため、境界はそれぞれ暦日から変換する。
+  const currentWeekEnd = dayOffset(0); // exclusive
+  const currentWeekStart = dayOffset(-7);
   const previousWeekEnd = currentWeekStart; // exclusive
+  const previousWeekStart = dayOffset(-14);
 
   const inRange = (isoDate: string, start: Date, end: Date): boolean => {
     const t = new Date(isoDate).getTime();
