@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
@@ -97,6 +98,47 @@ describe("WeeklyMenuShopping (#1350)", () => {
       wrapper: Wrapper,
     });
 
+  it("initializes seven days of shortages as packs and submits the adjusted quantity", async () => {
+    const user = userEvent.setup();
+    rangeRecipes = Array.from({ length: 7 }, (_, day) =>
+      (["breakfast", "lunch", "dinner"] as const).map((slot) => ({
+        ...salmonRecipe,
+        id: `${day}-${slot}`,
+        name: slot,
+        planned_date: `2026-12-${15 + day}`,
+        meal_slot: slot,
+        ingredients: [{ ...ingredientWithItem, id: `ing-${day}-${slot}`, consume_amount: 2 }],
+      })),
+    ).flat();
+    const { findByRole, getByRole } = render(
+      <WeeklyMenuShopping
+        startDate={START}
+        items={menuFixtureItems.map((item) => ({
+          ...item,
+          units: 1,
+          content_amount: 10,
+          opened_remaining: 4,
+        }))}
+        itemsLoaded
+      />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(await findByRole("button", { name: buttonName() }));
+    const quantity = getByRole("spinbutton") as HTMLInputElement;
+    expect(quantity.value).toBe("4");
+    await user.clear(quantity);
+    await user.type(quantity, "5");
+    await user.click(
+      getByRole("button", { name: i18n.t("menu:shoppingSheetSubmit", { count: 1 }) }),
+    );
+    await waitFor(() =>
+      expect(addShoppingMutateAsync).toHaveBeenCalledWith({
+        items: [{ name: "鮭", linkedItemId: "item-salmon", desiredUnits: 5 }],
+        note: i18n.t("menu:shoppingNoteWeek", range()),
+      }),
+    );
+  });
+
   it("今日から 7 日分を取得し、日をまたいで合算した不足を日付付きのレシピ名で示して追加する", async () => {
     const { findByRole, getByRole, getByText, baseElement } = renderView();
     expect(useMenuRangeSpy).toHaveBeenCalledWith(START, END);
@@ -116,7 +158,7 @@ describe("WeeklyMenuShopping (#1350)", () => {
     );
     await waitFor(() => expect(addShoppingMutateAsync).toHaveBeenCalledTimes(1));
     expect(addShoppingMutateAsync).toHaveBeenCalledWith({
-      items: [{ name: "鮭", linkedItemId: "item-salmon" }],
+      items: [{ name: "鮭", linkedItemId: "item-salmon", desiredUnits: 1 }],
       note: i18n.t("menu:shoppingNoteWeek", range()),
     });
   });

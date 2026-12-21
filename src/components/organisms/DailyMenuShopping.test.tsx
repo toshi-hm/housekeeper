@@ -122,8 +122,8 @@ describe("DailyMenuShopping", () => {
     await waitFor(() => expect(addShoppingMutateAsync).toHaveBeenCalledTimes(1));
     expect(addShoppingMutateAsync).toHaveBeenCalledWith({
       items: [
-        { name: "鮭", linkedItemId: "item-salmon" },
-        { name: "塩", linkedItemId: null },
+        { name: "鮭", linkedItemId: "item-salmon", desiredUnits: 1 },
+        { name: "塩", linkedItemId: null, desiredUnits: 1 },
       ],
       note: i18n.t("menu:shoppingNoteDay", { date: dateLabel() }),
     });
