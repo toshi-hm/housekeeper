@@ -1,6 +1,6 @@
 -- #1384: server-owned undo snapshots preserve creators across household members.
 begin;
-select plan(25);
+select plan(36);
 
 insert into auth.users (id, email) values
   ('13840000-0000-0000-0000-000000000001', 'restore-owner@example.com'),
@@ -52,12 +52,52 @@ insert into public.shopping_list_items (id, user_id, name, auto_added)
 values ('13840000-0000-0000-0000-000000000011', '13840000-0000-0000-0000-000000000003', 'Tampered', false);
 select is((select to_jsonb(s) from public.shopping_list_items s where id = '13840000-0000-0000-0000-000000000011'), (select row_data from original_shopping_row), 'legacy INSERT cannot tamper with creator or row content');
 
+-- Force the READ COMMITTED race boundary: snapshot selected by the RPC disappears
+-- before its consuming trigger. This must reject rather than insert actor-owned NEW.
+delete from public.shopping_list_items where id = '13840000-0000-0000-0000-000000000011';
+reset role;
+create function private.test_consume_shopping_snapshot()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if current_setting('app.restoring_shopping_item_id', true) = new.id::text then
+    delete from private.deleted_shopping_items where id = new.id;
+  end if;
+  return new;
+end;
+$$;
+create trigger shopping_list_items_race_consume_snapshot before insert on public.shopping_list_items
+  for each row execute function private.test_consume_shopping_snapshot();
+set local role authenticated;
+select throws_ok($$select public.restore_shopping_item('13840000-0000-0000-0000-000000000011')$$, '42501', 'shopping restore not allowed', 'snapshot lost after SELECT cannot fall back to an actor-owned insert');
+select is((select count(*)::int from public.shopping_list_items where id = '13840000-0000-0000-0000-000000000011'), 0, 'lost-snapshot race inserts no row');
+select is(coalesce(current_setting('app.restoring_shopping_item_id', true), ''), '', 'failed restore rolls back the transaction-local guard');
+reset role;
+drop trigger shopping_list_items_race_consume_snapshot on public.shopping_list_items;
+drop function private.test_consume_shopping_snapshot();
+set local role authenticated;
+select lives_ok($$select public.restore_shopping_item('13840000-0000-0000-0000-000000000011')$$, 'failed restore retains the snapshot for a later retry');
+select is(coalesce(current_setting('app.restoring_shopping_item_id', true), ''), '', 'successful restore clears its transaction-local guard');
+
+-- Archival is final: it must not create undo snapshots or duplicate history.
+insert into public.shopping_list_items (id, user_id, name, status)
+values ('13840000-0000-0000-0000-000000000014', '13840000-0000-0000-0000-000000000002', 'Archive only', 'purchased');
+-- Temporarily exclude the original purchased fixture from this archive batch.
+update public.shopping_list_items set status = 'planned' where id = '13840000-0000-0000-0000-000000000011';
+select is(public.archive_purchased_shopping_items(), 1, 'archive moves the purchased row once');
+select throws_ok($$select public.restore_shopping_item('13840000-0000-0000-0000-000000000014')$$, '42501', 'shopping restore not allowed', 'archived rows cannot be resurrected through undo');
+select is(coalesce(current_setting('app.archiving_shopping_items', true), ''), '', 'archive restores its previous capture flag');
+select is((select count(*)::int from private.deleted_shopping_items where id = '13840000-0000-0000-0000-000000000014'), 0, 'archive creates no undo snapshot');
+select is(public.archive_purchased_shopping_items(), 0, 'repeated archive cannot duplicate history');
+select is((select count(*)::int from public.shopping_list_archive where name = 'Archive only'), 1, 'archive history contains the purchased row exactly once');
+
 -- A stale cross-household reference must still fail normal INSERT RLS, atomically.
 delete from public.shopping_list_items where id = '13840000-0000-0000-0000-000000000011';
 reset role;
 select set_config('request.jwt.claims', '{}', true);
-update public.items set household_id = (select household_id from public.household_members where user_id = '13840000-0000-0000-0000-000000000003'), user_id = '13840000-0000-0000-0000-000000000003'
-where id = '13840000-0000-0000-0000-000000000010';
+delete from public.items where id = '13840000-0000-0000-0000-000000000010';
+insert into public.items (id, user_id, name)
+values ('13840000-0000-0000-0000-000000000010', '13840000-0000-0000-0000-000000000003', 'Outsider inventory');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"13840000-0000-0000-0000-000000000002","role":"authenticated"}', true);
 select throws_ok($$select public.restore_shopping_item('13840000-0000-0000-0000-000000000011')$$, '42501', 'new row violates row-level security policy for table "shopping_list_items"', 'restore retains reference ownership RLS');

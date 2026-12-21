@@ -880,3 +880,8 @@ DB trigger で path spoofing と `user_id` の変更を拒否する。旧 prefix
 1日以内の行だけ SELECT でき、直接の INSERT / UPDATE / DELETE は許可しない。
 書き込みは非公開トリガー関数だけが行う。`restore_shopping_item(uuid)` は
 SECURITY INVOKER とし、通常の買い物 INSERT の RLS を維持する。
+
+`deleted_at` と `household_id` に索引を持ち、期限切れ保存行の消去と世帯単位の検索・
+削除に使用する。購入済みアーカイブの削除では保存行を作らない。復元 RPC は
+トランザクション内のガードで対象 ID を指定し、INSERT 時に保存行がなくなっていた
+場合は `42501` で拒否する。公開 RPC の引数・戻り値に変更はない。
