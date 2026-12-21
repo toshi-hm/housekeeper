@@ -542,6 +542,17 @@ describe("deleteItemPermanently (#1099)", () => {
     expect(storageRemoveMock).toHaveBeenCalledWith(["user-1/item-1.webp"]);
   });
 
+  test("purging an item also cleans up receipt and warranty photos", async () => {
+    responseQueues.items = [{ data: null, error: null }];
+    await deleteItemPermanently({
+      id: "item-1",
+      receiptPath: "household/receipt.png",
+      warrantyPath: "household/warranty.png",
+    });
+    expect(storageRemoveMock).toHaveBeenCalledWith(["household/receipt.png"]);
+    expect(storageRemoveMock).toHaveBeenCalledWith(["household/warranty.png"]);
+  });
+
   test("imagePathが未指定/nullならStorageを呼ばない", async () => {
     responseQueues.items = [{ data: null, error: null }];
 

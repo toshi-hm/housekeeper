@@ -68,6 +68,7 @@ import { OfflineError } from "@/lib/requireOnline";
 import { safeGetItem, safeSetItem } from "@/lib/safeStorage";
 import { pruneSelection, toggleId, toggleSelectAll } from "@/lib/selection";
 import { useToast } from "@/lib/toast-context";
+import { isWarrantyDue } from "@/lib/warranty";
 import {
   DEFAULT_LOW_STOCK_FORECAST_DAYS,
   DEFAULT_STOCKTAKE_ALERT_DAYS,
@@ -497,7 +498,15 @@ export const DashboardPage = () => {
   const showBackupExportReminder = !!userSettings && isBackupExportOverdue(userSettings);
 
   // 通知センター（#624）のサマリーチップ。0件の種別は含めない。
+  const warrantyItems = allItems.filter((item) =>
+    isWarrantyDue(item, item.category_id ? categoryById[item.category_id] : null),
+  );
   const notificationChips: (NotificationChip | false)[] = [
+    warrantyItems.length > 0 && {
+      key: "warranty",
+      icon: <AlertTriangle className="h-4 w-4" />,
+      text: t("warrantyAlert", { count: warrantyItems.length }),
+    },
     urgentCount > 0 && {
       key: "urgent",
       icon: <AlertTriangle className="h-4 w-4 shrink-0 text-yellow-600" />,
@@ -647,6 +656,21 @@ export const DashboardPage = () => {
       <TodayMealPlanCard />
 
       <DashboardNotificationCenter chips={visibleNotificationChips}>
+        {warrantyItems.length > 0 && (
+          <div className="space-y-2 rounded-lg border p-4">
+            <p>{t("warrantyAlert", { count: warrantyItems.length })}</p>
+            {warrantyItems.map((item) => (
+              <Link
+                key={item.id}
+                to="/items/$itemId"
+                params={{ itemId: item.id }}
+                className="block text-sm underline"
+              >
+                {item.name} ({item.warranty_until})
+              </Link>
+            ))}
+          </div>
+        )}
         {/* 月次予算超過アラート（#991）。予算未設定なら何も表示しない。 */}
         <BudgetBanner />
 

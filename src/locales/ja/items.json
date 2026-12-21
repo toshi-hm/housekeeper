@@ -284,5 +284,15 @@
   "verifySuccess": "在庫確認を記録しました",
   "viewModeGrid": "グリッド表示",
   "viewModeList": "リスト表示",
-  "viewModeToggleLabel": "表示切り替え"
+  "viewModeToggleLabel": "表示切り替え",
+  "warrantyUntil": "保証期限",
+  "warrantyUnset": "未設定",
+  "receiptPhoto": "レシート写真",
+  "warrantyPhoto": "保証書写真",
+  "warrantyPhotoHelp": "レシート・保証書の写真は保存後の詳細画面から追加できます。",
+  "openWarrantyPhoto": "{{name}}を開く",
+  "deleteWarrantyPhoto": "{{name}}を削除",
+  "warrantyPhotoError": "写真を保存・表示できませんでした。もう一度お試しください。",
+  "warrantyAlert_one": "保証期限が30日以内の日用品が{{count}}件あります",
+  "warrantyAlert_other": "保証期限が30日以内の日用品が{{count}}件あります"
 }

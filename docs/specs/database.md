@@ -871,3 +871,7 @@ DB trigger で path spoofing と `user_id` の変更を拒否する。旧 prefix
   差分を Actions ログに出して失敗し、型ファイルの更新を促す
 - 配備失敗はGitHub Actionsの失敗として通知される。migrationはdown migrationで
   自動ロールバックできる前提にせず、後続の修正migrationで前進させる
+
+## 日用品の保証（#1399）
+
+`items.warranty_until date null`、`receipt_path text null`、`warranty_path text null`を追加する。写真パスは世帯・アイテム・用途をCHECK制約で検証し、既存items/Storageの世帯RLSを適用する。`notification_preferences.warranty_enabled boolean not null default true`を追加する。[詳細](features/warranty.md)。

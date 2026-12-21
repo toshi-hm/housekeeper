@@ -13,6 +13,7 @@ export interface NotificationPreferences {
   waste_digest_enabled: boolean;
   /** 日用品の低在庫通知を受け取るか（send-low-stock-notifications）。 */
   low_stock_enabled: boolean;
+  warranty_enabled: boolean;
 }
 
 export type UpdatePrefs = Partial<Omit<NotificationPreferences, "user_id">>;

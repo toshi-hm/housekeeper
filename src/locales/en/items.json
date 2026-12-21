@@ -303,5 +303,15 @@
   "verifySuccess": "Stock verified",
   "viewModeGrid": "Grid view",
   "viewModeList": "List view",
-  "viewModeToggleLabel": "Switch view"
+  "viewModeToggleLabel": "Switch view",
+  "warrantyUntil": "Warranty expiry",
+  "warrantyUnset": "Not set",
+  "receiptPhoto": "Receipt photo",
+  "warrantyPhoto": "Warranty photo",
+  "warrantyPhotoHelp": "Add receipt and warranty photos from the item details after saving.",
+  "openWarrantyPhoto": "Open {{name}}",
+  "deleteWarrantyPhoto": "Delete {{name}}",
+  "warrantyPhotoError": "Could not save or display the photo. Please try again.",
+  "warrantyAlert_one": "{{count}} item has a warranty expiring within 30 days",
+  "warrantyAlert_other": "{{count}} items have warranties expiring within 30 days"
 }

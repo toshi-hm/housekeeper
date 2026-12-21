@@ -387,6 +387,27 @@ export const NotificationSettings = () => {
         <p className="text-xs text-muted-foreground">{t("lowStockHelp")}</p>
       </div>
 
+      <div className="rounded-lg border p-4 space-y-4">
+        <div className="flex items-center justify-between">
+          <span className="font-medium">{t("warrantyEnabled")}</span>
+          <Button
+            aria-label={t("warrantyEnabled")}
+            aria-pressed={prefs?.warranty_enabled ?? true}
+            disabled={updatePrefs.isPending}
+            variant={(prefs?.warranty_enabled ?? true) ? "default" : "outline"}
+            size="sm"
+            onClick={() =>
+              void updatePrefs
+                .mutateAsync({ warranty_enabled: !(prefs?.warranty_enabled ?? true) })
+                .catch(() => undefined)
+            }
+          >
+            {(prefs?.warranty_enabled ?? true) ? t("common:enabled") : t("common:disabled")}
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">{t("warrantyHelp")}</p>
+      </div>
+
       <NotificationFailureHistory
         failures={failures.data ?? []}
         isLoading={failures.isPending}

@@ -156,6 +156,7 @@ export const ItemForm = ({
     opened_remaining: defaultValues?.opened_remaining ?? null,
     purchase_date: defaultValues?.purchase_date ?? "",
     expiry_date: defaultValues?.expiry_date ?? "",
+    warranty_until: defaultValues?.warranty_until ?? "",
     expiry_type: defaultValues?.expiry_type ?? null,
     notes: defaultValues?.notes ?? "",
     image_path: defaultValues?.image_path ?? "",
@@ -528,6 +529,7 @@ export const ItemForm = ({
       // 出続けるのを防ぐため、明示的に空で送って消す。
       expiry_date: isDailyGoods ? undefined : values.expiry_date || undefined,
       expiry_type: isDailyGoods ? null : values.expiry_type,
+      warranty_until: isDailyGoods ? values.warranty_until || undefined : undefined,
       // 自動補充 OFF で非表示の補充欄に不正値が残っていても、DB の制約違反にしない。
       reorder_threshold: isValidNonNegative(values.reorder_threshold)
         ? values.reorder_threshold
@@ -579,6 +581,18 @@ export const ItemForm = ({
       )}
 
       <form ref={formRef} onSubmit={handleSubmit} className="space-y-4 pb-6">
+        {isDailyGoods && (
+          <div className="space-y-2">
+            <Label htmlFor="warranty_until">{t("warrantyUntil")}</Label>
+            <Input
+              id="warranty_until"
+              type="date"
+              value={values.warranty_until ?? ""}
+              onChange={(e) => set("warranty_until", e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">{t("warrantyPhotoHelp")}</p>
+          </div>
+        )}
         {/* Barcode */}
         <div className="space-y-2">
           <Label htmlFor="barcode">{t("barcode")}</Label>
