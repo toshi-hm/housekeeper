@@ -4,11 +4,14 @@ import { useTranslation } from "react-i18next";
 
 import { Spinner } from "@/components/atoms/Spinner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useDialogA11y } from "@/hooks/useDialogA11y";
 import {
   isDefaultSelectedCandidate,
+  MAX_MENU_SHOPPING_UNITS,
   type MenuShoppingCandidate,
   type MenuShoppingReason,
+  normalizeMenuShoppingUnits,
 } from "@/lib/menuShopping";
 import { cn } from "@/lib/utils";
 
@@ -20,8 +23,8 @@ interface MenuShoppingSheetProps {
   title?: string;
   candidates: MenuShoppingCandidate[];
   isSaving?: boolean;
-  /** 選んだ候補（`key`）を買い物リストへ追加する */
-  onSubmit: (keys: string[]) => void;
+  /** 選んだ候補を編集後の数量で買い物リストへ追加する */
+  onSubmit: (items: MenuShoppingCandidate[]) => void;
   onClose: () => void;
 }
 
@@ -58,6 +61,7 @@ const SheetBody = ({
   const [selected, setSelected] = useState<ReadonlySet<string>>(
     () => new Set(candidates.filter(isDefaultSelectedCandidate).map((c) => c.key)),
   );
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
   // 開いている間に候補が変わったとき（在庫・ロット・献立の再取得）、初めて出た候補だけ既定の選択を足す。
   // 一度出た候補はユーザーの選択を優先し、外したものを選び直さない（#1360）
   const [knownKeys, setKnownKeys] = useState<ReadonlySet<string>>(
@@ -82,10 +86,13 @@ const SheetBody = ({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     // 追加済みの候補は選べないが、念のため除く
-    const keys = candidates
+    const items = candidates
       .filter((c) => !c.alreadyPlanned && selected.has(c.key))
-      .map((c) => c.key);
-    if (keys.length > 0) onSubmit(keys);
+      .map((c) => ({
+        ...c,
+        desiredUnits: normalizeMenuShoppingUnits(Number(quantities[c.key] ?? c.desiredUnits)),
+      }));
+    if (!isSaving && items.length > 0) onSubmit(items);
   };
 
   const selectedCount = candidates.filter((c) => !c.alreadyPlanned && selected.has(c.key)).length;
@@ -173,6 +180,33 @@ const SheetBody = ({
                           : t(REASON_KEY[candidate.reason])}
                       </span>
                     </label>
+                    <div className="flex items-center justify-end gap-2 px-4 pb-2">
+                      <label htmlFor={`${inputId}-quantity`} className="text-sm">
+                        {t("shoppingQuantity")}
+                      </label>
+                      <Input
+                        id={`${inputId}-quantity`}
+                        aria-label={t("shoppingQuantityFor", { name: candidate.name })}
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={MAX_MENU_SHOPPING_UNITS}
+                        step={1}
+                        className="min-h-11 w-24"
+                        value={quantities[candidate.key] ?? candidate.desiredUnits}
+                        disabled={!checked || isSaving}
+                        onChange={(e) => {
+                          const value = e.currentTarget.value;
+                          setQuantities((prev) => ({ ...prev, [candidate.key]: value }));
+                        }}
+                        onBlur={(e) => {
+                          const value = String(
+                            normalizeMenuShoppingUnits(Number(e.currentTarget.value)),
+                          );
+                          setQuantities((prev) => ({ ...prev, [candidate.key]: value }));
+                        }}
+                      />
+                    </div>
                   </li>
                 );
               })}

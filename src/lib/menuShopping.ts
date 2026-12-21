@@ -23,13 +23,23 @@ export interface MenuShoppingCandidate {
   reason: MenuShoppingReason;
   /** すでに買い物リスト（未購入）にある */
   alreadyPlanned: boolean;
+  /** 買い足すパック数（1 以上の整数） */
+  desiredUnits: number;
   /** その食材を使うレシピ名（1 日分をまとめて追加するときだけ。#1347） */
   recipeNames?: string[];
 }
 
-type StockItem = Pick<Item, "id" | "name" | "units" | "content_amount" | "opened_remaining">;
+interface StockItem extends Pick<Item, "id" | "name" | "units" | "opened_remaining"> {
+  content_amount?: number | null;
+}
 
 const normalizeName = (name: string) => name.trim().toLowerCase();
+
+/** shopping_list_items.desired_units は PostgreSQL の integer 列。 */
+export const MAX_MENU_SHOPPING_UNITS = 2_147_483_647;
+
+export const normalizeMenuShoppingUnits = (value: number): number =>
+  Number.isFinite(value) ? Math.min(MAX_MENU_SHOPPING_UNITS, Math.max(1, Math.ceil(value))) : 1;
 
 /** 同じ名前の候補をまとめるときに残す理由の優先度（大きいほど優先） */
 const REASON_PRIORITY = {
@@ -76,6 +86,7 @@ const buildCandidatesFromEntries = (
         name: ingredient.name,
         linkedItemId: null,
         reason: "unlinked",
+        desiredUnits: 1,
       };
     } else {
       const item = itemsById[ingredient.item_id];
@@ -85,16 +96,28 @@ const buildCandidatesFromEntries = (
           name: ingredient.name,
           linkedItemId: null,
           reason: "missing",
+          desiredUnits: 1,
         };
       } else {
         const required = requiredByItemId.get(item.id);
-        const available = getConsumableAmount(item, fefoLotByItemId[item.id]);
+        const stock = getConsumableAmount(
+          { ...item, content_amount: item.content_amount ?? 0 },
+          fefoLotByItemId[item.id],
+        );
+        const available = Number.isFinite(stock) ? stock : 0;
         if (required !== undefined && available < required) {
           candidate = {
             key: ingredient.id,
             name: item.name,
             linkedItemId: item.id,
             reason: "short",
+            // consume_amount と available はどちらも在庫の content_unit。食材の表示単位では計算しない。
+            desiredUnits:
+              typeof item.content_amount === "number" &&
+              Number.isFinite(item.content_amount) &&
+              item.content_amount > 0
+                ? normalizeMenuShoppingUnits((required - available) / item.content_amount)
+                : 1,
           };
         }
       }

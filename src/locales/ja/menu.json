@@ -107,6 +107,8 @@
   "shoppingSheetDescription": "買い物リストに追加する食材を選んでください。在庫が足りない食材は最初から選ばれています。",
   "shoppingSheetLegend": "追加する食材",
   "shoppingSheetSubmit_other": "{{count}}件を追加",
+  "shoppingQuantity": "購入数量",
+  "shoppingQuantityFor": "{{name}}の購入数量",
   "shoppingSheetTitle": "「{{name}}」の食材を買い物リストへ",
   "shoppingWeekSheetTitle": "{{from}}〜{{to}} の食材を買い物リストへ",
   "shortageConfirm": "足りる分だけ減らす",

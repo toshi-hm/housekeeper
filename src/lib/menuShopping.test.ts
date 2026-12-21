@@ -8,6 +8,8 @@ import {
   buildMenuShoppingCandidates,
   buildPeriodMenuShoppingCandidates,
   isDefaultSelectedCandidate,
+  MAX_MENU_SHOPPING_UNITS,
+  normalizeMenuShoppingUnits,
 } from "./menuShopping";
 
 const ingredient = (overrides: Partial<MenuIngredient>): MenuIngredient => ({
@@ -48,6 +50,55 @@ const planned = (overrides: Partial<ShoppingItem>): ShoppingItem => ({
 });
 
 describe("buildMenuShoppingCandidates", () => {
+  it.each([
+    [18, 4, 10, 2],
+    [24, 4, 10, 2],
+    [24.1, 4, 10, 3],
+    [4.01, 4, 10, 1],
+  ])(
+    "rounds the shortage into packs: required=%p available=%p pack=%p",
+    (required, available, pack, expected) => {
+      const result = buildMenuShoppingCandidates(
+        { ingredients: [ingredient({ item_id: egg.id, consume_amount: required })] },
+        { [egg.id]: { ...egg, units: 1, content_amount: pack, opened_remaining: available } },
+        [],
+      );
+      expect(result[0]?.desiredUnits).toBe(expected);
+    },
+  );
+
+  it.each([undefined, null, 0, -1, NaN, Infinity])(
+    "defaults to one for invalid content amount %p",
+    (contentAmount) => {
+      const result = buildMenuShoppingCandidates(
+        { ingredients: [ingredient({ item_id: egg.id, consume_amount: 18 })] },
+        { [egg.id]: { ...egg, content_amount: contentAmount } },
+        [],
+      );
+      expect(result[0]?.desiredUnits).toBe(1);
+    },
+  );
+
+  it("uses consume_amount in stock units even when the displayed ingredient unit differs", () => {
+    const result = buildMenuShoppingCandidates(
+      {
+        ingredients: [
+          ingredient({ item_id: milk.id, quantity: 4, unit: "cups", consume_amount: 2400 }),
+        ],
+      },
+      { [milk.id]: milk },
+      [],
+    );
+    expect(result[0]?.desiredUnits).toBe(3);
+    // 表示量だけでは在庫単位に換算できないため、自動計算の候補にしない。
+    expect(
+      buildMenuShoppingCandidates(
+        { ingredients: [ingredient({ item_id: milk.id, quantity: 4, unit: "cups" })] },
+        { [milk.id]: milk },
+        [],
+      ),
+    ).toEqual([]);
+  });
   it("在庫が足りない紐づけ済み食材は在庫アイテム名と item_id で候補にする", () => {
     const result = buildMenuShoppingCandidates(
       {
@@ -57,7 +108,14 @@ describe("buildMenuShoppingCandidates", () => {
       [],
     );
     expect(result).toEqual([
-      { key: "i1", name: "卵", linkedItemId: egg.id, reason: "short", alreadyPlanned: false },
+      {
+        key: "i1",
+        name: "卵",
+        linkedItemId: egg.id,
+        reason: "short",
+        desiredUnits: 1,
+        alreadyPlanned: false,
+      },
     ]);
   });
 
@@ -72,7 +130,14 @@ describe("buildMenuShoppingCandidates", () => {
         [egg.id]: { units: 1, opened_remaining: null },
       }),
     ).toEqual([
-      { key: "i1", name: "卵", linkedItemId: egg.id, reason: "short", alreadyPlanned: false },
+      {
+        key: "i1",
+        name: "卵",
+        linkedItemId: egg.id,
+        reason: "short",
+        desiredUnits: 1,
+        alreadyPlanned: false,
+      },
     ]);
   });
 
@@ -118,16 +183,30 @@ describe("buildMenuShoppingCandidates", () => {
     const result = buildMenuShoppingCandidates(
       {
         ingredients: [
-          ingredient({ id: "i1", name: "鮭", item_id: "deleted", consume_amount: 1 }),
-          ingredient({ id: "i2", name: "塩" }),
+          ingredient({ id: "i1", name: "鮭", item_id: "deleted", consume_amount: 100 }),
+          ingredient({ id: "i2", name: "塩", quantity: 100, unit: "g", consume_amount: 100 }),
         ],
       },
       {},
       [],
     );
     expect(result).toEqual([
-      { key: "i1", name: "鮭", linkedItemId: null, reason: "missing", alreadyPlanned: false },
-      { key: "i2", name: "塩", linkedItemId: null, reason: "unlinked", alreadyPlanned: false },
+      {
+        key: "i1",
+        name: "鮭",
+        linkedItemId: null,
+        reason: "missing",
+        desiredUnits: 1,
+        alreadyPlanned: false,
+      },
+      {
+        key: "i2",
+        name: "塩",
+        linkedItemId: null,
+        reason: "unlinked",
+        desiredUnits: 1,
+        alreadyPlanned: false,
+      },
     ]);
   });
 
@@ -197,6 +276,7 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
         name: "卵",
         linkedItemId: egg.id,
         reason: "short",
+        desiredUnits: 1,
         alreadyPlanned: false,
         recipeNames: ["卵焼き", "親子丼"],
       },
@@ -243,6 +323,7 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
         name: "ねぎ",
         linkedItemId: null,
         reason: "unlinked",
+        desiredUnits: 1,
         alreadyPlanned: true,
         recipeNames: ["味噌汁", "冷奴", "鍋"],
       },
@@ -251,6 +332,7 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
         name: " ネギ ",
         linkedItemId: null,
         reason: "unlinked",
+        desiredUnits: 1,
         alreadyPlanned: false,
         recipeNames: ["冷奴"],
       },
@@ -296,6 +378,7 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
         name: "卵",
         linkedItemId: egg.id,
         reason: "short",
+        desiredUnits: 2,
         alreadyPlanned: false,
         recipeNames: ["古い卵焼き", "親子丼"],
       },
@@ -354,6 +437,7 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
         name: "牛乳",
         linkedItemId: milk.id,
         reason: "short",
+        desiredUnits: 2,
         alreadyPlanned: true,
         recipeNames: ["パンケーキ", "グラタン"],
       },
@@ -384,6 +468,27 @@ describe("buildDailyMenuShoppingCandidates (#1347)", () => {
 });
 
 describe("buildPeriodMenuShoppingCandidates (#1350)", () => {
+  it("aggregates breakfast, lunch and dinner over seven days and subtracts partial stock once", () => {
+    // 21 食 × 2 個 = 42 個必要、開封済み 4 個、10 個入りなので 4 パック。
+    const recipes = Array.from({ length: 7 }, (_, day) =>
+      ["breakfast", "lunch", "dinner"].map((slot) => ({
+        planned_date: `2026-12-${15 + day}`,
+        name: slot,
+        cooked_at: null,
+        ingredients: [ingredient({ id: `${day}-${slot}`, item_id: egg.id, consume_amount: 2 })],
+      })),
+    ).flat();
+    const result = buildPeriodMenuShoppingCandidates(
+      recipes,
+      { [egg.id]: { ...egg, units: 1, content_amount: 10, opened_remaining: 4 } },
+      [],
+      (date) => date,
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]?.desiredUnits).toBe(4);
+    expect(result[0]?.recipeNames).toHaveLength(21);
+  });
+
   const recipe = (
     plannedDate: string,
     name: string,
@@ -413,6 +518,7 @@ describe("buildPeriodMenuShoppingCandidates (#1350)", () => {
         name: "卵",
         linkedItemId: egg.id,
         reason: "short",
+        desiredUnits: 1,
         alreadyPlanned: false,
         recipeNames: ["12/15 卵焼き", "12/17 親子丼"],
       },
@@ -456,12 +562,33 @@ describe("buildPeriodMenuShoppingCandidates (#1350)", () => {
 
 describe("isDefaultSelectedCandidate", () => {
   it("不足・削除済みで未追加のものだけ既定で選ぶ", () => {
-    const base = { key: "k", name: "n", linkedItemId: null, alreadyPlanned: false };
+    const base = {
+      key: "k",
+      name: "n",
+      linkedItemId: null,
+      alreadyPlanned: false,
+      desiredUnits: 1,
+    };
     expect(isDefaultSelectedCandidate({ ...base, reason: "short" })).toBe(true);
     expect(isDefaultSelectedCandidate({ ...base, reason: "missing" })).toBe(true);
     expect(isDefaultSelectedCandidate({ ...base, reason: "unlinked" })).toBe(false);
-    expect(isDefaultSelectedCandidate({ ...base, reason: "short", alreadyPlanned: true })).toBe(
-      false,
-    );
+    expect(
+      isDefaultSelectedCandidate({
+        ...base,
+        reason: "short",
+        desiredUnits: 1,
+        alreadyPlanned: true,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("normalizeMenuShoppingUnits", () => {
+  it.each([NaN, Infinity, -Infinity, 0, -1])("guards invalid quantities %p", (value) => {
+    expect(normalizeMenuShoppingUnits(value)).toBe(1);
+  });
+  it("rounds up and caps values at the database integer limit", () => {
+    expect(normalizeMenuShoppingUnits(1.2)).toBe(2);
+    expect(normalizeMenuShoppingUnits(Number.MAX_VALUE)).toBe(MAX_MENU_SHOPPING_UNITS);
   });
 });

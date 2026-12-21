@@ -83,6 +83,14 @@ export const ShortStock: Story = {
   },
 };
 
+export const MultipleShoppingPacks: Story = {
+  args: {
+    recipe: salmonRecipe,
+    items: menuFixtureItems.map((item) => ({ ...item, units: 0 })),
+    defaultExpanded: true,
+  },
+};
+
 // 「作った」記録のあるレシピは、在庫が不足していても「不足分を買い物リストへ」を出さない（#1359）
 export const CookedShortStock: Story = {
   args: {

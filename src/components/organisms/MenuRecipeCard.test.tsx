@@ -510,7 +510,7 @@ describe("MenuRecipeCard", () => {
       ),
     );
     expect(addShoppingMutateAsync).toHaveBeenCalledWith({
-      items: [{ name: "鮭", linkedItemId: "item-salmon" }],
+      items: [{ name: "鮭", linkedItemId: "item-salmon", desiredUnits: 2 }],
       note: i18n.t("menu:shoppingNote", { name: recipe.name }),
     });
     // すべて追加できたらシートを閉じる
