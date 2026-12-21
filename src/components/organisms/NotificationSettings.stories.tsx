@@ -5,6 +5,7 @@ import { NotificationSettings } from "./NotificationSettings";
 const meta = {
   component: NotificationSettings,
   tags: ["autodocs"],
+  parameters: { layout: "padded" },
 } satisfies Meta<typeof NotificationSettings>;
 
 export default meta;
