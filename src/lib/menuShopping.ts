@@ -1,6 +1,6 @@
 import { sumConsumeAmountByItemId } from "@/lib/menuStock";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
-import type { Item } from "@/types/item";
+import { type Item, roundFloat } from "@/types/item";
 import type { MenuIngredient, MenuRecipe } from "@/types/menu";
 import { getConsumableAmount, type RecipeFefoLot } from "@/types/recipe";
 import type { ShoppingItem } from "@/types/shopping";
@@ -116,7 +116,9 @@ const buildCandidatesFromEntries = (
               typeof item.content_amount === "number" &&
               Number.isFinite(item.content_amount) &&
               item.content_amount > 0
-                ? normalizeMenuShoppingUnits((required - available) / item.content_amount)
+                ? normalizeMenuShoppingUnits(
+                    roundFloat(roundFloat(required - available) / item.content_amount),
+                  )
                 : 1,
           };
         }

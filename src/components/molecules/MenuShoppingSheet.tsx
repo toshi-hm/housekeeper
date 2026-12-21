@@ -203,7 +203,9 @@ const SheetBody = ({
                           const value = String(
                             normalizeMenuShoppingUnits(Number(e.currentTarget.value)),
                           );
-                          setQuantities((prev) => ({ ...prev, [candidate.key]: value }));
+                          setQuantities((prev) =>
+                            candidate.key in prev ? { ...prev, [candidate.key]: value } : prev,
+                          );
                         }}
                       />
                     </div>

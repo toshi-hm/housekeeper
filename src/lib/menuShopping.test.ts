@@ -55,6 +55,10 @@ describe("buildMenuShoppingCandidates", () => {
     [24, 4, 10, 2],
     [24.1, 4, 10, 3],
     [4.01, 4, 10, 1],
+    [0.6, 0, 0.2, 3],
+    [3 * 0.2, 0, 0.2, 3],
+    [1.1, 0.5, 0.2, 3],
+    [0.61, 0, 0.2, 4],
   ])(
     "rounds the shortage into packs: required=%p available=%p pack=%p",
     (required, available, pack, expected) => {

@@ -70,6 +70,23 @@ const checkbox = (getByRole: ReturnType<typeof render>["getByRole"], name: strin
   getByRole("checkbox", { name: new RegExp(name) }) as HTMLInputElement;
 
 describe("MenuShoppingSheet", () => {
+  it("keeps unedited quantities dynamic after focus and blur", async () => {
+    const user = userEvent.setup();
+    const props = {
+      recipeName: "親子丼",
+      candidates: [{ ...candidates[0]!, desiredUnits: 2 }],
+      onSubmit: mock(() => {}),
+      onClose: () => {},
+    };
+    const { getByRole, rerender } = render(<MenuShoppingSheet open {...props} />, { wrapper });
+    await user.click(getByRole("spinbutton"));
+    await user.tab();
+    rerender(
+      <MenuShoppingSheet open {...props} candidates={[{ ...candidates[0]!, desiredUnits: 4 }]} />,
+    );
+    expect((getByRole("spinbutton") as HTMLInputElement).value).toBe("4");
+  });
+
   it("submits edited quantities, preserves edits on refresh, and resets when reopened", async () => {
     const user = userEvent.setup();
     const initial = [{ ...candidates[0]!, desiredUnits: 2 }];
