@@ -213,6 +213,9 @@ export const ShoppingPage = () => {
   const nameSuggestions = useNameSuggestions({ enabled: showAdd });
   const deleteItem = useDeleteShoppingItem();
   const purchase = usePurchaseShoppingItem();
+  const queuedPurchase = usePurchaseShoppingItem({ suppressQueueableErrorToast: true });
+  const queuedUpsert = useUpsertShoppingItem({ suppressQueueableErrorToast: true });
+  const isPurchasePending = purchase.isPending || queuedPurchase.isPending;
   const { data: currentHouseholdId } = useCurrentHouseholdId();
   const clearPurchased = useDeleteAllPurchasedItems();
   const saveTemplate = useSaveShoppingTemplate();
@@ -225,13 +228,15 @@ export const ShoppingPage = () => {
   // 買い物中モードのオフライン耐性強化（#981）。「購入確定」「アラートから買い物リストへ
   // 追加」の2アクションだけをオフライン対応でラップする（docs/specs/features/pwa.md の
   // 「編集系はオフライン時にエラー表示で抑止」という既存方針に対する、この画面だけの例外）。
-  // 渡す関数は既存の purchase/upsert mutation の mutateAsync（クエリ無効化・エラートースト
-  // はそのまま活きる）。useShoppingList.ts 自体は変更しない。
+  // 渡す関数はキュー専用の purchase/upsert mutation の mutateAsync（クエリ無効化と、
+  // キューに積まれないエラーのトーストはそのまま活きる）。#1402: 通信できなかった
+  // エラーはキューに積んで「あとで送る」と伝えるため、mutation 側のエラートーストは
+  // 出さない（「通信に失敗しました」と「端末に保存しました」が同時に出ないように）。
   const offlineQueue = useOfflineActionQueue({
     householdId: currentHouseholdId ?? null,
     getCurrentHouseholdId: fetchCurrentHouseholdId,
-    purchase: purchase.mutateAsync,
-    addAlert: upsert.mutateAsync,
+    purchase: queuedPurchase.mutateAsync,
+    addAlert: queuedUpsert.mutateAsync,
     // #1020: キューに積まれた購入確定が再接続後にリプレイ成功した直後、保存しておいた
     // 画像（あれば）を取り出してアップロードする。handlePurchase 内のオンライン即時
     // 購入時の画像アップロード（#453）と同じガード・エラーハンドリングを踏襲する。
@@ -788,12 +793,12 @@ export const ShoppingPage = () => {
             void handlePurchase(values, !!pendingPurchaseExistingItem, tagIds);
           }}
           onClose={() => {
-            if (!purchase.isPending) {
+            if (!isPurchasePending) {
               clearPendingPurchaseImage();
               setPendingPurchaseId(null);
             }
           }}
-          isSubmitting={purchase.isPending}
+          isSubmitting={isPurchasePending}
           onPendingFileChange={(file) => {
             pendingPurchaseFileRef.current = file;
           }}
