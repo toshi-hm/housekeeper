@@ -257,3 +257,64 @@ for (const path of ["registration", "barcode purchase", "linked purchase"] as co
     });
   });
 }
+
+describe("barcode variants during purchase (#1414)", () => {
+  const barcodes = ["012345678905", "0012345678905", "00012345678905"];
+  for (const scanned of barcodes) {
+    for (const stored of barcodes) {
+      for (const state of ["active", null, "consumed", "other", "expired_waste"] as const) {
+        test(`${scanned} matches ${stored}: ${state}`, async () => {
+          seed(state === "active" ? null : state);
+          tables.items[0].barcode = stored;
+          if (state === "active") tables.items[0].deleted_at = null;
+          const oldItem = { ...tables.items[0] };
+          const oldLot = { ...tables.item_lots[0] };
+          tables.shopping_list_items.push({
+            id: "shopping-variants",
+            linked_item_id: null,
+            created_item_id: null,
+          });
+
+          const result = await purchaseShoppingItem({
+            shoppingItemId: "shopping-variants",
+            itemValues: { ...values, barcode: scanned },
+          });
+
+          expect(tables.shopping_list_items[0]).toMatchObject({
+            status: "purchased",
+            created_item_id: result.id,
+          });
+          expect(tables.item_lots).toHaveLength(2);
+          expect(tables.item_lots[1]).toMatchObject({ item_id: result.id, units: 2 });
+          if (state === "expired_waste") {
+            expect(result.id).not.toBe("old");
+            expect(result._revived).toBeUndefined();
+            expect(tables.items).toHaveLength(2);
+            expect(tables.items[0]).toEqual(oldItem);
+            expect(tables.item_lots[0]).toEqual(oldLot);
+          } else {
+            expect(result.id).toBe("old");
+            expect(tables.items).toHaveLength(1);
+            expect(tables.items[0]).toMatchObject({
+              barcode: stored,
+              user_id: oldItem.user_id,
+              deleted_at: null,
+              units: state === "active" ? 5 : 2,
+            });
+            if (state === "active") {
+              expect(result._stacked).toBe(true);
+              expect(tables.item_lots[0]).toEqual(oldLot);
+            } else {
+              expect(result._revived).toBe(true);
+              expect(tables.item_lots[0]).toEqual({
+                ...oldLot,
+                units: 0,
+                opened_remaining: null,
+              });
+            }
+          }
+        });
+      }
+    }
+  }
+});

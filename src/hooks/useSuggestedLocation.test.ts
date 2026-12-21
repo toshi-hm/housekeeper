@@ -24,6 +24,7 @@ const chainMethod =
 Object.assign(builder, {
   select: chainMethod("select"),
   eq: chainMethod("eq"),
+  in: chainMethod("in"),
   is: chainMethod("is"),
   not: chainMethod("not"),
   ilike: chainMethod("ilike"),
@@ -69,8 +70,8 @@ describe("fetchSuggestedStorageLocation (#814)", () => {
     const result = await fetchSuggestedStorageLocation({ barcode: "4901234567894" });
     expect(result).toBe("loc-1");
 
-    const eqCall = callLog.find((c) => c.method === "eq" && c.args[0] === "barcode");
-    expect(eqCall?.args).toEqual(["barcode", "4901234567894"]);
+    const eqCall = callLog.find((c) => c.method === "in" && c.args[0] === "barcode");
+    expect(eqCall?.args).toEqual(["barcode", ["4901234567894", "04901234567894"]]);
     const ilikeCall = callLog.find((c) => c.method === "ilike");
     expect(ilikeCall).toBeUndefined();
   });
@@ -88,7 +89,7 @@ describe("fetchSuggestedStorageLocation (#814)", () => {
     response = { data: { storage_location_id: "loc-1" }, error: null };
     await fetchSuggestedStorageLocation({ barcode: "123", name: "牛乳" });
 
-    const eqCall = callLog.find((c) => c.method === "eq" && c.args[0] === "barcode");
+    const eqCall = callLog.find((c) => c.method === "in" && c.args[0] === "barcode");
     expect(eqCall).toBeDefined();
     const ilikeCall = callLog.find((c) => c.method === "ilike");
     expect(ilikeCall).toBeUndefined();
@@ -128,4 +129,39 @@ describe("fetchSuggestedStorageLocation (#814)", () => {
     expect(result).toBeNull();
     expect(fromMock).not.toHaveBeenCalled();
   });
+});
+
+describe("suggested location barcode variants (#1414)", () => {
+  const barcodes = ["012345678905", "0012345678905", "00012345678905"];
+  for (const scanned of barcodes) {
+    for (const stored of barcodes) {
+      test(`${scanned} finds the location stored under ${stored}`, async () => {
+        const maybeSingle = builder.maybeSingle;
+        builder.maybeSingle = () => {
+          const lookup = callLog.find((call) => call.args[0] === "barcode");
+          const matches =
+            lookup?.method === "in" &&
+            Array.isArray(lookup.args[1]) &&
+            lookup.args[1].includes(stored);
+          return Promise.resolve({
+            data: matches ? { storage_location_id: "loc-variant" } : null,
+            error: null,
+          });
+        };
+        try {
+          expect(
+            await fetchSuggestedStorageLocation({ barcode: ` ${scanned} `, name: "Milk" }),
+          ).toBe("loc-variant");
+          expect(callLog).toContainEqual({ method: "is", args: ["deleted_at", null] });
+          expect(callLog).toContainEqual({
+            method: "order",
+            args: ["updated_at", { ascending: false }],
+          });
+          expect(callLog.some((call) => call.method === "ilike")).toBe(false);
+        } finally {
+          builder.maybeSingle = maybeSingle;
+        }
+      });
+    }
+  }
 });
