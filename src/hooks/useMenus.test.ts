@@ -628,19 +628,19 @@ describe("invalidateAfterMenuImport (#1361)", () => {
 });
 
 describe("createAddMenuShoppingItems (#1336)", () => {
-  test("1 件ずつ数量 1・メモ付きで追加し、追加件数を返す", async () => {
+  test("1 件ずつ指定数量・メモ付きで追加し、追加件数を返す", async () => {
     const upsert = mock(async () => ({}));
     const add = createAddMenuShoppingItems(upsert);
     const result = await add({
       items: [
-        { name: "卵", linkedItemId: "item-egg" },
-        { name: "塩", linkedItemId: null },
+        { name: "卵", linkedItemId: "item-egg", desiredUnits: 3 },
+        { name: "塩", linkedItemId: null, desiredUnits: 1 },
       ],
       note: "献立: 親子丼",
     });
     expect(result).toEqual({ added: 2, failed: 0 });
     expect(upsert.mock.calls).toEqual([
-      [{ name: "卵", desired_units: 1, note: "献立: 親子丼", linked_item_id: "item-egg" }],
+      [{ name: "卵", desired_units: 3, note: "献立: 親子丼", linked_item_id: "item-egg" }],
       [{ name: "塩", desired_units: 1, note: "献立: 親子丼", linked_item_id: null }],
     ]);
   });
@@ -654,8 +654,8 @@ describe("createAddMenuShoppingItems (#1336)", () => {
     });
     const result = await createAddMenuShoppingItems(upsert)({
       items: [
-        { name: "a", linkedItemId: null },
-        { name: "b", linkedItemId: null },
+        { name: "a", linkedItemId: null, desiredUnits: 1 },
+        { name: "b", linkedItemId: null, desiredUnits: 1 },
       ],
       note: null,
     });
@@ -667,7 +667,7 @@ describe("createAddMenuShoppingItems (#1336)", () => {
     const upsert = mock(async () => ({}));
     await expect(
       createAddMenuShoppingItems(upsert)({
-        items: [{ name: "a", linkedItemId: null }],
+        items: [{ name: "a", linkedItemId: null, desiredUnits: 1 }],
         note: null,
       }),
     ).rejects.toBeInstanceOf(TestOfflineError);
@@ -681,8 +681,8 @@ describe("createAddMenuShoppingItems (#1336)", () => {
     await expect(
       createAddMenuShoppingItems(upsert)({
         items: [
-          { name: "a", linkedItemId: null },
-          { name: "b", linkedItemId: null },
+          { name: "a", linkedItemId: null, desiredUnits: 1 },
+          { name: "b", linkedItemId: null, desiredUnits: 1 },
         ],
         note: null,
       }),

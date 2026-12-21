@@ -112,6 +112,8 @@
   "shoppingNote": "Menu: {{name}}",
   "shoppingNoteDay": "Menu: {{date}}",
   "shoppingNoteWeek": "Menu: {{from}} – {{to}}",
+  "shoppingQuantity": "Packs to buy",
+  "shoppingQuantityFor": "Packs to buy for {{name}}",
   "shoppingReasonMissing": "Stock deleted",
   "shoppingReasonShort": "Short",
   "shoppingReasonUnlinked": "Not linked",

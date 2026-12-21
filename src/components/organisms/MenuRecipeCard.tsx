@@ -35,7 +35,7 @@ import { fetchFefoLotByItemId } from "@/hooks/useRecipes";
 import { useShoppingList } from "@/hooks/useShoppingList";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { formatMenuAmount, formatMenuDateTime } from "@/lib/menuFormat";
-import { buildMenuShoppingCandidates } from "@/lib/menuShopping";
+import { buildMenuShoppingCandidates, type MenuShoppingCandidate } from "@/lib/menuShopping";
 import { sumConsumeAmountByItemId } from "@/lib/menuStock";
 import { ConcurrentUpdateError, OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
@@ -224,11 +224,12 @@ export const MenuRecipeCard = ({
     if (ok) setPickerIngredientId(null);
   };
 
-  const handleAddToShopping = async (keys: string[]) => {
-    const keySet = new Set(keys);
-    const targets = shoppingCandidates
-      .filter((candidate) => keySet.has(candidate.key))
-      .map((candidate) => ({ name: candidate.name, linkedItemId: candidate.linkedItemId }));
+  const handleAddToShopping = async (selected: MenuShoppingCandidate[]) => {
+    const targets = selected.map(({ name, linkedItemId, desiredUnits }) => ({
+      name,
+      linkedItemId,
+      desiredUnits,
+    }));
     try {
       const result = await addShoppingItems.mutateAsync({
         items: targets,
@@ -567,7 +568,7 @@ export const MenuRecipeCard = ({
         recipeName={recipe.name}
         candidates={shoppingCandidates}
         isSaving={addShoppingItems.isPending}
-        onSubmit={(keys) => void handleAddToShopping(keys)}
+        onSubmit={(items) => void handleAddToShopping(items)}
         onClose={() => setShoppingOpen(false)}
       />
 
