@@ -439,4 +439,55 @@ describe("PurchaseDialog", () => {
     catSpy.mockRestore();
     locSpy.mockRestore();
   });
+  describe("数量の初期値 (#1415)", () => {
+    const renderWithUnits = (defaultUnits: number | null | undefined, existingItem?: Item) => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const catSpy = spyOn(useMasterDataModule, "useCategories").mockReturnValue({
+        data: [],
+      } as ReturnType<typeof useMasterDataModule.useCategories>);
+      const locSpy = spyOn(useMasterDataModule, "useStorageLocations").mockReturnValue({
+        data: [],
+      } as ReturnType<typeof useMasterDataModule.useStorageLocations>);
+      const view = render(
+        <PurchaseDialog
+          open={true}
+          itemName="牛乳"
+          existingItem={existingItem}
+          defaultUnits={defaultUnits}
+          onSubmit={() => {}}
+          onClose={() => {}}
+        />,
+        { wrapper: makeWrapper(qc) },
+      );
+      const unitsValue = (view.container.querySelector("#units") as HTMLInputElement).value;
+      catSpy.mockRestore();
+      locSpy.mockRestore();
+      return unitsValue;
+    };
+
+    it("買い物リストの希望数を数量の初期値にする", () => {
+      expect(renderWithUnits(3)).toBe("3");
+    });
+
+    it("既存アイテムへ統合する場合も希望数を初期値にする", () => {
+      const existingItem = {
+        id: "item-1",
+        user_id: "user-1",
+        name: "牛乳",
+        units: 0,
+        content_amount: 1000,
+        content_unit: "mL",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      } as Item;
+      expect(renderWithUnits(2, existingItem)).toBe("2");
+    });
+
+    it("希望数が未指定・不正な値なら 1 にする", () => {
+      expect(renderWithUnits(undefined)).toBe("1");
+      expect(renderWithUnits(null)).toBe("1");
+      expect(renderWithUnits(0)).toBe("1");
+      expect(renderWithUnits(1.5)).toBe("1");
+    });
+  });
 });

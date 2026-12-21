@@ -27,6 +27,15 @@ export const WithItemName: Story = {
   },
 };
 
+// #1415: 買い物リストの希望数（×3）が数量欄の初期値になる。
+export const WithDesiredUnits: Story = {
+  args: {
+    open: true,
+    itemName: "牛乳",
+    defaultUnits: 3,
+  },
+};
+
 export const Submitting: Story = {
   args: {
     open: true,

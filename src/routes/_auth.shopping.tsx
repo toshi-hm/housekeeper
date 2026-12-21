@@ -784,6 +784,8 @@ export const ShoppingPage = () => {
           open={!!pendingPurchaseId}
           itemName={pendingPurchaseShoppingItem?.name}
           existingItem={pendingPurchaseExistingItem}
+          // #1415: 数量の初期値を、買い物リストの行の希望数にする。
+          defaultUnits={pendingPurchaseShoppingItem?.desired_units}
           onSubmit={(values, tagIds) => {
             void handlePurchase(values, !!pendingPurchaseExistingItem, tagIds);
           }}
