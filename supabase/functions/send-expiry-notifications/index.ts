@@ -1,3 +1,4 @@
+import { selectWarrantyItems, type WarrantyItemRow } from "./warrantySelection.ts";
 import { fetchAllPages } from "../_shared/pagination.ts";
 import { resolveHouseholdId } from "../_shared/household.ts";
 import { type ItemType } from "../_shared/itemType.ts";
@@ -22,6 +23,7 @@ interface NotificationPreference {
   email_enabled: boolean;
   email_address: string | null;
   threshold_days: number;
+  warranty_enabled: boolean;
   notify_at: string | null;
   timezone: string | null;
 }
@@ -90,7 +92,7 @@ export const handler = async (req: Request): Promise<Response> => {
       const { data, error } = await supabase
         .from("notification_preferences")
         .select(
-          "user_id, push_enabled, email_enabled, email_address, threshold_days, notify_at, timezone",
+          "user_id, push_enabled, email_enabled, email_address, threshold_days, notify_at, timezone, warranty_enabled",
         )
         .or("push_enabled.eq.true,email_enabled.eq.true")
         .order("user_id", { ascending: true })
@@ -203,9 +205,31 @@ export const handler = async (req: Request): Promise<Response> => {
       // （selectOpenedAlertItems、openedAlertSelection.test.ts でカバー）。
       const openedAlertItems = selectOpenedAlertItems(openedAlertRows);
 
+      const warrantyRows = pref.warranty_enabled
+        ? await fetchAllPages<WarrantyItemRow>(async (from, to) => {
+            const { data, error } = await supabase
+              .from("items")
+              .select(
+                "id, name, warranty_until, item_type, categories(kind), deleted_at, units, opened_remaining",
+              )
+              .eq("household_id", householdId)
+              .is("deleted_at", null)
+              .gte("warranty_until", zoned.date)
+              .lte(
+                "warranty_until",
+                new Date(Date.parse(zoned.date) + 30 * 86400000).toISOString().slice(0, 10),
+              )
+              .order("id")
+              .range(from, to);
+            if (error) throw error;
+            return (data ?? []) as WarrantyItemRow[];
+          })
+        : [];
+      const warrantyItems = selectWarrantyItems(warrantyRows, zoned.date, pref.warranty_enabled);
+
       // 期限接近・開封後アラートのいずれも0件の場合のみスキップする（どちらか
       // 一方でも非0件なら送信する）。
-      if (items.length === 0 && openedAlertItems.length === 0) return;
+      if (items.length === 0 && openedAlertItems.length === 0 && warrantyItems.length === 0) return;
 
       // #967: 期限接近と開封後アラートは独立した条件のため、同じアイテムが両方の
       // 集合に含まれることがある（例: 開封済みで賞味期限も近い調味料）。件数と
@@ -214,6 +238,7 @@ export const handler = async (req: Request): Promise<Response> => {
       const uniqueItemIds = new Set([
         ...items.map((item) => item.id),
         ...openedAlertItems.map((item) => item.id),
+        ...warrantyItems.map((item) => item.id),
       ]);
       const count = uniqueItemIds.size;
 
@@ -245,6 +270,7 @@ export const handler = async (req: Request): Promise<Response> => {
         language,
         expiringItems: items,
         openedAlertItems,
+        warrantyItems,
       });
       if (!content) return;
       const { title, body, emailText } = content;

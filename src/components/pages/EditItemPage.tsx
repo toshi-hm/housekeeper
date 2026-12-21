@@ -293,6 +293,7 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
             ? (selectedLot.expiry_date ?? undefined)
             : (item.expiry_date ?? undefined),
           expiry_type: item.expiry_type ?? null,
+          warranty_until: item.warranty_until ?? undefined,
           notes: item.notes ?? undefined,
           image_path: item.image_path ?? undefined,
           minimum_stock: item.minimum_stock ?? null,

@@ -171,6 +171,13 @@ describe("applyItemToListCaches", () => {
 });
 
 describe("normalizeUpdateValues", () => {
+  test("preserves omitted warranty and clears an explicitly empty date", () => {
+    expect(normalizeUpdateValues({ warranty_until: "" })).toEqual({ warranty_until: null });
+    expect(normalizeUpdateValues({ warranty_until: "2027-01-20" })).toEqual({
+      warranty_until: "2027-01-20",
+    });
+    expect(normalizeUpdateValues({ name: "Updated" })).not.toHaveProperty("warranty_until");
+  });
   test("omits undefined fields to keep updates partial", () => {
     const result = normalizeUpdateValues({ name: "Updated name" });
     expect(result).toEqual({ name: "Updated name" });

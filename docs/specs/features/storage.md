@@ -77,3 +77,7 @@ Storage に移行し、`items.image_path` でオブジェクトキーのみ保�
 - ~~画像縮小 / webp 変換（`canvas` で実装）~~ → 実装済み（`src/lib/imageCompress.ts`、`uploadItemImage` から呼び出し）
 - 複数画像（ギャラリー）
 - 画像から OCR で期限読み取り
+
+## 保証・購入証明写真（#1399）
+
+商品画像とは別に、同じ非公開バケットと世帯RLSでレシート・保証書の写真を保存する。パス制約・更新手順は [warranty.md](warranty.md) を参照。

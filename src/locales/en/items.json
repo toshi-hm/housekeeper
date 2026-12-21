@@ -95,6 +95,7 @@
   "defaultContentUnit": "piece",
   "deleteConfirm": "Delete this item? Consumption history will also be deleted.",
   "deleteItemTitle": "Delete Item",
+  "deleteWarrantyPhoto": "Delete {{name}}",
   "deletionReasonConsumed": "Used up",
   "deletionReasonExpiredWaste": "Expired / discarded",
   "deletionReasonLabel": "Reason",
@@ -196,6 +197,7 @@
   "openedAlertBadge": "Opened {{days}}d ago",
   "openedDisplay_one": "Opened: {{remaining}}{{unit}} + Sealed 1",
   "openedDisplay_other": "Opened: {{remaining}}{{unit}} + Sealed {{count}}",
+  "openWarrantyPhoto": "Open {{name}}",
   "pinPickerAriaLabel": "Storage photo. Press Enter to place a pin, then use the arrow keys to fine-tune its position.",
   "pinPickerClear": "Clear position",
   "pinPickerHelp": "Tap the photo to mark where you store this item (optional). Keyboard: press Enter to place a pin, then use the arrow keys to move it.",
@@ -221,6 +223,7 @@
   "quickMemo": "Edit memo",
   "quickMemoSuccess": "Memo saved",
   "quickMemoTitle": "Notes for {{name}}",
+  "receiptPhoto": "Receipt photo",
   "recipeSuggestionsExternalLink": "View recipe",
   "recipeSuggestionsLoading": "Searching for recipes to use these up...",
   "recipeSuggestionsTitle": "Recipes to use these up",
@@ -303,5 +306,12 @@
   "verifySuccess": "Stock verified",
   "viewModeGrid": "Grid view",
   "viewModeList": "List view",
-  "viewModeToggleLabel": "Switch view"
+  "viewModeToggleLabel": "Switch view",
+  "warrantyAlert_one": "{{count}} item has a warranty expiring within 30 days",
+  "warrantyAlert_other": "{{count}} items have warranties expiring within 30 days",
+  "warrantyPhoto": "Warranty photo",
+  "warrantyPhotoError": "Could not save or display the photo. Please try again.",
+  "warrantyPhotoHelp": "Add receipt and warranty photos from the item details after saving.",
+  "warrantyUnset": "Not set",
+  "warrantyUntil": "Warranty expiry"
 }

@@ -885,3 +885,7 @@ SECURITY INVOKER とし、通常の買い物 INSERT の RLS を維持する。
 削除に使用する。購入済みアーカイブの削除では保存行を作らない。復元 RPC は
 トランザクション内のガードで対象 ID を指定し、INSERT 時に保存行がなくなっていた
 場合は `42501` で拒否する。公開 RPC の引数・戻り値に変更はない。
+
+## 日用品の保証（#1399）
+
+`items.warranty_until date null`、`receipt_path text null`、`warranty_path text null`を追加する。写真パスは世帯・アイテム・用途をCHECK制約で検証し、既存items/Storageの世帯RLSを適用する。`notification_preferences.warranty_enabled boolean not null default true`を追加する。[詳細](features/warranty.md)。

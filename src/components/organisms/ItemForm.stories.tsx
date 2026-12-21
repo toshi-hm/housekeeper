@@ -99,3 +99,9 @@ export const ContentAmountLocked: Story = {
     disableContentAmount: true,
   },
 };
+
+export const DailyGoodsWarranty: Story = {
+  args: {
+    defaultValues: { name: "Vacuum", item_type: "daily_goods", warranty_until: "2027-01-20" },
+  },
+};
