@@ -138,6 +138,10 @@ Muse や dots などの AI エージェントに献立を考えてもらう機�
 
 ### 3.1 データ形式（API と取り込みで共通）
 
+取り込みスキーマと上限値は `supabase/functions/_shared/menu-import-schema.ts` に定義し、
+アプリと `menu-api` で共有する。Deno はルートの `deno.json` の import map で `zod` を解決し、
+`menu-api` のデプロイでも `supabase/config.toml` の `import_map` で同じ設定を使う。
+
 ```jsonc
 {
   "days": [
