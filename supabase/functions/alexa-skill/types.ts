@@ -155,6 +155,4 @@ export interface SessionAttributes extends Record<string, unknown> {
 
 // Discriminated union for Gemini query results
 export type GeminiResult =
-  | { kind: "ok"; data: GeminiMatchResult }
-  | { kind: "timeout" }
-  | { kind: "error" };
+  { kind: "ok"; data: GeminiMatchResult } | { kind: "timeout" } | { kind: "error" };

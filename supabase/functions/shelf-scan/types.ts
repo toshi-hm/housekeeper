@@ -40,6 +40,4 @@ export interface GeminiResponse {
 }
 
 export type GeminiShelfScanResult =
-  | { kind: "ok"; data: ShelfScanResponse }
-  | { kind: "timeout" }
-  | { kind: "error" };
+  { kind: "ok"; data: ShelfScanResponse } | { kind: "timeout" } | { kind: "error" };

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { createLot, LOTS_KEY, reviveSoftDeletedItem, syncItemAggregate } from "@/hooks/useItemLots";
 import { normalizeCreateValues, normalizeUpdateValues } from "@/hooks/useItems";
 import { PURCHASE_HISTORY_KEY } from "@/hooks/usePurchaseHistory";
-import { purchaseItemIdFor } from "@/lib/deterministicId";
+import { purchaseItemIdFor, purchaseLotIdFor } from "@/lib/deterministicId";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
 import { supabase } from "@/lib/supabase";
@@ -369,12 +369,58 @@ const reserveAndCreateLot = async (
   lot: ReturnType<typeof lotValuesFromForm>,
 ): Promise<void> => {
   if (alreadyReservedItemId === targetItemId) return;
-  await createLot(userId, targetItemId, lot);
+  // #1404: ロット作成と予約の間で通信が切れてキューから再送されても、決まった ID で
+  // 作るため二重にならない。
+  await createLot(userId, targetItemId, lot, await purchaseLotIdFor(shoppingItemId, targetItemId));
   const { error: reserveError } = await supabase
     .from("shopping_list_items")
     .update({ created_item_id: targetItemId })
     .eq("id", shoppingItemId);
   if (reserveError) throw reserveError;
+};
+
+/**
+ * 購入確定で使う在庫アイテム行を書き込む。
+ *
+ * #1397: 以前は `upsert({ ..., user_id })` だったが、ON CONFLICT DO UPDATE は UPDATE として
+ * 扱われ、作成者（user_id）の変更を禁止するトリガー（42501）に弾かれる。前回の試行を
+ * 別の世帯メンバーが再開すると毎回失敗していたため、行が既にあるときは user_id を
+ * 送らない素の UPDATE にし、無いときだけ user_id 付きで INSERT する。
+ *
+ * @param mayExist 前回の試行で行が作られている可能性があるとき true（UPDATE を先に試す）。
+ */
+const writePurchaseItem = async (
+  itemId: string,
+  userId: string,
+  itemValues: ItemFormValues,
+  mayExist: boolean,
+): Promise<Item> => {
+  const fields = normalizeCreateValues(itemValues);
+  if (mayExist) {
+    const { data: updated, error: updateError } = await supabase
+      .from("items")
+      .update(fields)
+      .eq("id", itemId)
+      .select()
+      .maybeSingle();
+    // PostgrestError のまま投げ、code（RLS 拒否・制約違反など）を onError の分類に残す。
+    if (updateError) throw updateError;
+    if (updated) return updated as Item;
+    // 予約済みでも行が無い（作成前に失敗していた等）ときは新規作成する。
+  }
+  const { data: inserted, error: insertError } = await supabase
+    .from("items")
+    .insert({ ...fields, id: itemId, user_id: userId })
+    .select()
+    .single();
+  if (insertError) {
+    // 同じ購入を別の端末・メンバーが同時に確定し、先に行ができた場合は UPDATE に切り替える。
+    if (!mayExist && insertError.code === "23505") {
+      return writePurchaseItem(itemId, userId, itemValues, true);
+    }
+    throw insertError;
+  }
+  return inserted as Item;
 };
 
 /**
@@ -387,12 +433,13 @@ const createItemForPurchase = async (
   itemValues: ItemFormValues,
   reservedItemId: string | null,
   derivedItemId: string,
+  resuming = false,
 ): Promise<Item> => {
   // バーコードなし or 既存アイテムなし → 新規作成（冪等化）
-  // created_item_id が既に設定されている場合はリトライ: 同じIDでupsert
+  // created_item_id が既に設定されている場合はリトライ: 同じIDの既存行を update（無ければ insert）
   // （reservedItemId は冒頭の shoppingRowForLink 取得で既に読み込み済み）。
   // 未予約なら買い物行 ID から決定的に導いた ID を使う。下の予約がアイテム作成後に
-  // しか書けないため、作成後・予約前に失敗しても次の試行が同じアイテムを upsert し、
+  // しか書けないため、作成後・予約前に失敗しても次の試行が同じ ID の行を書き直し、
   // 在庫アイテムが二重に作られない。
   const newItemId = reservedItemId ?? derivedItemId;
 
@@ -401,16 +448,14 @@ const createItemForPurchase = async (
   // reorder_threshold / pin position etc. aren't silently dropped just
   // because the item happened to be created via the shopping list purchase
   // flow instead of NewItemPage.
-  const { data: newItem, error: itemError } = await supabase
-    .from("items")
-    .upsert(
-      { ...normalizeCreateValues(itemValues), id: newItemId, user_id: userId },
-      { onConflict: "id" },
-    )
-    .select()
-    .single();
-  // PostgrestError のまま投げ、code（RLS 拒否・制約違反など）を onError の分類に残す。
-  if (itemError) throw itemError;
+  // 予約済み（reservedItemId あり）または再開（resuming）のときは、前回の試行で行が
+  // 作られている。作成者が別の世帯メンバーでも続きを実行できるよう user_id を送らない（#1397）。
+  const newItem = await writePurchaseItem(
+    newItemId,
+    userId,
+    itemValues,
+    resuming || reservedItemId !== null,
+  );
 
   // created_item_id はアイテム作成「後」に予約する。shopping_list_items の RLS は
   // 「created_item_id が同じ世帯の items に存在すること」を要求するため、作成前に
@@ -482,7 +527,7 @@ export const purchaseShoppingItem = async ({
       .maybeSingle();
     if (resumableItemError) throw resumableItemError;
     if (resumableItem) {
-      return createItemForPurchase(shoppingItemId, user.id, itemValues, null, derivedItemId);
+      return createItemForPurchase(shoppingItemId, user.id, itemValues, null, derivedItemId, true);
     }
   }
 

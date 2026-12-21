@@ -23,6 +23,11 @@ interface PurchaseDialogProps {
    */
   existingItem?: Item | null;
   /**
+   * #1415: 買い物リストの行の希望数（`desired_units`）。数量欄の初期値にする。
+   * 未指定や 1 未満・整数でない値のときは 1 にする。
+   */
+  defaultUnits?: number | null;
+  /**
    * `tagIds` は `existingItem` 指定かつ既存タグの取得完了後のみ渡される
    * （統合先アイテムに設定するタグ一式。未取得のまま空配列で上書きして全タグが外れるのを防ぐ）。
    */
@@ -33,12 +38,19 @@ interface PurchaseDialogProps {
   onPendingImageUrlChange?: (url: string | null) => void;
 }
 
+/** #1415: 数量欄の初期値。希望数が正の整数ならそれを、そうでなければ 1 を使う。 */
+const resolveInitialUnits = (defaultUnits: number | null | undefined): number =>
+  typeof defaultUnits === "number" && Number.isInteger(defaultUnits) && defaultUnits >= 1
+    ? defaultUnits
+    : 1;
+
 export const PurchaseDialog = (props: PurchaseDialogProps) =>
   props.open ? <PurchaseDialogContent {...props} /> : null;
 
 const PurchaseDialogContent = ({
   itemName,
   existingItem,
+  defaultUnits,
   onSubmit,
   onClose,
   isSubmitting = false,
@@ -69,6 +81,7 @@ const PurchaseDialogContent = ({
 
   // #830: 既存アイテムへ統合される場合、フォームの初期値をそのアイテムの現在値で
   // 埋める。空欄のまま保存すると入力済みの値が消えたように見えるのを防ぐ。
+  const initialUnits = resolveInitialUnits(defaultUnits);
   const lastStoreName =
     [...(lotsQuery.data ?? [])].reverse().find((lot) => lot.store_name)?.store_name ?? null;
   const defaultValues: Partial<ItemFormValues> = existingItem
@@ -90,9 +103,9 @@ const PurchaseDialogContent = ({
         content_unit: existingItem.content_unit,
         store_name: lastStoreName,
         image_path: existingItem.image_path ?? "",
-        units: 1,
+        units: initialUnits,
       }
-    : { name: itemName ?? "", units: 1 };
+    : { name: itemName ?? "", units: initialUnits };
 
   return (
     <div

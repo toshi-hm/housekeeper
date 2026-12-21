@@ -26,18 +26,21 @@ Deno.test("send-waste-digest handler - rejects requests without a valid cron sec
   }
 });
 
-Deno.test("send-waste-digest handler - rejects requests when CRON_SECRET is not configured", async () => {
-  const previous = Deno.env.get("CRON_SECRET");
-  Deno.env.delete("CRON_SECRET");
-  try {
-    const response = await handler(
-      new Request("https://example.test", {
-        method: "POST",
-        headers: { "X-Cron-Secret": "anything" },
-      }),
-    );
-    assert.strictEqual(response.status, 401);
-  } finally {
-    if (previous !== undefined) Deno.env.set("CRON_SECRET", previous);
-  }
-});
+Deno.test(
+  "send-waste-digest handler - rejects requests when CRON_SECRET is not configured",
+  async () => {
+    const previous = Deno.env.get("CRON_SECRET");
+    Deno.env.delete("CRON_SECRET");
+    try {
+      const response = await handler(
+        new Request("https://example.test", {
+          method: "POST",
+          headers: { "X-Cron-Secret": "anything" },
+        }),
+      );
+      assert.strictEqual(response.status, 401);
+    } finally {
+      if (previous !== undefined) Deno.env.set("CRON_SECRET", previous);
+    }
+  },
+);

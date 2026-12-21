@@ -16,7 +16,7 @@ docs/specs/features/auth.md.
 - Supabase (client-side only, RLS + Auth)
 - Tailwind CSS v4 + shadcn/ui
 - Zod (validation)
-- oxlint / bun fmt (lint/format)
+- bun lint + Stylelint / bun fmt (lint/format)
 - Package manager: bun (always use bun, never npm/yarn)
 - Component Design: Atomic Design
 - Component Documentation: Storybook 10
@@ -114,7 +114,7 @@ Read the relevant spec file before implementing any feature.
 
 - Dev: `bun run dev`
 - Build: `bun run build`
-- Lint: `bun run lint` (oxlint + eslint)
+- Lint: `bun run lint` (bun lint + Stylelint)
 - Typecheck: `bun run typecheck` (tsc --noEmit)
 - Format check: `bun run format:check` (bun fmt --check)
 - Format (fix): `bun run format` (bun fmt)
@@ -173,4 +173,4 @@ bun fmt && bun run check
   import type { Foo } from "./foo";
   import { type Foo } from "./foo";
   ```
-- **import順序**: ESLintの `simple-import-sort` で自動整列（`bun run lint` で検出、IDEの自動修正も可）
+- **import順序**: `bun lint` が `eslint-plugin-simple-import-sort` を読み込んで検査する（`bun run lint` で検出、`bun lint --no-script --fix src` で自動整列）

@@ -72,6 +72,4 @@ export interface GeminiResponse {
 }
 
 export type GeminiResult =
-  | { kind: "ok"; data: MealChatResponse }
-  | { kind: "timeout" }
-  | { kind: "error" };
+  { kind: "ok"; data: MealChatResponse } | { kind: "timeout" } | { kind: "error" };

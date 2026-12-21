@@ -16,11 +16,14 @@ Deno.test("findDuplicatePlannedItem (#946) - linked_item_id が一致する行�
   assert.strictEqual(duplicate?.id, "row-1");
 });
 
-Deno.test("findDuplicatePlannedItem (#946) - 前後空白/大文字小文字を無視した名前一致を重複とみなす", () => {
-  const rows = [makeRow({ id: "row-1", name: " Milk ", linked_item_id: null })];
-  const duplicate = findDuplicatePlannedItem(rows, { name: "milk", linked_item_id: null });
-  assert.strictEqual(duplicate?.id, "row-1");
-});
+Deno.test(
+  "findDuplicatePlannedItem (#946) - 前後空白/大文字小文字を無視した名前一致を重複とみなす",
+  () => {
+    const rows = [makeRow({ id: "row-1", name: " Milk ", linked_item_id: null })];
+    const duplicate = findDuplicatePlannedItem(rows, { name: "milk", linked_item_id: null });
+    assert.strictEqual(duplicate?.id, "row-1");
+  },
+);
 
 Deno.test("findDuplicatePlannedItem (#946) - 一致する行がなければ undefined を返す", () => {
   const rows = [makeRow({ id: "row-1", name: "牛乳", linked_item_id: "item-1" })];
@@ -28,8 +31,11 @@ Deno.test("findDuplicatePlannedItem (#946) - 一致する行がなければ unde
   assert.strictEqual(duplicate, undefined);
 });
 
-Deno.test("findDuplicatePlannedItem (#946) - linked_item_id が null の入力は名前一致のみで判定する", () => {
-  const rows = [makeRow({ id: "row-1", name: "牛乳", linked_item_id: "item-1" })];
-  const duplicate = findDuplicatePlannedItem(rows, { name: "パン", linked_item_id: null });
-  assert.strictEqual(duplicate, undefined);
-});
+Deno.test(
+  "findDuplicatePlannedItem (#946) - linked_item_id が null の入力は名前一致のみで判定する",
+  () => {
+    const rows = [makeRow({ id: "row-1", name: "牛乳", linked_item_id: "item-1" })];
+    const duplicate = findDuplicatePlannedItem(rows, { name: "パン", linked_item_id: null });
+    assert.strictEqual(duplicate, undefined);
+  },
+);

@@ -10,7 +10,7 @@
 - **Routing**: TanStack Router (file-based)
 - **DB/Auth**: Supabase (Postgres + RLS + Supabase Auth)
 - **UI Kit**: Tailwind CSS v4 + shadcn/ui
-- **Lint**: oxlint
+- **Lint**: bun lint (JavaScript/TypeScript), Stylelint (CSS)
 - **Validation**: Zod
 - **Server State**: TanStack Query v5
 - **Hosting**: Cloudflare Pages
@@ -125,9 +125,21 @@ version can still hide real drift — `bun run gen:types` and a `git diff` on
 bun run dev        # Start dev server
 bun run build      # Build for production
 bun run typecheck  # Type check only
-bun run lint       # Lint with oxlint
+bun run lint       # Lint with bun lint + Stylelint
+bun run format     # Format all supported files with bun fmt
+bun run format:check # Check formatting without writing (CI)
 bun run preview    # Preview production build
 ```
+
+Use Bun 1.5.0 or later; CI uses the version pinned in `.bun-version`.
+Bun 1.5.0 officially introduced `bun lint` and `bun fmt`, so we moved lint and formatting
+to Bun to consolidate the toolchain. See the [decision log](PLANS.md#9-決定ログ).
+Lint rules, formatting options, and generated-file exclusions live in `bunfig.toml`.
+`bun lint` loads `eslint-plugin-simple-import-sort` to preserve the existing import/export
+ordering rules. Knip lists this plugin in `ignoreDependencies` because it does not detect
+plugins loaded from `bunfig.toml`. CSS lint remains in Stylelint because `bun lint` handles
+JavaScript and TypeScript; `bun fmt` also formats CSS. Stylelint and the formatter currently
+pass together without disabling any CSS rules.
 
 ## Project Structure
 

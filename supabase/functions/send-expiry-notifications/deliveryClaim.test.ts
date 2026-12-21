@@ -13,35 +13,44 @@ Deno.test("shouldClaimNotificationSlot - pushのみ有効で配信成功なら�
   assert.strictEqual(result, true);
 });
 
-Deno.test("shouldClaimNotificationSlot (#827) - pushのみ有効だがVAPID未設定等で配信失敗した場合は確定しない", () => {
-  const result = shouldClaimNotificationSlot({
-    pushEnabled: true,
-    pushDelivered: false,
-    emailEnabled: false,
-    emailDelivered: false,
-  });
-  assert.strictEqual(result, false);
-});
+Deno.test(
+  "shouldClaimNotificationSlot (#827) - pushのみ有効だがVAPID未設定等で配信失敗した場合は確定しない",
+  () => {
+    const result = shouldClaimNotificationSlot({
+      pushEnabled: true,
+      pushDelivered: false,
+      emailEnabled: false,
+      emailDelivered: false,
+    });
+    assert.strictEqual(result, false);
+  },
+);
 
-Deno.test("shouldClaimNotificationSlot (#827) - emailのみ有効だがResend API失敗の場合は確定しない", () => {
-  const result = shouldClaimNotificationSlot({
-    pushEnabled: false,
-    pushDelivered: false,
-    emailEnabled: true,
-    emailDelivered: false,
-  });
-  assert.strictEqual(result, false);
-});
+Deno.test(
+  "shouldClaimNotificationSlot (#827) - emailのみ有効だがResend API失敗の場合は確定しない",
+  () => {
+    const result = shouldClaimNotificationSlot({
+      pushEnabled: false,
+      pushDelivered: false,
+      emailEnabled: true,
+      emailDelivered: false,
+    });
+    assert.strictEqual(result, false);
+  },
+);
 
-Deno.test("shouldClaimNotificationSlot - push/emailどちらも有効で片方だけ配信成功しても確定する", () => {
-  const result = shouldClaimNotificationSlot({
-    pushEnabled: true,
-    pushDelivered: false,
-    emailEnabled: true,
-    emailDelivered: true,
-  });
-  assert.strictEqual(result, true);
-});
+Deno.test(
+  "shouldClaimNotificationSlot - push/emailどちらも有効で片方だけ配信成功しても確定する",
+  () => {
+    const result = shouldClaimNotificationSlot({
+      pushEnabled: true,
+      pushDelivered: false,
+      emailEnabled: true,
+      emailDelivered: true,
+    });
+    assert.strictEqual(result, true);
+  },
+);
 
 Deno.test("shouldClaimNotificationSlot - どちらも有効だが両方失敗した場合は確定しない", () => {
   const result = shouldClaimNotificationSlot({

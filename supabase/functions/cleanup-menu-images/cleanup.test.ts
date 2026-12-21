@@ -44,13 +44,16 @@ Deno.test("cleanupOrphanMenuImages - stops at maxBatches and reports truncated",
   assert.strictEqual(remaining.length, 6);
 });
 
-Deno.test("cleanupOrphanMenuImages - counts only actually deleted objects and stops when nothing is deleted", async () => {
-  const paths = ["hh/r1/a.webp", "hh/r2/b.webp"];
-  const { store, removedCalls } = makeStore(paths, false, new Set(paths));
-  const result = await cleanupOrphanMenuImages(store, { batchSize: 2 });
-  assert.deepStrictEqual(result, { removed: 0, batches: 1, truncated: true });
-  assert.strictEqual(removedCalls.length, 1);
-});
+Deno.test(
+  "cleanupOrphanMenuImages - counts only actually deleted objects and stops when nothing is deleted",
+  async () => {
+    const paths = ["hh/r1/a.webp", "hh/r2/b.webp"];
+    const { store, removedCalls } = makeStore(paths, false, new Set(paths));
+    const result = await cleanupOrphanMenuImages(store, { batchSize: 2 });
+    assert.deepStrictEqual(result, { removed: 0, batches: 1, truncated: true });
+    assert.strictEqual(removedCalls.length, 1);
+  },
+);
 
 Deno.test("cleanupOrphanMenuImages - partial deletes keep going", async () => {
   const paths = ["hh/r1/a.webp", "hh/r2/b.webp", "hh/r3/c.webp"];

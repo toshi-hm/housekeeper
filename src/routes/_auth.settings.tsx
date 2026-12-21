@@ -52,11 +52,7 @@ import {
 } from "@/types/item";
 
 type NumericField =
-  | "warningDays"
-  | "forecastDays"
-  | "monthlyBudget"
-  | "autoArchiveDays"
-  | "stocktakeAlertDays";
+  "warningDays" | "forecastDays" | "monthlyBudget" | "autoArchiveDays" | "stocktakeAlertDays";
 
 export const SettingsPage = () => {
   const { t } = useTranslation("settings");

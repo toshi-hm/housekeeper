@@ -11,10 +11,13 @@ Deno.test("computeNextWasteStreak - resets current streak to 0 on any waste this
   assert.deepStrictEqual(next, { current_streak_weeks: 0, longest_streak_weeks: 4 });
 });
 
-Deno.test("computeNextWasteStreak - updates the personal-best when the new streak exceeds it", () => {
-  const next = computeNextWasteStreak({ current_streak_weeks: 5, longest_streak_weeks: 5 }, 0);
-  assert.deepStrictEqual(next, { current_streak_weeks: 6, longest_streak_weeks: 6 });
-});
+Deno.test(
+  "computeNextWasteStreak - updates the personal-best when the new streak exceeds it",
+  () => {
+    const next = computeNextWasteStreak({ current_streak_weeks: 5, longest_streak_weeks: 5 }, 0);
+    assert.deepStrictEqual(next, { current_streak_weeks: 6, longest_streak_weeks: 6 });
+  },
+);
 
 Deno.test("computeNextWasteStreak - keeps the personal-best after a reset", () => {
   const next = computeNextWasteStreak({ current_streak_weeks: 10, longest_streak_weeks: 10 }, 1);
@@ -34,6 +37,9 @@ Deno.test("shouldEvaluateWasteWeek - false when this exact week was already eval
   assert.strictEqual(shouldEvaluateWasteWeek("2026-09-07", "2026-09-07"), false);
 });
 
-Deno.test("shouldEvaluateWasteWeek - true when the last evaluated week is a different (older) week", () => {
-  assert.strictEqual(shouldEvaluateWasteWeek("2026-08-31", "2026-09-07"), true);
-});
+Deno.test(
+  "shouldEvaluateWasteWeek - true when the last evaluated week is a different (older) week",
+  () => {
+    assert.strictEqual(shouldEvaluateWasteWeek("2026-08-31", "2026-09-07"), true);
+  },
+);

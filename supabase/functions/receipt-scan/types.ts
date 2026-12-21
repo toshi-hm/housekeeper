@@ -46,6 +46,4 @@ export interface GeminiResponse {
 }
 
 export type GeminiReceiptResult =
-  | { kind: "ok"; data: ReceiptScanResponse }
-  | { kind: "timeout" }
-  | { kind: "error" };
+  { kind: "ok"; data: ReceiptScanResponse } | { kind: "timeout" } | { kind: "error" };

@@ -318,8 +318,7 @@ describe("DashboardPage", () => {
 
     // デバウンス時間(300ms)内はuseItemsに新しいsearchがまだ渡らない
     const lastCallRightAfterTyping = itemsspy.mock.calls.at(-1)?.[0] as
-      | { search?: string }
-      | undefined;
+      { search?: string } | undefined;
     expect(lastCallRightAfterTyping?.search).not.toBe("milk");
 
     // デバウンス完了後、URLに反映されuseItemsが新しいsearchで呼ばれる

@@ -91,9 +91,8 @@ jobs:
   secret-scan:
     uses: ./.github/workflows/_secret-scan.yml
 
+  # 文書変更でもブランチ保護の必須チェック名を維持するため、常に実行する。
   knip:
-    needs: changes
-    if: ${{ needs.changes.outputs.app == 'true' }}
     uses: ./.github/workflows/_knip.yml
 
   lighthouse:
