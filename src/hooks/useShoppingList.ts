@@ -263,26 +263,10 @@ export const useDeleteShoppingItem = () => {
   });
 };
 
-/**
- * 削除したショッピングリスト行を同じ内容（同じ id を含む）で復元する。
- * shopping_list_items はソフトデリートを持たないため、Undo のたびに
- * 実際に再 insert する（#478）。
- */
+/** Restore the server-captured row; client snapshots cannot supply creator metadata. */
 export const restoreShoppingItem = async (item: ShoppingItem): Promise<void> => {
   requireOnline();
-  const { error } = await supabase.from("shopping_list_items").insert({
-    id: item.id,
-    user_id: item.user_id,
-    name: item.name,
-    desired_units: item.desired_units,
-    note: item.note,
-    linked_item_id: item.linked_item_id,
-    // 自動補充で追加された行は、戻しても「自動追加」のまま（#1380）
-    auto_added: item.auto_added,
-    status: item.status,
-    purchased_at: item.purchased_at,
-    created_item_id: item.created_item_id,
-  });
+  const { error } = await supabase.rpc("restore_shopping_item", { p_id: item.id });
   if (error) throw new Error(error.message);
 };
 

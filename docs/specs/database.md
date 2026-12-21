@@ -871,3 +871,12 @@ DB trigger で path spoofing と `user_id` の変更を拒否する。旧 prefix
   差分を Actions ログに出して失敗し、型ファイルの更新を促す
 - 配備失敗はGitHub Actionsの失敗として通知される。migrationはdown migrationで
   自動ロールバックできる前提にせず、後続の修正migrationで前進させる
+
+### 買い物削除の取り消し用保存（#1384）
+
+`private.deleted_shopping_items` は削除前の買い物行を `row_data`（jsonb）で保持する。
+`id`（uuid、主キー）、`household_id`（世帯削除時 cascade）、`deleted_at` を持ち、
+公開 Data API のスキーマには含めない。authenticated は RLS で許可された現世帯の
+1日以内の行だけ SELECT でき、直接の INSERT / UPDATE / DELETE は許可しない。
+書き込みは非公開トリガー関数だけが行う。`restore_shopping_item(uuid)` は
+SECURITY INVOKER とし、通常の買い物 INSERT の RLS を維持する。
