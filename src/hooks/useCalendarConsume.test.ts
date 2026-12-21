@@ -182,7 +182,7 @@ describe("useCalendarConsume.check", () => {
       {
         table: "item_lots",
         method: "order",
-        args: ["expiry_date", { ascending: true, nullsFirst: false }],
+        args: ["effective_expiry_date", { ascending: true, nullsFirst: false }],
       },
       { table: "item_lots", method: "order", args: ["created_at", { ascending: true }] },
     ]);

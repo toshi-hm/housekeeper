@@ -303,5 +303,16 @@
   "verifySuccess": "Stock verified",
   "viewModeGrid": "Grid view",
   "viewModeList": "List view",
-  "viewModeToggleLabel": "Switch view"
+  "viewModeToggleLabel": "Switch view",
+  "freezeDays": "Days after freezing (estimate)",
+  "thawDays": "Days after thawing (estimate)",
+  "freezingEstimateHelp": "These are planning estimates, not food safety guarantees. Dates are calculated in UTC.",
+  "freezingDurationInvalid": "Enter a whole number from 1 to 3650 days.",
+  "frozenLots": "{{count}} frozen lot(s)",
+  "freezeLot": "Mark frozen",
+  "thawLot": "Mark thawed",
+  "frozenAt": "Frozen at",
+  "thawedAt": "Thawed at",
+  "effectiveExpiryDate": "Estimated use date",
+  "freezingHistory": "Freezing and thawing history"
 }

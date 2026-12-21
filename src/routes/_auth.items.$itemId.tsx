@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import { ExpiryBadge } from "@/components/atoms/ExpiryBadge";
+import { FrozenBadge } from "@/components/atoms/FrozenBadge";
 import { ItemImage } from "@/components/atoms/ItemImage";
 import { OpenedAlertBadge } from "@/components/atoms/OpenedAlertBadge";
 import { Skeleton } from "@/components/atoms/Skeleton";
@@ -34,6 +35,7 @@ import { ImageLightbox } from "@/components/molecules/ImageLightbox";
 import { ItemConsumptionMiniChart } from "@/components/molecules/ItemConsumptionMiniChart";
 import { ItemLoadError } from "@/components/molecules/ItemLoadError";
 import { QRCodeDialog } from "@/components/molecules/QRCodeDialog";
+import { LotFreezingControls } from "@/components/organisms/LotFreezingControls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,7 +54,6 @@ import { computeInventoryValue } from "@/lib/inventoryValue";
 import { OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
 import {
-  getExpiryStatus,
   getLotRemainingAmount,
   type ItemDeletionReason,
   resolveOpenedAlertThresholdDays,
@@ -416,6 +417,7 @@ export const ItemDetailPage = () => {
                   {t("lotCount", { count: lots.length })}
                 </Badge>
               )}
+              <FrozenBadge count={item.frozen_lot_count} />
               <ExpiryBadge
                 expiryDate={item.expiry_date}
                 warningDays={userSettings?.expiry_warning_days}
@@ -615,10 +617,7 @@ export const ItemDetailPage = () => {
                           amount: item.content_amount,
                           unit: item.content_unit,
                         });
-                  const expiryStatus = getExpiryStatus(
-                    lot.expiry_date,
-                    userSettings?.expiry_warning_days,
-                  );
+
                   return (
                     <Card key={lot.id}>
                       <CardContent className="p-4">
@@ -628,9 +627,7 @@ export const ItemDetailPage = () => {
                               {t("lotLabel", { index: index + 1 })} — {lotDisplay}
                             </p>
                             {lot.expiry_date && (
-                              <p
-                                className={`text-xs ${expiryStatus === "expired" ? "text-destructive" : expiryStatus === "expiring-soon" ? "text-warning" : "text-muted-foreground"}`}
-                              >
+                              <p className="text-xs text-muted-foreground">
                                 {t("expiryDate")}:{" "}
                                 {parseLocalDate(lot.expiry_date).toLocaleDateString(i18n.language)}
                               </p>
@@ -662,6 +659,12 @@ export const ItemDetailPage = () => {
                             </Button>
                           )}
                         </div>
+                        <LotFreezingControls
+                          key={`${lot.id}-${lot.updated_at}`}
+                          lot={lot}
+                          item={item}
+                          category={category}
+                        />
                       </CardContent>
                     </Card>
                   );

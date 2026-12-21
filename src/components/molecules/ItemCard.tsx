@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ExpiryBadge } from "@/components/atoms/ExpiryBadge";
+import { FrozenBadge } from "@/components/atoms/FrozenBadge";
 import { ItemImage } from "@/components/atoms/ItemImage";
 import { OpenedAlertBadge } from "@/components/atoms/OpenedAlertBadge";
 import { Spinner } from "@/components/atoms/Spinner";
@@ -152,6 +153,7 @@ export const ItemCard = ({
               )}
             </Button>
           )}
+          <FrozenBadge count={item.frozen_lot_count} />
           <ExpiryBadge
             expiryDate={item.expiry_date}
             warningDays={warningDays}

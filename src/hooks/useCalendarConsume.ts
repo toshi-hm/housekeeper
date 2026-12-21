@@ -12,7 +12,7 @@ import {
   computeCalendarDelta,
   type PendingLotRemoval,
 } from "@/types/calendar";
-import type { Item } from "@/types/item";
+import { getLotEffectiveExpiry, type Item } from "@/types/item";
 
 const invalidateCalendarQueries = async (qc: ReturnType<typeof useQueryClient>, itemId: string) => {
   await Promise.all([
@@ -74,9 +74,9 @@ export const useCalendarConsume = () => {
 
       const { data: lots, error } = await supabase
         .from("item_lots")
-        .select("id, units, opened_remaining, opened_at, expiry_date")
+        .select("id, units, opened_remaining, opened_at, expiry_date, effective_expiry_date")
         .eq("item_id", item.id)
-        .order("expiry_date", { ascending: true, nullsFirst: false })
+        .order("effective_expiry_date", { ascending: true, nullsFirst: false })
         .order("created_at", { ascending: true });
       if (error) throw error;
 
@@ -86,8 +86,9 @@ export const useCalendarConsume = () => {
 
       const targetLot = (lots ?? []).find((lot) => {
         if (lot.units <= 0 && lot.opened_remaining === null) return false;
-        if (!lot.expiry_date) return false;
-        const [y, m, d] = lot.expiry_date.split("-").map(Number) as [number, number, number];
+        const expiry = getLotEffectiveExpiry(lot);
+        if (!expiry) return false;
+        const [y, m, d] = expiry.split("-").map(Number) as [number, number, number];
         const exp = new Date(y, m - 1, d);
         return exp <= cutoff;
       });

@@ -129,12 +129,14 @@ export interface Database {
           color: string | null;
           created_at: string;
           days_use_after_opening: number | null;
+          freeze_days: number;
           household_id: string;
           icon: string | null;
           id: string;
           kind: string;
           name: string;
           sort_order: number;
+          thaw_days: number;
           updated_at: string;
           user_id: string;
         };
@@ -143,12 +145,14 @@ export interface Database {
           color?: string | null;
           created_at?: string;
           days_use_after_opening?: number | null;
+          freeze_days?: number;
           household_id?: string;
           icon?: string | null;
           id?: string;
           kind?: string;
           name: string;
           sort_order?: number;
+          thaw_days?: number;
           updated_at?: string;
           user_id: string;
         };
@@ -156,12 +160,14 @@ export interface Database {
           color?: string | null;
           created_at?: string;
           days_use_after_opening?: number | null;
+          freeze_days?: number;
           household_id?: string;
           icon?: string | null;
           id?: string;
           kind?: string;
           name?: string;
           sort_order?: number;
+          thaw_days?: number;
           updated_at?: string;
           user_id?: string;
         };
@@ -577,7 +583,10 @@ export interface Database {
       item_lots: {
         Row: {
           created_at: string;
+          effective_expiry_date: string | null;
           expiry_date: string | null;
+          freeze_days: number | null;
+          frozen_at: string | null;
           household_id: string;
           id: string;
           item_id: string;
@@ -586,6 +595,8 @@ export interface Database {
           purchase_date: string | null;
           purchased_units: number;
           store_name: string | null;
+          thaw_days: number | null;
+          thawed_at: string | null;
           unit_price: number | null;
           units: number;
           updated_at: string;
@@ -594,7 +605,10 @@ export interface Database {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          effective_expiry_date?: never;
           expiry_date?: string | null;
+          freeze_days?: number | null;
+          frozen_at?: string | null;
           household_id?: string;
           id?: string;
           item_id: string;
@@ -603,6 +617,8 @@ export interface Database {
           purchase_date?: string | null;
           purchased_units: number;
           store_name?: string | null;
+          thaw_days?: number | null;
+          thawed_at?: string | null;
           unit_price?: number | null;
           units?: number;
           updated_at?: string;
@@ -610,7 +626,10 @@ export interface Database {
         };
         Update: {
           created_at?: string;
+          effective_expiry_date?: never;
           expiry_date?: string | null;
+          freeze_days?: number | null;
+          frozen_at?: string | null;
           household_id?: string;
           id?: string;
           item_id?: string;
@@ -619,6 +638,8 @@ export interface Database {
           purchase_date?: string | null;
           purchased_units?: number;
           store_name?: string | null;
+          thaw_days?: number | null;
+          thawed_at?: string | null;
           unit_price?: number | null;
           units?: number;
           updated_at?: string;
@@ -690,6 +711,7 @@ export interface Database {
           deletion_reason: string | null;
           expiry_date: string | null;
           expiry_type: string | null;
+          frozen_lot_count: number;
           household_id: string;
           id: string;
           image_path: string | null;
@@ -723,6 +745,7 @@ export interface Database {
           deletion_reason?: string | null;
           expiry_date?: string | null;
           expiry_type?: string | null;
+          frozen_lot_count?: number;
           household_id?: string;
           id?: string;
           image_path?: string | null;
@@ -755,6 +778,7 @@ export interface Database {
           deletion_reason?: string | null;
           expiry_date?: string | null;
           expiry_type?: string | null;
+          frozen_lot_count?: number;
           household_id?: string;
           id?: string;
           image_path?: string | null;
@@ -866,6 +890,54 @@ export interface Database {
             columns: ["item_id"];
             isOneToOne: false;
             referencedRelation: "items";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      lot_freezing_events: {
+        Row: {
+          action: string;
+          effective_expiry_date: string | null;
+          freeze_days: number;
+          household_id: string;
+          id: string;
+          item_name: string;
+          lot_id: string;
+          occurred_at: string;
+          original_expiry_date: string | null;
+          thaw_days: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          effective_expiry_date?: string | null;
+          freeze_days: number;
+          household_id: string;
+          id?: string;
+          item_name: string;
+          lot_id: string;
+          occurred_at: string;
+          original_expiry_date?: string | null;
+          thaw_days: number;
+        };
+        Update: {
+          action?: string;
+          effective_expiry_date?: string | null;
+          freeze_days?: number;
+          household_id?: string;
+          id?: string;
+          item_name?: string;
+          lot_id?: string;
+          occurred_at?: string;
+          original_expiry_date?: string | null;
+          thaw_days?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "lot_freezing_events_household_id_fkey";
+            columns: ["household_id"];
+            isOneToOne: false;
+            referencedRelation: "households";
             referencedColumns: ["id"];
           },
         ];
@@ -1834,6 +1906,42 @@ export interface Database {
       set_household_member_display_name: {
         Args: { p_name: string };
         Returns: undefined;
+      };
+      set_lot_freezing: {
+        Args: {
+          p_action: string;
+          p_expected_updated_at: string;
+          p_freeze_days: number;
+          p_lot_id: string;
+          p_thaw_days: number;
+        };
+        Returns: {
+          created_at: string;
+          effective_expiry_date: string | null;
+          expiry_date: string | null;
+          freeze_days: number | null;
+          frozen_at: string | null;
+          household_id: string;
+          id: string;
+          item_id: string;
+          opened_at: string | null;
+          opened_remaining: number | null;
+          purchase_date: string | null;
+          purchased_units: number;
+          store_name: string | null;
+          thaw_days: number | null;
+          thawed_at: string | null;
+          unit_price: number | null;
+          units: number;
+          updated_at: string;
+          user_id: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "item_lots";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
       };
       undo_auto_archive: {
         Args: { p_archived_at: string; p_item_ids: string[] };

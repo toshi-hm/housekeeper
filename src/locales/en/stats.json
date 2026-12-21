@@ -38,5 +38,8 @@
   "uncategorized": "Uncategorized",
   "wasteBreakdown": "Food Waste (Discard Count)",
   "wasteStreak_one": "{{count}}-week zero-waste streak",
-  "wasteStreak_other": "{{count}}-week zero-waste streak"
+  "wasteStreak_other": "{{count}}-week zero-waste streak",
+  "rescuedFood": "Food rescued",
+  "rescuedFoodHelp": "All food lots recorded as frozen, counted once per lot. This does not measure confirmed waste prevention.",
+  "rescuedFoodCount": "{{count}} lot(s)"
 }

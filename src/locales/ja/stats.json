@@ -37,5 +37,8 @@
   "trendLabel": "傾向",
   "uncategorized": "未分類",
   "wasteBreakdown": "フードロス（廃棄件数）",
-  "wasteStreak_other": "現在{{count}}週連続ロスゼロ中"
+  "wasteStreak_other": "現在{{count}}週連続ロスゼロ中",
+  "rescuedFood": "救った食材",
+  "rescuedFoodHelp": "冷凍を記録した食料品ロットの累計です。同じロットの再冷凍は重複して数えません。実際に廃棄を防げた件数ではありません。",
+  "rescuedFoodCount": "{{count}}ロット"
 }

@@ -9,6 +9,7 @@ import { useToast } from "@/lib/toast-context";
 import {
   computeConsumption,
   type ConsumeLotParams,
+  getLotEffectiveExpiry,
   getLotRemainingAmount,
   type Item,
   type ItemLot,
@@ -178,7 +179,9 @@ export const syncItemAggregate = async (itemId: string): Promise<void> => {
     [
       supabase
         .from("item_lots")
-        .select("units, expiry_date, opened_remaining, opened_at, purchase_date")
+        .select(
+          "units, expiry_date, effective_expiry_date, frozen_at, opened_remaining, opened_at, purchase_date",
+        )
         .eq("item_id", itemId),
       supabase.from("items").select("content_amount").eq("id", itemId).single(),
     ],
@@ -200,7 +203,7 @@ export const syncItemAggregate = async (itemId: string): Promise<void> => {
   );
 
   const expiryDates = activeRows
-    .map((l) => l.expiry_date as string | null)
+    .map((l) => getLotEffectiveExpiry(l))
     .filter((d): d is string => d !== null);
   const earliestExpiry = expiryDates.length > 0 ? expiryDates.sort()[0] : null;
 
@@ -213,7 +216,7 @@ export const syncItemAggregate = async (itemId: string): Promise<void> => {
   // item_lots_set_opened_at clears opened_at back to null when a lot closes
   // out). Lots with no opened_at (never opened) are excluded before sorting.
   const openedAtDates = activeRows
-    .filter((l) => l.opened_remaining !== null)
+    .filter((l) => l.opened_remaining !== null && !l.frozen_at)
     .map((l) => l.opened_at as string | null)
     .filter((d): d is string => d !== null);
   const earliestOpenedAt = openedAtDates.length > 0 ? openedAtDates.sort()[0] : null;

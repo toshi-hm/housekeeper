@@ -284,5 +284,16 @@
   "verifySuccess": "在庫確認を記録しました",
   "viewModeGrid": "グリッド表示",
   "viewModeList": "リスト表示",
-  "viewModeToggleLabel": "表示切り替え"
+  "viewModeToggleLabel": "表示切り替え",
+  "freezeDays": "冷凍後の目安日数",
+  "thawDays": "解凍後の目安日数",
+  "freezingEstimateHelp": "日数は計画用の目安です。安全に食べられる期間を保証しません。期限の日付はUTCで計算します。",
+  "freezingDurationInvalid": "1〜3650日の整数を入力してください",
+  "frozenLots": "冷凍中 {{count}}ロット",
+  "freezeLot": "冷凍した",
+  "thawLot": "解凍した",
+  "frozenAt": "冷凍日時",
+  "thawedAt": "解凍日時",
+  "effectiveExpiryDate": "使用の目安期限",
+  "freezingHistory": "冷凍・解凍の履歴"
 }

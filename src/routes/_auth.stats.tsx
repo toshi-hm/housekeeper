@@ -12,6 +12,7 @@ import { SpendingChart } from "@/components/organisms/SpendingChart";
 import { StorePriceComparisonCard } from "@/components/organisms/StorePriceComparisonCard";
 import { WasteStatsChart } from "@/components/organisms/WasteStatsChart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { countRescuedLots, useFreezingEvents } from "@/hooks/useLotFreezing";
 import {
   useCategoryStats,
   useCategoryValueStats,
@@ -75,6 +76,7 @@ const ChartCard = ({
 
 const StatsPage = () => {
   const { t } = useTranslation("stats");
+  const freezingEvents = useFreezingEvents();
   const { stats, isLoading: categoryLoading, isError: categoryError } = useCategoryStats();
   const {
     stats: valueStats,
@@ -164,6 +166,16 @@ const StatsPage = () => {
         <ConsumptionSpeedRanking ranking={speedRanking} />
       </ChartCard>
 
+      <ChartCard
+        title={t("rescuedFood")}
+        subtitle={t("rescuedFoodHelp")}
+        isLoading={freezingEvents.isLoading}
+        isError={freezingEvents.isError}
+      >
+        <p className="text-2xl font-bold">
+          {t("rescuedFoodCount", { count: countRescuedLots(freezingEvents.data ?? []) })}
+        </p>
+      </ChartCard>
       <ChartCard
         title={t("wasteBreakdown")}
         subtitle={t("last6Months")}
