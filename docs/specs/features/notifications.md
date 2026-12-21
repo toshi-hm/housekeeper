@@ -55,7 +55,8 @@
 SELECT user_id FROM notification_preferences WHERE push_enabled OR email_enabled;
 
 for each user:
-  対象 = items WHERE user_id = U
+  対象 = items WHERE household_id = (U の世帯)
+                AND deleted_at IS NULL          -- アーカイブ・削除済みは除く（#1413）
                 AND (expiry_date - today) <= preferences.threshold_days
                 AND units > 0
                 AND opened_remaining IS DISTINCT FROM 0;

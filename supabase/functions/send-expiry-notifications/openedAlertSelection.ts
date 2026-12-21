@@ -16,6 +16,8 @@ export interface OpenedAlertItemRow {
   opened_at: string | null;
   days_use_after_opening: number | null;
   item_type: ItemType | null;
+  // #1413: アーカイブ・削除済みのアイテムは対象外にする。
+  deleted_at: string | null;
   categories: { kind: ItemType | null; days_use_after_opening: number | null } | null;
 }
 
@@ -23,6 +25,7 @@ export interface OpenedAlertItemRow {
  * `items` テーブルから取得した生の行を、開封後アラート通知の対象
  * （{@link OpenedAlertNotificationItem}）へ絞り込む純関数（#967）。
  *
+ * - アーカイブ・削除済み（`deleted_at` あり）の行は除外する（#1413）。
  * - 実効種別（{@link resolveItemType}、#937と同じ判定）が `daily_goods` の行は
  *   除外する（日用品は期限概念を持たない方針、item-type.md）。
  * - 推奨使用日数はアイテム個別設定 → カテゴリ既定値の順に解決する
@@ -35,7 +38,11 @@ export const selectOpenedAlertItems = (
   now: Date = new Date(),
 ): OpenedAlertNotificationItem[] =>
   rows
-    .filter((row) => resolveItemType(row.item_type, row.categories?.kind) !== "daily_goods")
+    .filter(
+      (row) =>
+        row.deleted_at === null &&
+        resolveItemType(row.item_type, row.categories?.kind) !== "daily_goods",
+    )
     .flatMap((row) => {
       const thresholdDays = resolveOpenedAlertThresholdDays(
         { days_use_after_opening: row.days_use_after_opening },

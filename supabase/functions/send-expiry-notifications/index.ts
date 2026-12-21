@@ -1,11 +1,12 @@
 import { fetchAllPages } from "../_shared/pagination.ts";
 import { resolveHouseholdId } from "../_shared/household.ts";
-import { type ItemType, resolveItemType } from "../_shared/itemType.ts";
+import { type ItemType } from "../_shared/itemType.ts";
 import { isAuthorizedCronRequest } from "./auth.ts";
 import { buildMergedNotificationContent, type ExpiryType, isSupportedLanguage } from "./content.ts";
 import { zonedDateString, zonedNow } from "./date.ts";
 import { shouldClaimNotificationSlot, wasAnyPushDelivered } from "./deliveryClaim.ts";
 import { buildNotificationTargetUrl } from "./notificationUrl.ts";
+import { selectExpiringItems } from "./expiringSelection.ts";
 import { type OpenedAlertItemRow, selectOpenedAlertItems } from "./openedAlertSelection.ts";
 import { recordNotificationFailure } from "../_shared/notificationFailures.ts";
 
@@ -43,6 +44,8 @@ interface ExpiringItem {
   // 日用品へ切り替えた既存アイテムは expiry_date が DB に残ったままになるため、
   // 通知対象からは除外する（ダッシュボード側の dropExpiryForDailyGoods と同様）。
   item_type: ItemType | null;
+  // #1413: アーカイブ・削除済みのアイテムを通知しないために取得する。
+  deleted_at: string | null;
   categories: { kind: ItemType | null } | null;
 }
 
@@ -142,8 +145,10 @@ export const handler = async (req: Request): Promise<Response> => {
         items = await fetchAllPages(async (from, to) => {
           const { data, error } = await supabase
             .from("items")
-            .select("id, name, expiry_date, expiry_type, item_type, categories(kind)")
+            .select("id, name, expiry_date, expiry_type, item_type, deleted_at, categories(kind)")
             .eq("household_id", householdId)
+            // #1413: アーカイブ・削除済みのアイテムは通知しない。
+            .is("deleted_at", null)
             .not("expiry_date", "is", null)
             .lte("expiry_date", thresholdStr)
             .gt("units", 0)
@@ -159,9 +164,8 @@ export const handler = async (req: Request): Promise<Response> => {
       }
 
       // #937: 日用品に切り替え済みのアイテムは対象外にする。
-      items = items.filter(
-        (item) => resolveItemType(item.item_type, item.categories?.kind) !== "daily_goods",
-      );
+      // #1413: アーカイブ・削除済みのアイテムも対象外にする（selectExpiringItems）。
+      items = selectExpiringItems(items);
 
       // #967: 開封後アラート対象を取得する。expiry_date ベースの期限接近判定とは
       // 独立した条件（opened_at からの経過日数 vs 開封後使用推奨日数）なので別
@@ -177,9 +181,11 @@ export const handler = async (req: Request): Promise<Response> => {
           const { data, error } = await supabase
             .from("items")
             .select(
-              "id, name, opened_at, days_use_after_opening, item_type, categories(kind, days_use_after_opening)",
+              "id, name, opened_at, days_use_after_opening, item_type, deleted_at, categories(kind, days_use_after_opening)",
             )
             .eq("household_id", householdId)
+            // #1413: アーカイブ・削除済みのアイテムは通知しない。
+            .is("deleted_at", null)
             .not("opened_at", "is", null)
             .gt("units", 0)
             .or("opened_remaining.is.null,opened_remaining.neq.0")

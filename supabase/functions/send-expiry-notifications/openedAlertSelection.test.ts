@@ -10,6 +10,7 @@ const baseRow: OpenedAlertItemRow = {
   opened_at: null,
   days_use_after_opening: null,
   item_type: null,
+  deleted_at: null,
   categories: null,
 };
 
@@ -115,4 +116,16 @@ Deno.test("selectOpenedAlertItems (#967) - 複数行のうち条件を満たす�
     result.map((item) => item.id),
     ["due"],
   );
+});
+
+Deno.test("selectOpenedAlertItems (#1413) - アーカイブ・削除済みのアイテムは対象外になる", () => {
+  const rows: OpenedAlertItemRow[] = [
+    {
+      ...baseRow,
+      opened_at: daysAgo(10),
+      days_use_after_opening: 7,
+      deleted_at: "2026-12-01T00:00:00Z",
+    },
+  ];
+  assert.strictEqual(selectOpenedAlertItems(rows).length, 0);
 });
