@@ -5,9 +5,12 @@ import { FrozenBadge } from "@/components/atoms/FrozenBadge";
 import { FreezingDurationFields } from "@/components/molecules/FreezingDurationFields";
 import { Button } from "@/components/ui/button";
 import { useFreezingEvents, useSetLotFreezing } from "@/hooks/useLotFreezing";
+import { cn } from "@/lib/utils";
 import {
   areFreezingDurationsValid,
   type Category,
+  type ExpiryStatus,
+  type FreezingDurations,
   getLotEffectiveExpiry,
   getLotRemainingAmount,
   isLotFrozen,
@@ -20,18 +23,27 @@ interface LotFreezingControlsProps {
   lot: ItemLot;
   item: Item;
   category?: Category;
+  /** 実効期限の状態。渡すと期限切れ・期限間近を色で示す。 */
+  expiryStatus?: ExpiryStatus;
 }
 
-export const LotFreezingControls = ({ lot, item, category }: LotFreezingControlsProps) => {
+export const LotFreezingControls = ({
+  lot,
+  item,
+  category,
+  expiryStatus,
+}: LotFreezingControlsProps) => {
   const { t, i18n } = useTranslation("items");
   const { t: tc } = useTranslation("common");
   const mutation = useSetLotFreezing();
   const history = useFreezingEvents(lot.id, Boolean(lot.frozen_at));
   const frozen = isLotFrozen(lot);
-  const [values, setValues] = useState({
+  // カテゴリはロットより後に読み込まれることがあるため、入力されるまでは既定値を保持せず導出する。
+  const [edited, setEdited] = useState<FreezingDurations | null>(null);
+  const values = edited ?? {
     freezeDays: String(lot.freeze_days ?? category?.freeze_days ?? 30),
     thawDays: String(lot.thaw_days ?? category?.thaw_days ?? 2),
-  });
+  };
   const expiry = getLotEffectiveExpiry(lot);
   const hasStock =
     getLotRemainingAmount(lot.units, item.content_amount, lot.opened_remaining ?? null) > 0;
@@ -50,7 +62,13 @@ export const LotFreezingControls = ({ lot, item, category }: LotFreezingControls
         </p>
       )}
       {lot.frozen_at && (
-        <p className="text-sm">
+        <p
+          className={cn(
+            "text-sm",
+            expiryStatus === "expired" && "text-destructive",
+            expiryStatus === "expiring-soon" && "text-warning",
+          )}
+        >
           {t("effectiveExpiryDate")}: {expiry ?? "—"}
         </p>
       )}
@@ -58,7 +76,7 @@ export const LotFreezingControls = ({ lot, item, category }: LotFreezingControls
         <>
           <FreezingDurationFields
             values={values}
-            onChange={setValues}
+            onChange={setEdited}
             thawOnly={frozen}
             disabled={mutation.isPending}
           />

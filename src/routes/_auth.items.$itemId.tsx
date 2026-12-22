@@ -55,6 +55,8 @@ import { computeInventoryValue } from "@/lib/inventoryValue";
 import { OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
 import {
+  getExpiryStatus,
+  getLotEffectiveExpiry,
   getLotRemainingAmount,
   type ItemDeletionReason,
   resolveItemType,
@@ -620,6 +622,10 @@ export const ItemDetailPage = () => {
                           amount: item.content_amount,
                           unit: item.content_unit,
                         });
+                  const expiryStatus = getExpiryStatus(
+                    getLotEffectiveExpiry(lot),
+                    userSettings?.expiry_warning_days,
+                  );
 
                   return (
                     <Card key={lot.id}>
@@ -630,7 +636,9 @@ export const ItemDetailPage = () => {
                               {t("lotLabel", { index: index + 1 })} — {lotDisplay}
                             </p>
                             {lot.expiry_date && (
-                              <p className="text-xs text-muted-foreground">
+                              <p
+                                className={`text-xs ${lot.frozen_at ? "text-muted-foreground" : expiryStatus === "expired" ? "text-destructive" : expiryStatus === "expiring-soon" ? "text-warning" : "text-muted-foreground"}`}
+                              >
                                 {t("expiryDate")}:{" "}
                                 {parseLocalDate(lot.expiry_date).toLocaleDateString(i18n.language)}
                               </p>
@@ -667,6 +675,7 @@ export const ItemDetailPage = () => {
                           lot={lot}
                           item={item}
                           category={category}
+                          expiryStatus={expiryStatus}
                         />
                       </CardContent>
                     </Card>

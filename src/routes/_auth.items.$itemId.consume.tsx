@@ -416,6 +416,7 @@ export const ItemConsumePage = () => {
                       amount: item.content_amount,
                       unit: item.content_unit,
                     });
+              const effectiveExpiry = getLotEffectiveExpiry(lot);
               return (
                 <button
                   key={lot.id}
@@ -437,10 +438,10 @@ export const ItemConsumePage = () => {
                     {t("lotLabel", { index: index + 1 })} — {lotDisplay}
                   </p>
                   <FrozenBadge count={isLotFrozen(lot) ? 1 : 0} />
-                  {getLotEffectiveExpiry(lot) && (
+                  {effectiveExpiry && (
                     <p className="text-xs text-muted-foreground">
                       {lot.frozen_at ? t("effectiveExpiryDate") : t("expiryDate")}:{" "}
-                      {getLotEffectiveExpiry(lot)}
+                      {parseLocalDate(effectiveExpiry).toLocaleDateString(i18n.language)}
                     </p>
                   )}
                   {lot.purchase_date && (

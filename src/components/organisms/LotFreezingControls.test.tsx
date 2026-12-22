@@ -66,6 +66,28 @@ describe("LotFreezingControls", () => {
     fireEvent.click(getByRole("button"));
     expect(mutate).toHaveBeenCalledWith({ lot, action: "frozen", freezeDays: 7, thawDays: 1 });
   });
+  test("uses category estimates that load after the lot, but keeps edited values", async () => {
+    const category = {
+      id: "c",
+      user_id: item.user_id,
+      name: "Bread",
+      freeze_days: 14,
+      thaw_days: 1,
+      created_at: item.created_at,
+      updated_at: item.updated_at,
+    };
+    const { getAllByRole, rerender } = render(<LotFreezingControls item={item} lot={lot} />);
+    const freezeDays = () => (getAllByRole("spinbutton")[0] as HTMLInputElement).value;
+    expect(freezeDays()).toBe("30");
+    rerender(<LotFreezingControls item={item} lot={lot} category={category} />);
+    expect(freezeDays()).toBe("14");
+    await userEvent.clear(getAllByRole("spinbutton")[0]!);
+    await userEvent.type(getAllByRole("spinbutton")[0]!, "7");
+    rerender(
+      <LotFreezingControls item={item} lot={lot} category={{ ...category, freeze_days: 21 }} />,
+    );
+    expect(freezeDays()).toBe("7");
+  });
   test("thaws a frozen lot without clearing its freezing timestamp", () => {
     const frozen = {
       ...lot,
