@@ -1,73 +1,25 @@
-import { z } from "npm:zod@4.3.6";
+import {
+  MENU_IMPORT_LIMITS,
+  type MenuImportPayload,
+  menuImportPayloadSchema,
+} from "../_shared/menu-import-schema.ts";
+
+export { type MenuImportPayload, menuImportPayloadSchema };
 
 /**
  * menu-api の入力検証（docs/specs/features/agent-menu.md §3.1）。
- * `menuImportPayloadSchema` は src/types/menu.ts と同じ内容を複製している。
- * 変更するときは両方を揃えること。
+ * 取り込みスキーマは ../_shared/menu-import-schema.ts でアプリと共有する。
  */
 
 export const MEAL_SLOTS = ["breakfast", "lunch", "dinner"] as const;
 export type MealSlot = (typeof MEAL_SLOTS)[number];
 
-export const MAX_RANGE_DAYS = 31;
+export const MAX_RANGE_DAYS = MENU_IMPORT_LIMITS.maxDays;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** パスのレシピ id 用（DB の uuid 列にそのまま渡せる形か） */
 export const isUuid = (value: string): boolean => UUID_PATTERN.test(value);
-
-// numeric(12,2) / numeric(6,2) に収まる範囲。0.01 未満は丸めると 0 になり check 制約に反する。
-const AMOUNT_MIN = 0.01;
-const AMOUNT_MAX = 9999999999.99;
-const SERVINGS_MAX = 9999.99;
-
-const menuIngredientInputSchema = z.object({
-  name: z.string().trim().min(1).max(100),
-  quantity: z.number().min(AMOUNT_MIN).max(AMOUNT_MAX).nullish(),
-  unit: z.string().trim().max(20).nullish(),
-  item_id: z.guid().nullish(),
-  consume_amount: z.number().min(AMOUNT_MIN).max(AMOUNT_MAX).nullish(),
-});
-
-const menuRecipeInputSchema = z.object({
-  name: z.string().trim().min(1).max(200),
-  description: z.string().max(2000).nullish(),
-  servings: z.number().min(AMOUNT_MIN).max(SERVINGS_MAX).nullish(),
-  ingredients: z.array(menuIngredientInputSchema).max(50).nullish(),
-  steps: z.array(z.string().max(1000)).max(30).nullish(),
-});
-
-const menuRecipeListSchema = z.array(menuRecipeInputSchema);
-
-const menuDayInputSchema = z.object({
-  date: z.iso.date(),
-  meals: z.strictObject({
-    breakfast: menuRecipeListSchema.optional(),
-    lunch: menuRecipeListSchema.optional(),
-    dinner: menuRecipeListSchema.optional(),
-  }),
-});
-
-export const menuImportPayloadSchema = z
-  .object({
-    days: z.array(menuDayInputSchema).min(1).max(MAX_RANGE_DAYS),
-    source: z.string().trim().max(50).nullish(),
-  })
-  .superRefine((payload, ctx) => {
-    const seen = new Set<string>();
-    payload.days.forEach((day, index) => {
-      if (seen.has(day.date)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["days", index, "date"],
-          message: `duplicate date: ${day.date}`,
-        });
-      }
-      seen.add(day.date);
-    });
-  });
-
-export type MenuImportPayload = z.infer<typeof menuImportPayloadSchema>;
 
 export interface ValidationIssue {
   path: string;
