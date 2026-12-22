@@ -613,6 +613,8 @@ export const purchaseShoppingItem = async ({
       .select("*")
       .in("barcode", barcodeVariants(itemValues.barcode))
       .is("deleted_at", null)
+      // 表記違いで重複登録済みの場合も、フォームへ自動入力した商品（useBarcodeLookup）に積み増す
+      .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (activeItemError) throw activeItemError;

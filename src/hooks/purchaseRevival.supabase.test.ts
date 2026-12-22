@@ -22,13 +22,14 @@ const from = (table: string) => {
   let payload: Row | Record<string, unknown> = {};
   let maximum = Infinity;
   let countOnly = false;
+  let sort = (_a: Row, _b: Row) => 0;
   const filter = (predicate: (row: Row) => boolean) => {
     const previous = matches;
     matches = (row) => previous(row) && predicate(row);
     return builder;
   };
   const execute = () => {
-    let rows = tables[table].filter(matches).slice(0, maximum);
+    let rows = tables[table].filter(matches).sort(sort).slice(0, maximum);
     if (operation === "update") {
       if (table === "item_lots" && failLotReset) {
         return { data: null, error: { message: "reset failed" }, count: null };
@@ -62,6 +63,11 @@ const from = (table: string) => {
       // The repeat-waste regression below searches only by this barcode.
       expect(expression).toBe('barcode.eq."123456"');
       return filter((row) => row.barcode === "123456");
+    },
+    order: (key: string, { ascending }: { ascending: boolean }) => {
+      sort = (a, b) =>
+        String(a[key] ?? "").localeCompare(String(b[key] ?? "")) * (ascending ? 1 : -1);
+      return builder;
     },
     limit: (value: number) => {
       maximum = value;
@@ -260,6 +266,37 @@ for (const path of ["registration", "barcode purchase", "linked purchase"] as co
 
 describe("barcode variants during purchase (#1414)", () => {
   const barcodes = ["012345678905", "0012345678905", "00012345678905"];
+
+  // 以前の不具合で表記違いの重複が既にある場合は、フォームに自動入力した商品に積み増す。
+  test("stacks onto the most recently updated item when variants are already duplicated", async () => {
+    seed(null);
+    Object.assign(tables.items[0], {
+      barcode: barcodes[1],
+      deleted_at: null,
+      updated_at: "2026-11-01T00:00:00Z",
+    });
+    tables.items.push({
+      ...tables.items[0],
+      id: "newer",
+      barcode: barcodes[0],
+      updated_at: "2026-12-01T00:00:00Z",
+    });
+    tables.shopping_list_items.push({
+      id: "shopping-duplicates",
+      linked_item_id: null,
+      created_item_id: null,
+    });
+
+    const result = await purchaseShoppingItem({
+      shoppingItemId: "shopping-duplicates",
+      itemValues: { ...values, barcode: barcodes[2] },
+    });
+
+    expect(result.id).toBe("newer");
+    expect(tables.items).toHaveLength(2);
+    expect(tables.item_lots.at(-1)).toMatchObject({ item_id: "newer", units: 2 });
+  });
+
   for (const scanned of barcodes) {
     for (const stored of barcodes) {
       for (const state of ["active", null, "consumed", "other", "expired_waste"] as const) {
