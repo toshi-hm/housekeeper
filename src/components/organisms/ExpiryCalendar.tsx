@@ -212,7 +212,7 @@ export const ExpiryCalendar = ({ items, categories, warningDays, labels }: Expir
         {dayLabels.map((d, i) => (
           <div
             key={i}
-            className={`text-xs font-medium ${i === 0 ? "text-red-500" : i === 6 ? "text-blue-500" : "text-muted-foreground"}`}
+            className={`text-xs font-medium ${i === 0 ? "text-red-700 dark:text-red-400" : i === 6 ? "text-blue-700 dark:text-blue-400" : "text-muted-foreground"}`}
           >
             {d}
           </div>
@@ -247,9 +247,9 @@ export const ExpiryCalendar = ({ items, categories, warningDays, labels }: Expir
                   isToday
                     ? "bg-primary font-bold text-primary-foreground"
                     : dow === 0
-                      ? "text-red-500"
+                      ? "text-red-700 dark:text-red-400"
                       : dow === 6
-                        ? "text-blue-500"
+                        ? "text-blue-700 dark:text-blue-400"
                         : "text-foreground"
                 }`}
               >
