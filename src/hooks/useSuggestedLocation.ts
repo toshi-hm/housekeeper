@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { escapeIlikeWildcards } from "@/hooks/useItems";
+import { barcodeVariants } from "@/lib/barcode";
 import { supabase } from "@/lib/supabase";
 
 const SUGGESTED_LOCATION_KEY = ["suggested-location"] as const;
 
 export interface SuggestedLocationCandidate {
-  /** バーコード一致（完全一致）。指定があれば名前一致より優先する。 */
+  /** バーコード一致（12・13・14桁の表記違いを含む）。指定があれば名前一致より優先する。 */
   barcode?: string | null;
   /** 商品名一致（大文字小文字を無視した完全一致）。barcode 未指定時のみ使う。 */
   name?: string | null;
@@ -21,7 +22,7 @@ interface SuggestedLocationRow {
  * `storage_location_id` を返す（#814）。新規テーブルは持たず、`useBarcodeLookup`
  * の DB優先ルックアップと同じ `items` テーブルへの問い合わせを流用する。
  *
- * バーコードが指定されていればバーコード完全一致を優先し、無ければ商品名の
+ * バーコードが指定されていればバーコードの表記違いを含む一致を優先し、無ければ商品名の
  * 完全一致（大文字小文字無視）にフォールバックする。マッチが無い、保管場所が
  * 未設定、またはユーザー未認証の場合は null を返す（呼び出し側はサジェストを
  * 行わずデフォルト動作にフォールバックする）。
@@ -45,7 +46,7 @@ export const fetchSuggestedStorageLocation = async (
     .limit(1);
 
   query = trimmedBarcode
-    ? query.eq("barcode", trimmedBarcode)
+    ? query.in("barcode", barcodeVariants(trimmedBarcode))
     : query.ilike("name", escapeIlikeWildcards(trimmedName!));
 
   const { data, error } = await query.maybeSingle<SuggestedLocationRow>();

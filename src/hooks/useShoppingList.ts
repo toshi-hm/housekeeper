@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { createLot, LOTS_KEY, reviveSoftDeletedItem, syncItemAggregate } from "@/hooks/useItemLots";
 import { normalizeCreateValues, normalizeUpdateValues } from "@/hooks/useItems";
 import { PURCHASE_HISTORY_KEY } from "@/hooks/usePurchaseHistory";
+import { barcodeVariants } from "@/lib/barcode";
 import { purchaseItemIdFor, purchaseLotIdFor } from "@/lib/deterministicId";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { findDuplicatePlannedItem } from "@/lib/shoppingDuplicates";
@@ -610,8 +611,10 @@ export const purchaseShoppingItem = async ({
     const { data: activeItem, error: activeItemError } = await supabase
       .from("items")
       .select("*")
-      .eq("barcode", itemValues.barcode)
+      .in("barcode", barcodeVariants(itemValues.barcode))
       .is("deleted_at", null)
+      // 表記違いで重複登録済みの場合も、フォームへ自動入力した商品（useBarcodeLookup）に積み増す
+      .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (activeItemError) throw activeItemError;
@@ -638,7 +641,7 @@ export const purchaseShoppingItem = async ({
     const { data: deletedItem, error: deletedItemError } = await supabase
       .from("items")
       .select("*")
-      .eq("barcode", itemValues.barcode)
+      .in("barcode", barcodeVariants(itemValues.barcode))
       .not("deleted_at", "is", null)
       .or("deletion_reason.is.null,deletion_reason.neq.expired_waste")
       .limit(1)
