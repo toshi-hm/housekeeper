@@ -2,7 +2,7 @@
  * 献立取り込み JSON の検証ケース（#1372）。
  *
  * アプリ（src/types/menu.ts の menuImportPayloadSchema）と menu-api（./validation.ts）は
- * 同じスキーマを手で複製している。このファイルを bun test と deno test の両方で読み、
+ * _shared/menu-import-schema.ts のスキーマを共有する。このファイルを両ランタイムで読み、
  * 同じペイロードを同じように受理・拒否すること（エラーの path も含めて）を確かめる。
  *
  * どちらのランタイムからも読めるよう、import を持たない素の TS にしておく。
