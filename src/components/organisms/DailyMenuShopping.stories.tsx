@@ -57,6 +57,10 @@ type Story = StoryObj<typeof meta>;
 /** 候補があるときだけボタンを出す。押すと 1 日分の候補をまとめたシートが開く */
 export const Default: Story = {};
 
+export const MultiplePacks: Story = {
+  args: { items: menuFixtureItems.map((item) => ({ ...item, units: 0 })) },
+};
+
 /** 作った記録のあるレシピだけの日は候補が無く、何も表示しない */
 export const NoCandidates: Story = {
   args: { recipes: [oyakodonRecipe] },

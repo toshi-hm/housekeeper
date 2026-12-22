@@ -75,10 +75,14 @@ const makeBuilder = (table: string) => {
 
 const fromMock = mock((table: string) => makeBuilder(table));
 
+const rpcMock = mock((_name: string, _args: unknown): Promise<SupabaseResponse> =>
+  Promise.resolve(defaultResponse),
+);
+
 const getUserMock = mock(() => Promise.resolve({ data: { user: { id: "user-1" } } }));
 
 mock.module("@/lib/supabase", () => ({
-  supabase: { from: fromMock, auth: { getUser: getUserMock } },
+  supabase: { from: fromMock, rpc: rpcMock, auth: { getUser: getUserMock } },
 }));
 
 // requireOnline() は navigator.onLine を見るため、テスト環境ではオンライン扱いにしておく。
@@ -116,6 +120,8 @@ const makeFormValues = (overrides: Partial<ItemFormValues> = {}): ItemFormValues
 
 beforeEach(() => {
   callLog = [];
+  rpcMock.mockClear();
+  rpcMock.mockImplementation(() => Promise.resolve(defaultResponse));
   for (const key of Object.keys(responseQueues)) delete responseQueues[key];
   resumableItemResponse = defaultResponse;
 });
@@ -757,7 +763,7 @@ describe("upsertShoppingItem (#619: インライン編集での linked_item_id �
   });
 });
 
-describe("restoreShoppingItem (#1380: 削除の取り消しで自動追加フラグを保つ)", () => {
+describe("restoreShoppingItem (#1384)", () => {
   const deleted = {
     id: "shop-1",
     user_id: "user-2",
@@ -773,25 +779,20 @@ describe("restoreShoppingItem (#1380: 削除の取り消しで自動追加フラ
     updated_at: "2026-12-01T00:00:00Z",
   };
 
-  test("insert に auto_added を含め、元の行と同じ値で戻す", async () => {
+  test("another member restores by ID without sending creator or stale row fields", async () => {
     await restoreShoppingItem(deleted);
-    const insert = callLog.find((c) => c.table === "shopping_list_items" && c.method === "insert");
-    expect(insert?.args[0]).toMatchObject({
-      id: "shop-1",
-      linked_item_id: "item-milk",
-      auto_added: true,
-      desired_units: 2,
-    });
+    expect(rpcMock).toHaveBeenCalledWith("restore_shopping_item", { p_id: deleted.id });
+    expect(callLog).toEqual([]);
   });
 
-  test("手で追加した行は auto_added: false のまま戻す", async () => {
-    await restoreShoppingItem({ ...deleted, auto_added: false });
-    const insert = callLog.find((c) => c.table === "shopping_list_items" && c.method === "insert");
-    expect(insert?.args[0]).toMatchObject({ auto_added: false });
+  test("tampered creator and auto-added fields are never sent to the server", async () => {
+    await restoreShoppingItem({ ...deleted, user_id: "spoofed", auto_added: false });
+    expect(rpcMock).toHaveBeenCalledWith("restore_shopping_item", { p_id: deleted.id });
+    expect(rpcMock.mock.calls[0]?.[1]).toEqual({ p_id: deleted.id });
   });
 
-  test("insert のエラーは投げる", async () => {
-    responseQueues.shopping_list_items = [{ data: null, error: { message: "denied" } }];
+  test("restore permission errors propagate to the undo caller", async () => {
+    rpcMock.mockResolvedValueOnce({ data: null, error: { message: "denied" } });
     await expect(restoreShoppingItem(deleted)).rejects.toThrow("denied");
   });
 });

@@ -255,9 +255,7 @@ export const ShoppingPage = () => {
     },
   });
 
-  // 買い物リストのアイテム削除の取り消し（#478）。shopping_list_items は
-  // ソフトデリートを持たないため、Undo時は restoreShoppingItem で同じ内容を
-  // 再insertする。
+  // Undo restores the server-captured row, preserving the original creator (#1384).
   const deleteUndo = useUndoableAction<ShoppingItem>({
     durationMs: 6000,
     message: () => t("deleteSuccess"),

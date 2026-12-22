@@ -725,12 +725,15 @@ export interface Database {
           pin_x: number | null;
           pin_y: number | null;
           purchase_date: string | null;
+          receipt_path: string | null;
           reorder_lead_days: number | null;
           reorder_threshold: number | null;
           storage_location_id: string | null;
           units: number;
           updated_at: string | null;
           user_id: string;
+          warranty_path: string | null;
+          warranty_until: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -759,12 +762,15 @@ export interface Database {
           pin_x?: number | null;
           pin_y?: number | null;
           purchase_date?: string | null;
+          receipt_path?: string | null;
           reorder_lead_days?: number | null;
           reorder_threshold?: number | null;
           storage_location_id?: string | null;
           units?: number;
           updated_at?: string | null;
           user_id: string;
+          warranty_path?: string | null;
+          warranty_until?: string | null;
         };
         Update: {
           auto_reorder?: boolean;
@@ -792,12 +798,15 @@ export interface Database {
           pin_x?: number | null;
           pin_y?: number | null;
           purchase_date?: string | null;
+          receipt_path?: string | null;
           reorder_lead_days?: number | null;
           reorder_threshold?: number | null;
           storage_location_id?: string | null;
           units?: number;
           updated_at?: string | null;
           user_id?: string;
+          warranty_path?: string | null;
+          warranty_until?: string | null;
         };
         Relationships: [
           {
@@ -1197,6 +1206,7 @@ export interface Database {
           timezone: string;
           updated_at: string;
           user_id: string;
+          warranty_enabled: boolean;
           waste_digest_enabled: boolean;
         };
         ComputedFields: never;
@@ -1210,6 +1220,7 @@ export interface Database {
           timezone?: string;
           updated_at?: string;
           user_id: string;
+          warranty_enabled?: boolean;
           waste_digest_enabled?: boolean;
         };
         Update: {
@@ -1222,6 +1233,7 @@ export interface Database {
           timezone?: string;
           updated_at?: string;
           user_id?: string;
+          warranty_enabled?: boolean;
           waste_digest_enabled?: boolean;
         };
         Relationships: [];
@@ -1895,6 +1907,10 @@ export interface Database {
         Returns: undefined;
       };
       rename_household: { Args: { p_name: string }; Returns: undefined };
+      restore_shopping_item: {
+        Args: { p_id: string };
+        Returns: undefined;
+      };
       save_recipe: {
         Args: { p_id: string | null; p_items: Json; p_name: string };
         Returns: string;

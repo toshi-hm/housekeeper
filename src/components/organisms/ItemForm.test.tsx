@@ -13,6 +13,7 @@ import * as useSuggestedLocationModule from "@/hooks/useSuggestedLocation";
 import i18n from "@/lib/i18n";
 import { loadItemFormDraft, saveItemFormDraft } from "@/lib/itemFormDraft";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
+import type { ItemFormValues } from "@/types/item";
 
 // NewItemPage.test.tsx uses module mocks for ItemForm. Restore them before this
 // file dynamically imports the real component so test-file discovery order
@@ -1129,6 +1130,24 @@ describe("ItemForm — アイテム種別（食料品 / 日用品）", () => {
 
     expect(addCategory).toHaveBeenCalledWith({ name: "掃除用品", kind: "daily_goods" });
     createSpy.mockRestore();
+  });
+
+  it("saves daily goods warranty and clears it when switching to food", () => {
+    const onSubmit = mock<(values: ItemFormValues) => void>(() => {});
+    const { getByLabelText, getByRole, container, queryByLabelText } = render(
+      <ItemForm
+        onSubmit={onSubmit}
+        defaultValues={{ name: "Vacuum", item_type: "daily_goods", warranty_until: "2027-01-20" }}
+      />,
+      { wrapper },
+    );
+    expect(getByLabelText(i18n.t("items:warrantyUntil"))).toBeDefined();
+    fireEvent.submit(container.querySelector("form")!);
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ warranty_until: "2027-01-20" });
+    fireEvent.click(getByRole("button", { name: i18n.t("items:itemTypeFood") }));
+    expect(queryByLabelText(i18n.t("items:warrantyUntil"))).toBeNull();
+    fireEvent.submit(container.querySelector("form")!);
+    expect(onSubmit.mock.calls[1]?.[0]).toMatchObject({ warranty_until: undefined });
   });
 
   it("既存アイテム編集時は defaultValues.item_type が反映される", () => {

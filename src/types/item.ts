@@ -86,6 +86,9 @@ export interface Item {
    *  null = 未設定・区別なし（既存アイテムは全て null のままで、これまで通りの
    *  一律の期限扱いを維持する）。 */
   expiry_type?: ExpiryType | null;
+  warranty_until?: string | null;
+  receipt_path?: string | null;
+  warranty_path?: string | null;
   /** item_lots からの集計値: 現在開封中のロットのうち最も古い開封日時。
    *  未開封（またはロットなし）なら null（#752）。 */
   opened_at?: string | null;
@@ -136,6 +139,7 @@ export const itemFormShapeSchema = z.object({
   opened_remaining: z.coerce.number().min(0).nullable().optional(),
   purchase_date: z.string().optional(),
   expiry_date: z.string().optional(),
+  warranty_until: z.union([z.literal(""), z.iso.date()]).optional(),
   /** 「賞味期限」/「消費期限」の区別。未選択 = null（区別なし、#714）。 */
   expiry_type: z.enum(EXPIRY_TYPES).nullable().optional(),
   notes: z.string().optional(),

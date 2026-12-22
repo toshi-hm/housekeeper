@@ -101,6 +101,8 @@
   "shoppingNote": "献立: {{name}}",
   "shoppingNoteDay": "献立: {{date}}",
   "shoppingNoteWeek": "献立: {{from}}〜{{to}}",
+  "shoppingQuantity": "購入数量",
+  "shoppingQuantityFor": "{{name}}の購入数量",
   "shoppingReasonMissing": "在庫削除済み",
   "shoppingReasonShort": "不足",
   "shoppingReasonUnlinked": "在庫未紐づけ",

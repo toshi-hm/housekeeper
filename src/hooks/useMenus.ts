@@ -7,6 +7,7 @@ import { removeMenuRecipeImageFiles } from "@/hooks/useMenuRecipeImage";
 import { executeRecipe, type ExecuteRecipeResult } from "@/hooks/useRecipes";
 import { QUERY_KEY as SHOPPING_QUERY_KEY, upsertShoppingItem } from "@/hooks/useShoppingList";
 import type { MenuImportExistingRecipe } from "@/lib/menuImport";
+import { normalizeMenuShoppingUnits } from "@/lib/menuShopping";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast-context";
@@ -519,7 +520,7 @@ export const useMenuImportExistingRecipes = (dates: readonly string[] | null) =>
   });
 
 export interface AddMenuShoppingItemsParams {
-  items: readonly { name: string; linkedItemId: string | null }[];
+  items: readonly { name: string; linkedItemId: string | null; desiredUnits: number }[];
   /** 買い物リストの行に付けるメモ（例: 「献立: 鮭の塩焼き」） */
   note: string | null;
 }
@@ -545,7 +546,7 @@ export const createAddMenuShoppingItems =
       try {
         await upsert({
           name: item.name,
-          desired_units: 1,
+          desired_units: normalizeMenuShoppingUnits(item.desiredUnits),
           note,
           linked_item_id: item.linkedItemId,
         });

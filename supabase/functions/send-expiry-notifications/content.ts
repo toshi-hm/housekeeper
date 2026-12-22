@@ -110,16 +110,18 @@ export const buildMergedNotificationContent = (params: {
   language: "ja" | "en";
   expiringItems: readonly ExpiringNotificationItem[];
   openedAlertItems: readonly OpenedAlertNotificationItem[];
+  warrantyItems?: readonly { id: string; name: string; warranty_until: string }[];
 }): MergedNotificationContent | null => {
-  const { language, expiringItems, openedAlertItems } = params;
-  if (expiringItems.length === 0 && openedAlertItems.length === 0) return null;
+  const { language, expiringItems, openedAlertItems, warrantyItems = [] } = params;
+  if (expiringItems.length === 0 && openedAlertItems.length === 0 && warrantyItems.length === 0)
+    return null;
 
   const text = EXPIRY_NOTIFICATION_TEXT[language];
   const hasUrgentItem = expiringItems.some((item) => item.expiry_type !== "best_before");
 
   // #1026: 両方非空なら両方の件数を明示するcombinedTitleを使う。どちらか
   // 一方のみ非空なら従来通りの単一セット用タイトルのまま。
-  const title =
+  const foodTitle =
     expiringItems.length > 0 && openedAlertItems.length > 0
       ? text.combinedTitle(expiringItems.length, openedAlertItems.length, hasUrgentItem)
       : expiringItems.length > 0
@@ -143,6 +145,23 @@ export const buildMergedNotificationContent = (params: {
         .join(", ")}`,
     );
   }
+  const warrantyTitle =
+    language === "ja"
+      ? `保証期限が30日以内の日用品が${warrantyItems.length}件あります`
+      : `${warrantyItems.length} item(s) have warranties expiring within 30 days`;
+  const title =
+    warrantyItems.length > 0
+      ? [expiringItems.length || openedAlertItems.length ? foodTitle : null, warrantyTitle]
+          .filter(Boolean)
+          .join(" / ")
+      : foodTitle;
+  if (warrantyItems.length > 0)
+    bodySections.push(
+      `${language === "ja" ? "保証期限" : "Warranty"}: ${warrantyItems
+        .slice(0, 3)
+        .map((item) => `${item.name} (${item.warranty_until})`)
+        .join(", ")}`,
+    );
   const body = bodySections.join(" / ");
 
   const emailSections: string[] = [];
@@ -160,6 +179,10 @@ export const buildMergedNotificationContent = (params: {
         .join("\n")}`,
     );
   }
+  if (warrantyItems.length > 0)
+    emailSections.push(
+      `${warrantyTitle}:\n${warrantyItems.map((item) => `- ${item.name} (${item.warranty_until})`).join("\n")}`,
+    );
   const emailText = emailSections.join("\n\n");
 
   return { title, body, emailText };

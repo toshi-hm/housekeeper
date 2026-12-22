@@ -35,6 +35,7 @@ import { ImageLightbox } from "@/components/molecules/ImageLightbox";
 import { ItemConsumptionMiniChart } from "@/components/molecules/ItemConsumptionMiniChart";
 import { ItemLoadError } from "@/components/molecules/ItemLoadError";
 import { QRCodeDialog } from "@/components/molecules/QRCodeDialog";
+import { ItemWarranty } from "@/components/organisms/ItemWarranty";
 import { LotFreezingControls } from "@/components/organisms/LotFreezingControls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ import { useToast } from "@/lib/toast-context";
 import {
   getLotRemainingAmount,
   type ItemDeletionReason,
+  resolveItemType,
   resolveOpenedAlertThresholdDays,
 } from "@/types/item";
 import { computeConsumptionPaceForecast, computeItemConsumptionPace } from "@/types/stats";
@@ -508,6 +510,7 @@ export const ItemDetailPage = () => {
               tabIndex={0}
             >
               <CardContent className="space-y-4 p-4">
+                {resolveItemType(item, category) === "daily_goods" && <ItemWarranty item={item} />}
                 <DetailRow
                   icon={<Package className="h-4 w-4" />}
                   label={t("units")}

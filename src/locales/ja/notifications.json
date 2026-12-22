@@ -45,6 +45,8 @@
   "thresholdDays": "通知する日数前",
   "timezone": "タイムゾーン",
   "timezoneHelp": "通知時刻はこのタイムゾーンで解釈されます",
+  "warrantyEnabled": "保証期限の通知",
+  "warrantyHelp": "保証期限の30日前から当日まで、1日1回通知します。通知手段・時刻・タイムゾーンは上の設定を使います。",
   "wasteDigestEnabled": "週次ダイジェストを受け取る",
   "wasteDigestHelp": "毎週月曜、上記の通知時刻に先週の食品ロス件数・前週比・よく廃棄した食材トップ3をお知らせします"
 }

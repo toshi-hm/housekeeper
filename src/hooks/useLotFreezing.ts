@@ -38,7 +38,7 @@ export const setLotFreezing = async ({
   return data;
 };
 
-export const fetchFreezingEvents = async (lotId?: string): Promise<FreezingEvent[]> =>
+const fetchFreezingEvents = async (lotId?: string): Promise<FreezingEvent[]> =>
   fetchAllPages(async (from, to) => {
     let query = supabase.from("lot_freezing_events").select("*");
     if (lotId) query = query.eq("lot_id", lotId);

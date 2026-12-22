@@ -175,6 +175,7 @@ export const normalizeCreateValues = (values: ItemFormValues) => ({
   purchase_date: values.purchase_date || null,
   expiry_date: values.expiry_date || null,
   expiry_type: values.expiry_type ?? null,
+  warranty_until: values.warranty_until || null,
   notes: values.notes || null,
   image_path: values.image_path || null,
   minimum_stock:
@@ -226,6 +227,7 @@ export const normalizeUpdateValues = (values: Partial<ItemFormValues>) => {
 
   if (hasOwn(values, "purchase_date")) normalized.purchase_date = values.purchase_date || null;
   if (hasOwn(values, "expiry_date")) normalized.expiry_date = values.expiry_date || null;
+  if (hasOwn(values, "warranty_until")) normalized.warranty_until = values.warranty_until || null;
   if (hasOwn(values, "expiry_type")) {
     normalized.expiry_type = values.expiry_type ?? null;
   }
@@ -766,6 +768,8 @@ interface DeleteItemPermanentlyInput {
   id: string;
   /** Storage `item-images` バケット内のオブジェクトキー。存在すればあわせて削除する。 */
   imagePath?: string | null;
+  receiptPath?: string | null;
+  warrantyPath?: string | null;
 }
 
 /**
@@ -785,13 +789,15 @@ interface DeleteItemPermanentlyInput {
 export const deleteItemPermanently = async ({
   id,
   imagePath,
+  receiptPath,
+  warrantyPath,
 }: DeleteItemPermanentlyInput): Promise<void> => {
   requireOnline();
   const { error } = await supabase.from("items").delete().eq("id", id);
   if (error) throw error;
 
-  if (imagePath) {
-    await removeItemImageFile(imagePath);
+  for (const path of [imagePath, receiptPath, warrantyPath]) {
+    if (path) await removeItemImageFile(path);
   }
 };
 

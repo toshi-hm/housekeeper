@@ -10,6 +10,7 @@ import { formatMenuDate } from "@/lib/menuFormat";
 import {
   buildDailyMenuShoppingCandidates,
   buildPeriodMenuShoppingCandidates,
+  type MenuShoppingCandidate,
 } from "@/lib/menuShopping";
 import { useToast } from "@/lib/toast-context";
 import type { Item } from "@/types/item";
@@ -84,11 +85,12 @@ export const DailyMenuShopping = ({
   const dateLabel = formatMenuDate(date, i18n.language);
   const note = period?.note ?? t("shoppingNoteDay", { date: dateLabel });
 
-  const handleSubmit = async (keys: string[]) => {
-    const keySet = new Set(keys);
-    const targets = candidates
-      .filter((candidate) => keySet.has(candidate.key))
-      .map((candidate) => ({ name: candidate.name, linkedItemId: candidate.linkedItemId }));
+  const handleSubmit = async (selected: MenuShoppingCandidate[]) => {
+    const targets = selected.map(({ name, linkedItemId, desiredUnits }) => ({
+      name,
+      linkedItemId,
+      desiredUnits,
+    }));
     try {
       const result = await addShoppingItems.mutateAsync({
         items: targets,
@@ -119,7 +121,7 @@ export const DailyMenuShopping = ({
         title={period?.sheetTitle ?? t("shoppingDaySheetTitle", { date: dateLabel })}
         candidates={candidates}
         isSaving={addShoppingItems.isPending}
-        onSubmit={(keys) => void handleSubmit(keys)}
+        onSubmit={(items) => void handleSubmit(items)}
         onClose={() => setOpen(false)}
       />
     </>

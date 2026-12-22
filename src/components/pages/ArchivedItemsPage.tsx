@@ -24,7 +24,12 @@ export const ArchivedItemsPage = () => {
   const handlePurgeConfirm = () => {
     if (!purgeTarget) return;
     deleteItemPermanently.mutate(
-      { id: purgeTarget.id, imagePath: purgeTarget.image_path },
+      {
+        id: purgeTarget.id,
+        imagePath: purgeTarget.image_path,
+        ...(purgeTarget.receipt_path ? { receiptPath: purgeTarget.receipt_path } : {}),
+        ...(purgeTarget.warranty_path ? { warrantyPath: purgeTarget.warranty_path } : {}),
+      },
       { onSuccess: () => setPurgeTarget(null) },
     );
   };
