@@ -942,7 +942,7 @@ export const DashboardPage = () => {
                 aria-pressed={expiryFilter === "expiring-soon"}
                 className={`rounded-full border px-4 py-2 text-xs font-medium transition-colors ${
                   expiryFilter === "expiring-soon"
-                    ? "border-yellow-600 bg-yellow-500 text-white"
+                    ? "border-yellow-600 bg-yellow-500 text-black"
                     : "border-yellow-400/50 bg-yellow-50 text-yellow-700 hover:bg-yellow-100"
                 }`}
               >

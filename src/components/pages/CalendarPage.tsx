@@ -153,7 +153,7 @@ export const CalendarPage = ({
           </div>
 
           <div className="rounded-lg border p-4">
-            <h2 className="mb-2 text-sm font-semibold text-yellow-600">{t("thisWeek")}</h2>
+            <h2 className="mb-2 text-sm font-semibold text-warning">{t("thisWeek")}</h2>
             {thisWeek.length === 0 ? (
               <p className="text-xs text-muted-foreground">{t("noThisWeek")}</p>
             ) : (

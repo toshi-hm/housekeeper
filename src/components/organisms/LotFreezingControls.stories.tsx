@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import type { Decorator, Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { FREEZING_KEY } from "@/hooks/useLotFreezing";
@@ -89,3 +89,14 @@ export const Depleted: Story = { args: { lot: { ...lot, units: 0 } } };
 export const DailyGoods: Story = { args: { item: { ...item, item_type: "daily_goods" } } };
 
 export const WithHistory: Story = { args: Frozen.args };
+
+const DarkSurface: Decorator = (Story) => (
+  <div className="dark bg-background p-4 text-foreground">
+    <Story />
+  </div>
+);
+
+export const ExpiringSoon: Story = { args: { ...Thawed.args, expiryStatus: "expiring-soon" } };
+export const Expired: Story = { args: { ...Thawed.args, expiryStatus: "expired" } };
+export const ExpiringSoonDark: Story = { ...ExpiringSoon, decorators: [DarkSurface] };
+export const ExpiredDark: Story = { ...Expired, decorators: [DarkSurface] };
