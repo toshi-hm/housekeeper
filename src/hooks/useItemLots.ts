@@ -477,6 +477,7 @@ export const useAllItemLots = () =>
 interface FullLotForExport {
   item_id: string;
   units: number;
+  purchased_units: number;
   opened_remaining: number | null;
   unit_price: number | null;
   purchase_date: string | null;
@@ -495,7 +496,7 @@ const fetchAllLotsFull = async (): Promise<FullLotForExport[]> => {
     const { data, error } = await supabase
       .from("item_lots")
       .select(
-        "item_id, units, opened_remaining, unit_price, purchase_date, expiry_date, store_name, opened_at, id",
+        "item_id, units, purchased_units, opened_remaining, unit_price, purchase_date, expiry_date, store_name, opened_at, id",
       )
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
