@@ -10,7 +10,8 @@ import { freezingDurationSchema, type ItemLot } from "@/types/item";
 import type { Database } from "@/types/supabase";
 
 export type FreezingEvent = Database["public"]["Tables"]["lot_freezing_events"]["Row"];
-export const FREEZING_KEY = ["lot-freezing-events"] as const;
+/** LOTS_KEY 配下に置き、別端末のロット変更（Realtime）でも履歴を取り直す。 */
+export const FREEZING_KEY = [...LOTS_KEY, "freezing-events"] as const;
 
 export interface SetLotFreezingParams {
   lot: ItemLot;
@@ -71,7 +72,6 @@ export const useSetLotFreezing = () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: LOTS_KEY }),
         qc.invalidateQueries({ queryKey: ["items"] }),
-        qc.invalidateQueries({ queryKey: FREEZING_KEY }),
       ]);
     },
     onError: async (error) => {

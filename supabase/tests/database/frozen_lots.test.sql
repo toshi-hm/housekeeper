@@ -1,5 +1,5 @@
 begin;
-select plan(28);
+select plan(36);
 
 insert into auth.users (id, email) values
   ('14141414-1111-1111-1111-111111111111', 'freezing-a@example.com'),
@@ -60,6 +60,29 @@ select is((select frozen_lot_count from items where id='14141414-aaaa-aaaa-aaaa-
 select throws_ok($q$ select public.set_lot_freezing(id, 'thawed', updated_at, 14, 2) from item_lots where id='14141414-bbbb-bbbb-bbbb-bbbbbbbbbbbb' $q$, '22023', 'No food stock', 'depleted lot cannot be thawed');
 delete from item_lots where id='14141414-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 select is((select count(*)::int from lot_freezing_events), 3, 'history survives lot replacement');
+
+-- Existing writers must keep working once the aggregate triggers are installed.
+insert into items (id, user_id, name, content_amount, units, expiry_date)
+  values ('14141414-ffff-ffff-ffff-ffffffffffff', '14141414-1111-1111-1111-111111111111', 'Legacy', 1, 1, '2030-01-01');
+update items set expiry_date='2030-02-02' where id='14141414-ffff-ffff-ffff-ffffffffffff';
+select is((select expiry_date from items where id='14141414-ffff-ffff-ffff-ffffffffffff'), '2030-02-02'::date, 'lot-less items still accept direct expiry edits');
+
+insert into items (id, user_id, name, content_amount)
+  values ('14141414-abab-abab-abab-abababababab', '14141414-1111-1111-1111-111111111111', 'Fish', 1);
+insert into item_lots (id, user_id, item_id, units, purchased_units, expiry_date)
+  values ('14141414-acac-acac-acac-acacacacacac', '14141414-1111-1111-1111-111111111111',
+    '14141414-abab-abab-abab-abababababab', 1, 1, '2030-01-01');
+select is((select expiry_date from items where id='14141414-abab-abab-abab-abababababab'), '2030-01-01'::date, 'unfrozen lots keep the labelled expiry in the aggregate');
+select lives_ok($q$ select public.set_lot_freezing(id, 'frozen', updated_at, 14, 2) from item_lots where id='14141414-acac-acac-acac-acacacacacac' $q$, 'lot frozen before bulk consumption');
+select lives_ok($q$ select public.bulk_consume_items(array['14141414-abab-abab-abab-abababababab']::uuid[]) $q$, 'bulk consumption works with frozen lots');
+select ok((select units = 0 and expiry_date is null and frozen_lot_count = 0 from items where id='14141414-abab-abab-abab-abababababab'), 'bulk consumption clears expiry and frozen count');
+
+insert into item_lots (id, user_id, item_id, units, purchased_units, expiry_date)
+  values ('14141414-adad-adad-adad-adadadadadad', '14141414-1111-1111-1111-111111111111',
+    '14141414-abab-abab-abab-abababababab', 1, 1, '2030-01-01');
+select lives_ok($q$ delete from items where id='14141414-abab-abab-abab-abababababab' $q$, 'item deletion cascades through the lot trigger');
+select is((select count(*)::int from item_lots where id='14141414-adad-adad-adad-adadadadadad'), 0, 'cascade removes the lots');
+select is((select count(*)::int from lot_freezing_events), 4, 'history survives item deletion');
 
 select * from finish();
 rollback;

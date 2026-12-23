@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 import type { ItemLot } from "@/types/item";
@@ -6,7 +7,8 @@ const rpc = mock((): Promise<{ data: unknown; error: { code: string } | null }> 
   Promise.resolve({ data: {}, error: null }),
 );
 mock.module("@/lib/supabase", () => ({ supabase: { rpc } }));
-const { countRescuedLots, setLotFreezing } = await import("./useLotFreezing");
+const { countRescuedLots, FREEZING_KEY, setLotFreezing } = await import("./useLotFreezing");
+const { LOTS_KEY } = await import("./useItemLots");
 const { ConcurrentUpdateError } = await import("@/lib/requireOnline");
 const lot: ItemLot = {
   id: "lot-1",
@@ -60,4 +62,11 @@ test("rescued food counts distinct frozen lots, including previously thawed lots
       { lot_id: "b", action: "frozen" },
     ]),
   ).toBe(2);
+});
+
+test("lot changes from other devices also refresh the freezing history", async () => {
+  const client = new QueryClient();
+  client.setQueryData([...FREEZING_KEY, lot.id], []);
+  await client.invalidateQueries({ queryKey: LOTS_KEY });
+  expect(client.getQueryState([...FREEZING_KEY, lot.id])?.isInvalidated).toBe(true);
 });
