@@ -51,6 +51,11 @@ describe.each([":root", ".dark"] as const)(
       ["destructive-text", "destructive", 0.05],
       ["destructive-text", "destructive", 0.1],
       ["destructive-text", "destructive", 0.2],
+      ["muted-foreground", "background", 1],
+      ["muted-foreground", "muted", 1],
+      ["muted-foreground", "primary", 0.05],
+      ["muted-foreground", "primary", 0.1],
+      ["muted-foreground", "destructive", 0.1],
       ["warning-text", "card", 1],
       ["warning-text", "background", 1],
       ["warning-text", "muted", 1],
@@ -58,6 +63,7 @@ describe.each([":root", ".dark"] as const)(
       ["destructive-foreground", "destructive", 0.9],
       ["warning-foreground", "warning", 1],
       ["warning-foreground", "warning", 0.8],
+      ["popover-foreground", "popover", 1],
     ] as const)("%s on %s at opacity %d", (text, surface, alpha) => {
       const background = over(get(surface), get("background"), alpha);
       expect(contrast(get(text), background)).toBeGreaterThanOrEqual(4.5);
@@ -69,3 +75,38 @@ describe.each([":root", ".dark"] as const)(
     });
   },
 );
+
+describe("chart colors (#1452)", () => {
+  test("legend, axis and tooltip text override the Recharts defaults", () => {
+    expect(css).toMatch(
+      /\.recharts-legend-item-text \{\s+color: hsl\(var\(--foreground\)\) !important;/,
+    );
+    expect(css).toMatch(
+      /\.recharts-cartesian-axis-tick-value \{\s+fill: hsl\(var\(--muted-foreground\)\);/,
+    );
+    expect(css).toMatch(
+      /\.recharts-default-tooltip \{\s+background-color: hsl\(var\(--popover\)\) !important;\s+border-color: hsl\(var\(--border\)\) !important;\s+color: hsl\(var\(--popover-foreground\)\) !important;/,
+    );
+    expect(css).toMatch(
+      /\.recharts-tooltip-item \{\s+color: hsl\(var\(--popover-foreground\)\) !important;/,
+    );
+  });
+
+  test.each(["ExpiryChart", "ConsumptionChart", "WasteStatsChart"])(
+    "%s series reach 3:1 on both backgrounds",
+    async (name) => {
+      const source = await Bun.file(
+        new URL(`../components/organisms/${name}.tsx`, import.meta.url),
+      ).text();
+      const colors = [...source.matchAll(/"#([\da-f]{6})"/g)].map(([, hex = ""]) => hex);
+      expect(colors.length).toBeGreaterThan(3);
+      for (const theme of [":root", ".dark"] as const) {
+        const background = readTokens(theme).get("background") as Rgb;
+        for (const hex of colors) {
+          const color = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
+          expect(contrast(color, background)).toBeGreaterThanOrEqual(3);
+        }
+      }
+    },
+  );
+});

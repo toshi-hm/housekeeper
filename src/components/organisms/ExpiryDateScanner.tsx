@@ -247,11 +247,7 @@ export const ExpiryDateScanner = ({ onConfirm, onClose }: ExpiryDateScannerProps
                   <Button onClick={handleRetry} variant="outline">
                     {t("scannerRetry")}
                   </Button>
-                  <Button
-                    onClick={() => setShowManual(true)}
-                    variant="outline"
-                    className="text-black"
-                  >
+                  <Button onClick={() => setShowManual(true)} variant="outline">
                     {t("scannerManualInput")}
                   </Button>
                   <Button onClick={onClose} variant="ghost" className="text-white">

@@ -10,13 +10,13 @@ interface TagBadgeProps {
 
 const DEFAULT_COLOR = "#6b7280";
 
+/** 色は利用者が選ぶので文字には使わず、点・枠・薄い背景だけで示す（どの色でも文字を読めるようにする）。 */
 export const TagBadge = ({ name, color, onRemove, removeLabel }: TagBadgeProps) => (
   <span
-    className="inline-flex items-center gap-2 rounded-full border px-2 py-0 text-xs font-medium"
+    className="inline-flex items-center gap-2 rounded-full border px-2 py-0 text-xs font-medium text-foreground"
     style={{
       borderColor: (color ?? DEFAULT_COLOR) + "66",
       backgroundColor: (color ?? DEFAULT_COLOR) + "1a",
-      color: color ?? DEFAULT_COLOR,
     }}
   >
     <span

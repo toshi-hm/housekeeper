@@ -175,3 +175,4 @@ const DarkSurface: Decorator = (Story) => (
 
 export const ExpiringSoonDark: Story = { ...ExpiringSoon, decorators: [DarkSurface] };
 export const ExpiredDark: Story = { ...Expired, decorators: [DarkSurface] };
+export const EmptyStockDark: Story = { ...EmptyStock, decorators: [DarkSurface] };

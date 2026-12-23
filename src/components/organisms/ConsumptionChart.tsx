@@ -12,7 +12,7 @@ import {
 
 import type { MonthlyConsumptionEntry } from "@/types/stats";
 
-const BAR_COLORS = ["hsl(var(--primary))", "#f97316", "#22c55e", "#ec4899", "#6366f1", "#eab308"];
+const BAR_COLORS = ["hsl(var(--primary))", "#ea580c", "#16a34a", "#ec4899", "#6366f1", "#a16207"];
 
 interface ConsumptionChartProps {
   data: MonthlyConsumptionEntry[];

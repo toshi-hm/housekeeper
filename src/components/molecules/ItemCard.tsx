@@ -62,7 +62,7 @@ export const ItemCard = ({
         "relative h-full transition-shadow group-hover:shadow-md",
         isUrgent && !isEmpty && "border-yellow-400",
         expiryStatus === "expired" && !isEmpty && "border-red-400",
-        isEmpty && "opacity-50",
+        isEmpty && "border-dashed",
         selectionMode && isSelected && "border-primary ring-2 ring-primary",
       )}
     >
@@ -81,11 +81,18 @@ export const ItemCard = ({
       <ItemImage
         imagePath={item.image_path}
         alt={item.name}
-        className="aspect-square rounded-t-lg"
+        className={cn("aspect-square rounded-t-lg", isEmpty && "opacity-50 grayscale")}
         signedUrl={imageUrl}
       />
       <CardContent className="p-4">
-        <h3 className="line-clamp-2 font-semibold leading-tight">{item.name}</h3>
+        <h3
+          className={cn(
+            "line-clamp-2 font-semibold leading-tight",
+            isEmpty && "text-muted-foreground",
+          )}
+        >
+          {item.name}
+        </h3>
         <div className="mt-2 space-y-2 text-xs text-muted-foreground">
           {categoryName && (
             <div className="flex items-center gap-2">

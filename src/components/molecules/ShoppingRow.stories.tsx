@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import type { Decorator, Meta, StoryObj } from "@storybook/react";
 
 import { ShoppingRow } from "./ShoppingRow";
 
@@ -163,3 +163,11 @@ export const Swipeable: Story = {
     onEdit: () => {},
   },
 };
+
+const DarkSurface: Decorator = (Story) => (
+  <div className="dark bg-background p-4 text-foreground">
+    <Story />
+  </div>
+);
+
+export const PurchasedDark: Story = { ...Purchased, decorators: [DarkSurface] };

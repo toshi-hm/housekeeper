@@ -85,8 +85,9 @@ export const MultiTagSelect = ({
               onClick={() => toggle(tag.id)}
               aria-pressed={false}
               aria-label={`${labels.addLabel}: ${tag.name}`}
-              className="opacity-60 transition-opacity hover:opacity-100"
+              className="inline-flex items-center gap-1 rounded-full text-muted-foreground hover:text-foreground"
             >
+              <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
               <TagBadge name={tag.name} color={tag.color} />
             </button>
           ))}
