@@ -52,8 +52,10 @@ export const ItemListRow = ({
     <div
       className={cn(
         "flex min-h-11 items-center gap-4 rounded-lg border px-4 py-2 transition-colors",
-        expiryStatus === "expiring-soon" && !isEmpty && "border-yellow-400 bg-yellow-50/50",
-        expiryStatus === "expired" && !isEmpty && "border-red-400 bg-red-50/50",
+        expiryStatus === "expiring-soon" &&
+          !isEmpty &&
+          "border-yellow-400 bg-yellow-50/50 dark:bg-yellow-950/30",
+        expiryStatus === "expired" && !isEmpty && "border-red-400 bg-red-50/50 dark:bg-red-950/30",
         isEmpty && "opacity-50",
         selectionMode && isSelected && "border-primary bg-primary/5 ring-2 ring-primary",
       )}
