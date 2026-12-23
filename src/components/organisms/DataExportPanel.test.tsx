@@ -96,6 +96,12 @@ describe("DataExportPanel", () => {
           unit_price: null,
           purchase_date: "2026-07-01",
           expiry_date: "2026-07-15",
+          id: "14471447-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          origin_lot_id: "14471447-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          frozen_at: "2026-07-10T00:00:00+00:00",
+          thawed_at: "2026-07-12T00:00:00+00:00",
+          freeze_days: 30,
+          thaw_days: 2,
         },
       ],
     } as unknown as ReturnType<typeof useItemLotsModule.useAllItemLotsFull>);
@@ -159,6 +165,15 @@ describe("DataExportPanel", () => {
     const parsed = JSON.parse(content) as { version: number; items: Item[] };
     expect(parsed.version).toBe(2);
     expect(parsed.items).toHaveLength(1);
+    expect(exportLib.jsonToItems(content)[0]?.lots[0]).toMatchObject({
+      id: "14471447-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      origin_lot_id: "14471447-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      expiry_date: "2026-07-15",
+      frozen_at: "2026-07-10T00:00:00+00:00",
+      thawed_at: "2026-07-12T00:00:00+00:00",
+      freeze_days: 30,
+      thaw_days: 2,
+    });
     expect(filename).toMatch(/^items-\d{8}\.json$/);
     expect(mimeType).toBe("application/json");
   });

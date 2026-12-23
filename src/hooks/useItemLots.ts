@@ -480,6 +480,8 @@ export const useAllItemLots = () =>
  *  `fetchAllLots` は購入履歴CSV専用の軽量な列だけを持つため、バックアップの
  *  復元に必要な列（opened_remaining / unit_price / expiry_date）を別途取得する。 */
 interface FullLotForExport {
+  id: string;
+  origin_lot_id: string | null;
   item_id: string;
   units: number;
   purchased_units: number;
@@ -490,6 +492,10 @@ interface FullLotForExport {
   store_name: string | null;
   /** このロットの開封日時。JSONバックアップの往復対象（#974）。 */
   opened_at: string | null;
+  frozen_at: string | null;
+  thawed_at: string | null;
+  freeze_days: number | null;
+  thaw_days: number | null;
 }
 
 const fetchAllLotsFull = async (): Promise<FullLotForExport[]> => {
@@ -501,7 +507,7 @@ const fetchAllLotsFull = async (): Promise<FullLotForExport[]> => {
     const { data, error } = await supabase
       .from("item_lots")
       .select(
-        "item_id, units, purchased_units, opened_remaining, unit_price, purchase_date, expiry_date, store_name, opened_at, id",
+        "item_id, units, purchased_units, opened_remaining, unit_price, purchase_date, expiry_date, store_name, opened_at, id, origin_lot_id, frozen_at, thawed_at, freeze_days, thaw_days",
       )
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })

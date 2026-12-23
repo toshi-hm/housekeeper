@@ -194,6 +194,11 @@ describe("itemsToJSON", () => {
         expiry_date: item.expiry_date,
         store_name: null,
         opened_at: null,
+        frozen_at: null,
+        thawed_at: null,
+        freeze_days: null,
+        thaw_days: null,
+        origin_lot_id: null,
       },
     ]);
   });
@@ -293,6 +298,99 @@ describe("itemsToJSON", () => {
 });
 
 describe("jsonToItems", () => {
+  test("round-trips fresh, frozen, thawed and refrozen cycles without derived expiry or audit history", () => {
+    const cycles = [
+      { frozen_at: null, thawed_at: null, freeze_days: null, thaw_days: null },
+      { frozen_at: "2026-12-18T00:00:00Z", thawed_at: null, freeze_days: 30, thaw_days: 2 },
+      {
+        frozen_at: "2026-12-18T00:00:00Z",
+        thawed_at: "2026-12-22T09:00:00+09:00",
+        freeze_days: 30,
+        thaw_days: 2,
+      },
+      { frozen_at: "2026-12-23T00:00:00Z", thawed_at: null, freeze_days: 14, thaw_days: 1 },
+    ];
+    const lots = cycles.map((cycle) => ({
+      units: 3,
+      purchased_units: 2,
+      opened_remaining: null,
+      unit_price: 100,
+      purchase_date: "2026-12-15",
+      expiry_date: "2026-12-20",
+      store_name: null,
+      opened_at: null,
+      ...cycle,
+    }));
+    const item = makeItem();
+    expect(jsonToItems(itemsToJSON([item], new Map([[item.id, lots]])))[0]?.lots).toEqual(lots);
+  });
+
+  test("keeps missing freezing and origin keys absent for old v1/v2 backups", () => {
+    for (const version of [1, 2]) {
+      const item = { name: "Bread", content_amount: 1, content_unit: "piece" };
+      const input = version === 1 ? { ...item, units: 1 } : { ...item, lots: [{ units: 1 }] };
+      const lot = jsonToItems(JSON.stringify({ exported_at: "today", version, items: [input] }))[0]
+        ?.lots[0];
+      for (const key of ["frozen_at", "thawed_at", "freeze_days", "thaw_days", "origin_lot_id"]) {
+        expect(lot).not.toHaveProperty(key);
+      }
+    }
+  });
+
+  test("rejects malformed freezing combinations and dates before importing any items", () => {
+    const frozen = { frozen_at: "2026-12-18T00:00:00Z", freeze_days: 30, thaw_days: 2 };
+    const badLots = [
+      { frozen_at: "2026-12-18T00:00:00Z" },
+      { thawed_at: "2026-12-19T00:00:00Z" },
+      { freeze_days: 30 },
+      { ...frozen, thawed_at: "2026-12-17T23:59:59Z" },
+      { ...frozen, freeze_days: 0 },
+      { ...frozen, freeze_days: 3651 },
+      { ...frozen, thaw_days: 1.5 },
+      { ...frozen, thaw_days: "2" },
+      { ...frozen, frozen_at: "2026-02-30T00:00:00Z" },
+      { ...frozen, frozen_at: "2026-12-18" },
+      { ...frozen, frozen_at: "infinity" },
+      { expiry_date: "2026-02-30" },
+      { purchase_date: "yesterday" },
+      { opened_at: "not a timestamp" },
+      { origin_lot_id: "not a uuid" },
+    ];
+    for (const badLot of badLots) {
+      const item = {
+        name: "Bread",
+        content_amount: 1,
+        content_unit: "piece",
+        lots: [{ units: 1 }],
+      };
+      expect(() =>
+        jsonToItems(
+          JSON.stringify({
+            exported_at: "today",
+            version: 2,
+            items: [item, { ...item, lots: [{ units: 1, ...badLot }] }],
+          }),
+        ),
+      ).toThrow(ImportParseError);
+    }
+    expect(
+      jsonToItems(
+        JSON.stringify({
+          exported_at: "today",
+          version: 2,
+          items: [
+            {
+              name: "Bread",
+              content_amount: 1,
+              content_unit: "piece",
+              lots: [{ units: 1, ...frozen, freeze_days: 3650, thaw_days: 1 }],
+            },
+          ],
+        }),
+      )[0]?.lots[0]?.freeze_days,
+    ).toBe(3650);
+  });
+
   test("round-trips a valid itemsToJSON (v2) payload, dropping category/location references", () => {
     const item = makeItem({
       barcode: "1234567890123",

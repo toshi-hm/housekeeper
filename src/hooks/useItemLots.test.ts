@@ -33,6 +33,7 @@ const makeBuilder = (table: string, response: SupabaseResponse) => {
     in: chainMethod("in"),
     limit: chainMethod("limit"),
     order: chainMethod("order"),
+    range: chainMethod("range"),
     insert: chainMethod("insert"),
     update: chainMethod("update"),
     delete: chainMethod("delete"),
@@ -68,6 +69,7 @@ const {
   latestLotPurchaseDate,
   restoreLotConsumption,
   syncItemAggregate,
+  useAllItemLotsFull,
   useConsumeLot,
   useCreateLot,
   useUpdateLot,
@@ -89,6 +91,36 @@ const makeWrapper = (toastSpy?: (message: string, variant?: string) => void) => 
 beforeEach(() => {
   callLog = [];
   for (const key of Object.keys(responseQueues)) delete responseQueues[key];
+});
+
+test("JSON backup query includes the full freezing cycle and split identity", async () => {
+  const lot = {
+    id: "lot-1",
+    item_id: "item-1",
+    origin_lot_id: "origin-1",
+    units: 3,
+    purchased_units: 2,
+    opened_remaining: null,
+    unit_price: 100,
+    purchase_date: "2026-12-15",
+    expiry_date: "2026-12-20",
+    store_name: null,
+    opened_at: null,
+    frozen_at: "2026-12-18T00:00:00Z",
+    thawed_at: null,
+    freeze_days: 30,
+    thaw_days: 2,
+  };
+  responseQueues.item_lots = [{ data: [lot], error: null }];
+  const { result } = renderHook(() => useAllItemLotsFull(), { wrapper: makeWrapper() });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(result.current.data).toEqual([lot]);
+  const selected = callLog.find((call) => call.table === "item_lots" && call.method === "select")
+    ?.args[0];
+  expect(typeof selected).toBe("string");
+  for (const key of ["id", "origin_lot_id", "frozen_at", "thawed_at", "freeze_days", "thaw_days"]) {
+    expect(String(selected).split(", ")).toContain(key);
+  }
 });
 
 describe("consumeLot", () => {
