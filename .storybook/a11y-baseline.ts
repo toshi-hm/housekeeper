@@ -68,8 +68,6 @@ export const A11Y_BASELINE = new Set<string>([
   "components-molecules-deletionreasondialog--bulk-delete",
   // organisms/ExpiryCalendar, pages/CalendarPage: same contrast issue
   // surfacing through the calendar's expiry-status coloring.
-  "components-organisms-expirycalendar--default",
-  "components-organisms-expirycalendar--empty",
   "components-pages-calendarpage--default",
   "components-pages-calendarpage--empty",
   "components-pages-calendarpage--error-state",

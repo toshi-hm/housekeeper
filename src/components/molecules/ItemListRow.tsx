@@ -3,6 +3,7 @@ import { Check, Minus, NotebookPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ExpiryBadge } from "@/components/atoms/ExpiryBadge";
+import { FrozenBadge } from "@/components/atoms/FrozenBadge";
 import { OpenedAlertBadge } from "@/components/atoms/OpenedAlertBadge";
 import { SwipeableRow } from "@/components/molecules/SwipeableRow";
 import { cn } from "@/lib/utils";
@@ -82,6 +83,7 @@ export const ItemListRow = ({
               unit: item.content_unit,
             })}
       </span>
+      <FrozenBadge count={item.frozen_lot_count} />
       <ExpiryBadge
         expiryDate={item.expiry_date}
         warningDays={warningDays}

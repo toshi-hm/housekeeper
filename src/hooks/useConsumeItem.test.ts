@@ -115,7 +115,10 @@ describe("consumeItem", () => {
     await consumeItem({ item: makeItem(), deltaAmount: 1 });
 
     const orderCalls = callLog.filter((c) => c.table === "item_lots" && c.method === "order");
-    expect(orderCalls[0]?.args).toEqual(["expiry_date", { ascending: true, nullsFirst: false }]);
+    expect(orderCalls[0]?.args).toEqual([
+      "effective_expiry_date",
+      { ascending: true, nullsFirst: false },
+    ]);
     expect(orderCalls[1]?.args).toEqual(["created_at", { ascending: true }]);
   });
 

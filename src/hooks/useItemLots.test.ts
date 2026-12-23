@@ -912,6 +912,47 @@ describe("latestLotPurchaseDate (#1318)", () => {
 });
 
 describe("syncItemAggregate", () => {
+  test("uses effective expiries in mixed lots and excludes frozen opening reminders", async () => {
+    responseQueues.item_lots = [
+      {
+        data: [
+          {
+            units: 1,
+            opened_remaining: 0.5,
+            opened_at: "2020-01-01T00:00:00Z",
+            frozen_at: "2020-01-02T00:00:00Z",
+            expiry_date: "2020-01-03",
+            effective_expiry_date: "2020-02-01",
+          },
+          {
+            units: 1,
+            opened_remaining: null,
+            opened_at: null,
+            frozen_at: null,
+            expiry_date: "2020-01-20",
+            effective_expiry_date: "2020-01-20",
+          },
+          {
+            units: 0,
+            opened_remaining: null,
+            opened_at: null,
+            frozen_at: null,
+            expiry_date: "2019-01-01",
+            effective_expiry_date: "2019-01-01",
+          },
+        ],
+        error: null,
+      },
+    ];
+    responseQueues.items = [
+      { data: { content_amount: 1 }, error: null },
+      { data: null, error: null },
+    ];
+    await syncItemAggregate("item-1");
+    expect(
+      callLog.find((call) => call.table === "items" && call.method === "update")?.args[0],
+    ).toMatchObject({ expiry_date: "2020-01-20", opened_at: null });
+  });
   test("再購入したら items.purchase_date を最新の購入日へ更新する。購入日なしのロットは無視する (#1318)", async () => {
     responseQueues.item_lots = [
       {

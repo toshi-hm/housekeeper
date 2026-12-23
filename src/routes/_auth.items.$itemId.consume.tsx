@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FrozenBadge } from "@/components/atoms/FrozenBadge";
 import { Spinner } from "@/components/atoms/Spinner";
 import { VoiceInputButton } from "@/components/atoms/VoiceInputButton";
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
@@ -27,7 +28,9 @@ import {
   CONSUME_REASONS,
   type ConsumeReason,
   type ConsumptionError,
+  getLotEffectiveExpiry,
   getLotRemainingAmount,
+  isLotFrozen,
   type ItemLot,
   roundFloat,
 } from "@/types/item";
@@ -413,6 +416,7 @@ export const ItemConsumePage = () => {
                       amount: item.content_amount,
                       unit: item.content_unit,
                     });
+              const effectiveExpiry = getLotEffectiveExpiry(lot);
               return (
                 <button
                   key={lot.id}
@@ -433,10 +437,11 @@ export const ItemConsumePage = () => {
                   <p className="text-sm font-medium">
                     {t("lotLabel", { index: index + 1 })} — {lotDisplay}
                   </p>
-                  {lot.expiry_date && (
+                  <FrozenBadge count={isLotFrozen(lot) ? 1 : 0} />
+                  {effectiveExpiry && (
                     <p className="text-xs text-muted-foreground">
-                      {t("expiryDate")}:{" "}
-                      {parseLocalDate(lot.expiry_date).toLocaleDateString(i18n.language)}
+                      {lot.frozen_at ? t("effectiveExpiryDate") : t("expiryDate")}:{" "}
+                      {parseLocalDate(effectiveExpiry).toLocaleDateString(i18n.language)}
                     </p>
                   )}
                   {lot.purchase_date && (

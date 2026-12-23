@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ColorDot } from "@/components/atoms/ColorDot";
+import { FrozenBadge } from "@/components/atoms/FrozenBadge";
 import { Button } from "@/components/ui/button";
 import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { type Category, type ExpiryStatus, getExpiryStatus, type Item } from "@/types/item";
@@ -211,7 +212,7 @@ export const ExpiryCalendar = ({ items, categories, warningDays, labels }: Expir
         {dayLabels.map((d, i) => (
           <div
             key={i}
-            className={`text-xs font-medium ${i === 0 ? "text-red-500" : i === 6 ? "text-blue-500" : "text-muted-foreground"}`}
+            className={`text-xs font-medium ${i === 0 ? "text-red-700 dark:text-red-400" : i === 6 ? "text-blue-700 dark:text-blue-400" : "text-muted-foreground"}`}
           >
             {d}
           </div>
@@ -246,9 +247,9 @@ export const ExpiryCalendar = ({ items, categories, warningDays, labels }: Expir
                   isToday
                     ? "bg-primary font-bold text-primary-foreground"
                     : dow === 0
-                      ? "text-red-500"
+                      ? "text-red-700 dark:text-red-400"
                       : dow === 6
-                        ? "text-blue-500"
+                        ? "text-blue-700 dark:text-blue-400"
                         : "text-foreground"
                 }`}
               >
@@ -322,6 +323,7 @@ export const ExpiryCalendar = ({ items, categories, warningDays, labels }: Expir
                       <ColorDot color={cat?.color} />
                       <div className="min-w-0">
                         <p className="text-sm font-medium leading-snug">{item.name}</p>
+                        <FrozenBadge count={item.frozen_lot_count} />
                         {item.expiry_date && (
                           <p className="text-xs text-muted-foreground">
                             {item.expiry_date.slice(0, 10)}

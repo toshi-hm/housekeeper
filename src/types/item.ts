@@ -22,6 +22,8 @@ export interface Category {
   /** 開封後使用推奨日数の既定値。items.days_use_after_opening が未設定の
    *  アイテムはこの値にフォールバックする（#752）。 */
   days_use_after_opening?: number | null;
+  freeze_days?: number;
+  thaw_days?: number;
   /** 表示順（お店の売り場順）。小さいほど先に表示する。既存カテゴリは
    *  全て 0 のままで、その場合は名前順にフォールバックする（#1008）。 */
   sort_order?: number;
@@ -79,6 +81,7 @@ export interface Item {
   opened_remaining?: number | null;
   purchase_date?: string | null;
   expiry_date?: string | null;
+  frozen_lot_count?: number;
   /** 「賞味期限」（品質の目安）か「消費期限」（安全性の目安）かの区別 (#714)。
    *  null = 未設定・区別なし（既存アイテムは全て null のままで、これまで通りの
    *  一律の期限扱いを維持する）。 */
@@ -165,6 +168,17 @@ export const itemFormSchema = itemFormShapeSchema.refine(
   },
 );
 
+export const freezingDurationSchema = z.coerce.number().int().min(1).max(3650);
+
+export interface FreezingDurations {
+  freezeDays: string;
+  thawDays: string;
+}
+
+export const areFreezingDurationsValid = (values: FreezingDurations): boolean =>
+  freezingDurationSchema.safeParse(values.freezeDays).success &&
+  freezingDurationSchema.safeParse(values.thawDays).success;
+
 export const itemLotSchema = z.object({
   id: z.string().uuid(),
   user_id: z.string().uuid(),
@@ -180,9 +194,23 @@ export const itemLotSchema = z.object({
   /** このロットが最初に開封された日時。DBトリガーが opened_remaining の
    *  null <-> 非null 遷移から自動的に設定/クリアする（#752）。 */
   opened_at: z.string().nullable().optional(),
+  frozen_at: z.string().nullable().optional(),
+  thawed_at: z.string().nullable().optional(),
+  freeze_days: freezingDurationSchema.nullable().optional(),
+  thaw_days: freezingDurationSchema.nullable().optional(),
+  effective_expiry_date: z.string().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),
 });
+
+/** Missing generated fields occur in persisted caches created before #1405. */
+export const getLotEffectiveExpiry = (
+  lot: Pick<ItemLot, "expiry_date" | "effective_expiry_date">,
+): string | null =>
+  lot.effective_expiry_date === undefined ? (lot.expiry_date ?? null) : lot.effective_expiry_date;
+
+export const isLotFrozen = (lot: Pick<ItemLot, "frozen_at" | "thawed_at">): boolean =>
+  Boolean(lot.frozen_at && !lot.thawed_at);
 
 export interface UserSettings {
   user_id: string;
@@ -510,8 +538,8 @@ export const pickFefoConsumableLot = (
   contentAmount: number,
 ): ItemLot | null => {
   const sorted = [...lots].sort((a, b) => {
-    const aDate = a.expiry_date ?? null;
-    const bDate = b.expiry_date ?? null;
+    const aDate = getLotEffectiveExpiry(a);
+    const bDate = getLotEffectiveExpiry(b);
     if (aDate === null && bDate !== null) return 1;
     if (aDate !== null && bDate === null) return -1;
     if (aDate !== null && bDate !== null && aDate !== bDate) return aDate.localeCompare(bDate);

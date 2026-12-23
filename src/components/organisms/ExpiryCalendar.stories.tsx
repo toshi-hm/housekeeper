@@ -99,3 +99,13 @@ export const Empty: Story = {
     items: [],
   },
 };
+
+export const Frozen: Story = {
+  args: {
+    items: items.map((item) => ({
+      ...item,
+      expiry_date: new Date().toISOString().slice(0, 10),
+      frozen_lot_count: 1,
+    })),
+  },
+};
