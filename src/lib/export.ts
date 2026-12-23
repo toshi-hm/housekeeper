@@ -196,6 +196,8 @@ export const itemsToJSON = (
 /** 1ロット分のインポート入力。`createLot` にほぼそのまま渡せる形。 */
 const importLotSchema = z.object({
   units: z.number().int().min(0),
+  /** #1435より前のバックアップには存在しないため任意。残量を編集で増やしたロットでは units より小さくなり得る。 */
+  purchased_units: z.number().int().min(0).nullable().optional(),
   opened_remaining: z.number().min(0).nullable().optional(),
   unit_price: z.number().int().min(0).nullable().optional(),
   purchase_date: z.string().nullable().optional(),
@@ -222,6 +224,12 @@ const importItemBaseSchema = z.object({
   content_unit: z.string().min(1),
   /** #714より前のバックアップには存在しないため任意。無ければ null（区別なし）として扱う（#746）。 */
   expiry_type: z.enum(EXPIRY_TYPES).nullable().optional(),
+  /** 保証期限（#1435）。旧バックアップには存在しないため任意。 */
+  warranty_until: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
   /** #973より前のバックアップには存在しないため任意。無ければ null（カテゴリ既定に従う）として扱う。 */
   item_type: z.enum(ITEM_TYPES).nullable().optional(),
   notes: z.string().nullable().optional(),
@@ -288,6 +296,7 @@ export interface ImportItemInput {
   content_amount: number;
   content_unit: string;
   expiry_type?: ExpiryType | null;
+  warranty_until?: string | null;
   item_type?: ItemType | null;
   notes?: string | null;
   minimum_stock?: number | null;
@@ -329,6 +338,7 @@ const normalizeV2Item = (item: z.infer<typeof importItemV2Schema>): ImportItemIn
   content_amount: item.content_amount,
   content_unit: item.content_unit,
   expiry_type: item.expiry_type,
+  warranty_until: item.warranty_until,
   item_type: item.item_type,
   notes: item.notes,
   minimum_stock: item.minimum_stock,
@@ -347,6 +357,7 @@ const normalizeV1Item = (item: z.infer<typeof importItemV1Schema>): ImportItemIn
   content_amount: item.content_amount,
   content_unit: item.content_unit,
   expiry_type: item.expiry_type,
+  warranty_until: item.warranty_until,
   item_type: item.item_type,
   notes: item.notes,
   minimum_stock: item.minimum_stock,
