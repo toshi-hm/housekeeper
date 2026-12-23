@@ -5,9 +5,13 @@ export const barcodeVariants = (barcode: string): string[] => {
   const code = barcode.trim();
   if (!/^\d+$/.test(code)) return [code];
   const variants = new Set([code]);
-  if (code.length === 12) variants.add(`0${code}`);
+  if (code.length === 12) {
+    variants.add(`0${code}`);
+    variants.add(`00${code}`);
+  }
   if (code.length === 13 && code.startsWith("0")) variants.add(code.slice(1));
   if (code.length === 13) variants.add(`0${code}`);
   if (code.length === 14 && code.startsWith("0")) variants.add(code.slice(1));
+  if (code.length === 14 && code.startsWith("00")) variants.add(code.slice(2));
   return [...variants];
 };

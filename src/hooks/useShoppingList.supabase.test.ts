@@ -49,6 +49,7 @@ const makeBuilder = (table: string) => {
   Object.assign(builder, {
     select: chainMethod("select"),
     eq: chainMethod("eq"),
+    in: chainMethod("in"),
     order: chainMethod("order"),
     range: chainMethod("range"),
     is: chainMethod("is"),
