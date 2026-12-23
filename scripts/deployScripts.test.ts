@@ -76,11 +76,11 @@ describe("find-destructive-migrations.sh", () => {
   const find = (...files: string[]) =>
     run(["bash", script("find-destructive-migrations.sh"), ...files], dir);
 
-  it("既存の判定基準で検出する（関数本体の delete from も含む）", () => {
+  it("トップレベルの破壊的 SQL を検出し、安全な DDL は通す", () => {
     const flagged = {
       "drop.sql": "drop policy if exists p on t;",
       "truncate.sql": "TRUNCATE t;",
-      "body.sql": "create function f() returns void as $$\n  delete from t;\n$$ language sql;",
+      "delete.sql": "delete from t where id = 1;",
       "rename.sql": "alter table t rename to u;",
       "type.sql": "alter table t alter column c set data type text;",
     };
@@ -90,6 +90,79 @@ describe("find-destructive-migrations.sh", () => {
     };
     for (const [name, sql] of Object.entries({ ...flagged, ...safe })) write(dir, name, sql);
     expect(find(...Object.keys(flagged), ...Object.keys(safe))).toEqual({
+      exitCode: 0,
+      lines: Object.keys(flagged),
+    });
+  });
+
+  it("CREATE [OR REPLACE] FUNCTION / PROCEDURE の本体だけを検査から外す (#1441)", () => {
+    const safe = {
+      "fn-dollar.sql":
+        "create or replace function public.f() returns void as $$\n  delete from t;\n$$ language sql;\ngrant execute on function public.f() to authenticated;",
+      "fn-tag.sql":
+        "create function f() returns void language plpgsql as $body$\nbegin\n  delete from t;\nend;\n$body$;",
+      "fn-nested-tag.sql":
+        "create function f() returns void language plpgsql as $outer$\nbegin\n  execute $inner$ delete from t $inner$;\nend;\n$outer$;",
+      "fn-quote.sql":
+        "create or replace function f() returns void as 'delete from t; drop table u;' language sql;",
+      "fn-atomic.sql":
+        "create function f() returns void language sql begin atomic\n  delete from t;\n  select case when true then 1 else 0 end;\nend;",
+      "proc-dollar.sql": "create or replace procedure p() language sql as $$\n  truncate t;\n$$;",
+    };
+    for (const [name, sql] of Object.entries(safe)) write(dir, name, sql);
+    expect(find(...Object.keys(safe))).toEqual({ exitCode: 0, lines: [] });
+  });
+
+  it("DO ブロックや関数定義の前後の文、コメント・文字列内の $$ は正しく検出する", () => {
+    const flagged = {
+      "do-block.sql": "do $$\nbegin\n  delete from t;\nend;\n$$;",
+      "do-nested-tag.sql":
+        "do $outer$\nbegin\n  execute $inner$ delete from t $inner$;\nend;\n$outer$;",
+      "before-fn.sql":
+        "drop table old_t;\ncreate function f() returns void as $$ select 1; $$ language sql;",
+      "after-fn.sql":
+        "create function f() returns void as $$ delete from t; $$ language sql;\ntruncate u;",
+      "comment-dollar.sql":
+        "-- $$\ncreate function f() returns void as $$ select 1; $$ language sql;\ndelete from t;",
+      "block-comment-dollar.sql":
+        "/* $$ /* nested $$ */ */\ncreate function f() returns void as $$ select 1; $$ language sql;\ndelete from t;",
+      "string-dollar.sql":
+        "select '$$';\ncreate function f() returns void as $$ select 1; $$ language sql;\ndelete from t;",
+    };
+    for (const [name, sql] of Object.entries(flagged)) write(dir, name, sql);
+    expect(find(...Object.keys(flagged))).toEqual({
+      exitCode: 0,
+      lines: Object.keys(flagged),
+    });
+  });
+
+  it("同じマイグレーション内で定義した関数を呼ぶ場合は本体も検査する", () => {
+    const flagged = {
+      "call-select.sql":
+        "create function cleanup_old() returns void as $$ delete from t; $$ language sql;\nselect cleanup_old();",
+      "call-perform.sql":
+        "create function cleanup_old() returns void as $$ delete from t; $$ language sql;\ndo $$ begin perform public.cleanup_old(); end; $$;",
+      "call-proc.sql":
+        "create procedure purge_old() language sql as $$ truncate t; $$;\ncall purge_old();",
+    };
+    for (const [name, sql] of Object.entries(flagged)) write(dir, name, sql);
+    expect(find(...Object.keys(flagged))).toEqual({
+      exitCode: 0,
+      lines: Object.keys(flagged),
+    });
+  });
+
+  it("解析できない SQL は安全側に倒して検出する", () => {
+    const flagged = {
+      "unclosed-dollar.sql": "create function f() returns void as $$\n  delete from t;\n",
+      "unclosed-quote.sql": "create function f() returns void as '\n  delete from t;",
+      "unclosed-atomic.sql":
+        "create function f() returns void language sql begin atomic\n  delete from t;\n",
+      "unclosed-comment.sql":
+        "/* unclosed\ncreate function f() returns void as $$ delete from t; $$ language sql;",
+    };
+    for (const [name, sql] of Object.entries(flagged)) write(dir, name, sql);
+    expect(find(...Object.keys(flagged))).toEqual({
       exitCode: 0,
       lines: Object.keys(flagged),
     });

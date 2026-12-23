@@ -5,12 +5,15 @@ set -euo pipefail
 
 destructive_pattern='(^|[[:space:];(])(DROP[[:space:]]+[A-Z]|TRUNCATE([[:space:]]|;)|DELETE[[:space:]]+FROM|ALTER[[:space:]]+TABLE[^;]*(DROP|RENAME|ALTER[[:space:]]+(COLUMN[[:space:]]+)?[A-Z_"]+[[:space:]]+(SET[[:space:]]+DATA[[:space:]]+)?TYPE))'
 
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
 for file in "$@"; do
   if [ ! -f "$file" ]; then
     echo "::error::Migration ${file} is not in the checked-out commit." >&2
     exit 1
   fi
-  if grep -Eiq "$destructive_pattern" "$file"; then
+  stripped=$(node "$script_dir/strip-function-bodies.mjs" "$file")
+  if grep -Eiq "$destructive_pattern" <<< "$stripped"; then
     echo "$file"
   fi
 done

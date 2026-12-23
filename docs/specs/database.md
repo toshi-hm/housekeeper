@@ -875,8 +875,11 @@ DB trigger で path spoofing と `user_id` の変更を拒否する。旧 prefix
   `SUPABASE_ACCESS_TOKEN` / `SUPABASE_DB_PASSWORD` secrets が必要。欠けている場合は
   警告して配備をスキップする
 - 未適用 migration に `DROP ...` / `TRUNCATE` / `DELETE FROM` / `ALTER TABLE ... DROP|RENAME|TYPE` など既知の
-  破壊的SQLが含まれると自動配備を止める。内容をレビューしたうえで、`main` から
-  workflow_dispatch を実行し `allow_destructive` を有効にした場合のみ続行する
+  破壊的SQLが含まれると自動配備を止める。`CREATE [OR REPLACE] FUNCTION / PROCEDURE` の本体は
+  適用時に実行されないため検査から外すが、`DO` ブロックや同一マイグレーション内で定義した関数を
+  呼び出す場合、および構文を安全に解析できない場合は従来どおり検査対象とする（#1441）。
+  該当した場合は内容をレビューしたうえで、`main` から workflow_dispatch を実行し
+  `allow_destructive` を有効にした場合のみ続行する
 - PR の CI（`Destructive Migration Check`）も同じ検査（`scripts/find-destructive-migrations.sh`）を行い、
   該当すると「マージ後に手動実行が必要」と PR にコメントする（警告のみで、CI は失敗しない）
 - マイグレーションのジョブの後に、同じ実行の中で Edge Function のデプロイ
