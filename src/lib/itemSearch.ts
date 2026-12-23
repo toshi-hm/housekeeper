@@ -9,7 +9,6 @@ export const foldKana = (value: string): string =>
 
 /**
  * 商品名によく出る漢字の読み。かな部分はひらがなで書く。
- * 別の呼び方でも探す語は、読みを空白で並べる。
  * shortcut: 無い語は読みで見つからない。登録しきれなくなったら items に読みの列を足す。
  */
 const READINGS: Record<string, string> = {
@@ -56,8 +55,8 @@ const READINGS: Record<string, string> = {
   豚: "ぶた",
   鶏: "とり",
   肉: "にく",
-  合挽き肉: "あいびきにく ひきにく",
-  合挽肉: "あいびきにく ひきにく",
+  合挽き肉: "あいびきにく",
+  合挽肉: "あいびきにく",
   挽き肉: "ひきにく",
   挽肉: "ひきにく",
   ひき肉: "ひきにく",
@@ -86,9 +85,9 @@ const READINGS: Record<string, string> = {
   海苔: "のり",
   昆布: "こんぶ",
   // 主食・粉・乾物
-  精米: "せいまい こめ",
-  白米: "はくまい こめ",
-  玄米: "げんまい こめ",
+  精米: "せいまい",
+  白米: "はくまい",
+  玄米: "げんまい",
   米: "こめ",
   ご飯: "ごはん",
   釜めし: "かまめし",
@@ -189,6 +188,15 @@ const READINGS: Record<string, string> = {
   紙: "かみ",
 };
 
+/** 読みとは別の呼び方でも探す語。 */
+const ALIASES: Record<string, string> = {
+  合挽き肉: "ひきにく",
+  合挽肉: "ひきにく",
+  精米: "こめ",
+  白米: "こめ",
+  玄米: "こめ",
+};
+
 const KANA_READINGS = new Map(
   Object.entries(READINGS).map(([word, reading]) => [foldKana(word), reading]),
 );
@@ -211,7 +219,9 @@ export const matchesItemSearch = (
   search: string,
 ): boolean => {
   const name = fold(item.name);
-  const nameReading = toReading(name);
+  // 別の呼び方は後ろに足す。途中に挟むと「玄米茶」が「げんまいちゃ」で見つからない
+  const aliases = Object.keys(ALIASES).filter((word) => name.includes(foldKana(word)));
+  const nameReading = [toReading(name), ...aliases.map((word) => ALIASES[word])].join(" ");
   return fold(search)
     .split(/\s+/)
     .filter(Boolean)

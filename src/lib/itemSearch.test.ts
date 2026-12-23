@@ -18,6 +18,8 @@ describe("matchesItemSearch", () => {
     expect(matches("玉ねぎ", "タマネギ")).toBe(true);
     expect(matches("豚こま肉", "ぶたこま")).toBe(true);
     expect(matches("牛豚合挽肉", "ひきにく")).toBe(true);
+    expect(matches("玄米茶", "げんまいちゃ")).toBe(true);
+    expect(matches("玄米", "こめ")).toBe(true);
     expect(matches("ゴミ袋", "ごみぶくろ")).toBe(true);
   });
 
