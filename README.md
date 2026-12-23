@@ -101,10 +101,12 @@ Connect your GitHub repository to Cloudflare Pages with:
 
 ### Deploying schema changes
 
-Cloudflare Pages deploys the frontend automatically, but **nothing applies
-`supabase/migrations/` for you** — there is no CI job for it. Migrations are a
-manual deploy step that has to happen _before_ (or together with) the frontend
-deploy that depends on them:
+After CI succeeds on `main`, GitHub Actions applies `supabase/migrations/` and then
+deploys the changed Edge Functions. Migrations flagged as destructive stop both until
+you run **Deploy Supabase database migrations** manually with `allow_destructive`
+(see `docs/specs/database.md`). Cloudflare deploys the frontend independently, so merge
+and apply a migration _before_ the frontend change that depends on it. To check or apply
+migrations by hand:
 
 ```bash
 bun run db:status  # migrations in the repo that the project has not applied
