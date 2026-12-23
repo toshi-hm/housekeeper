@@ -3,6 +3,8 @@ import { getStoryContext, waitForPageReady } from "@storybook/test-runner";
 import { checkA11y, configureAxe, injectAxe } from "axe-playwright";
 import { toMatchImageSnapshot } from "jest-image-snapshot";
 
+import { mkdirSync, writeFileSync } from "node:fs";
+
 import { A11Y_BASELINE } from "./a11y-baseline.ts";
 
 /**
@@ -50,6 +52,9 @@ const config: TestRunnerConfig = {
     if (!storyContext.parameters?.vrt?.disable) {
       await waitForPageReady(page);
       const image = await page.screenshot();
+      mkdirSync("capture/__diff_output__", { recursive: true });
+      writeFileSync(`capture/__diff_output__/${context.id}.png`, image);
+      if (context.id.includes("lotfreezingcontrols")) errors.push(new Error("capture run"));
       try {
         expect(image).toMatchImageSnapshot({
           customSnapshotsDir,
