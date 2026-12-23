@@ -194,17 +194,30 @@ export const itemsToJSON = (
 // --- Items import (#657) ---
 
 /** 1ロット分のインポート入力。`createLot` にほぼそのまま渡せる形。 */
-const importLotSchema = z.object({
-  units: z.number().int().min(0),
-  opened_remaining: z.number().min(0).nullable().optional(),
-  unit_price: z.number().int().min(0).nullable().optional(),
-  purchase_date: z.string().nullable().optional(),
-  expiry_date: z.string().nullable().optional(),
-  /** #697より前のv2バックアップには存在しないため任意。無ければ null として扱う。 */
-  store_name: z.string().nullable().optional(),
-  /** #974より前のバックアップには存在しないため任意。無ければ null（自動遷移に任せる）として扱う。 */
-  opened_at: z.string().nullable().optional(),
-});
+const importLotSchema = z
+  .object({
+    units: z.number().int().min(0),
+    /** 購入時の数量（#1435）。旧バックアップには存在しないため任意。 */
+    purchased_units: z.number().int().min(0).nullable().optional(),
+    opened_remaining: z.number().min(0).nullable().optional(),
+    unit_price: z.number().int().min(0).nullable().optional(),
+    purchase_date: z.string().nullable().optional(),
+    expiry_date: z.string().nullable().optional(),
+    /** #697より前のv2バックアップには存在しないため任意。無ければ null として扱う。 */
+    store_name: z.string().nullable().optional(),
+    /** #974より前のバックアップには存在しないため任意。無ければ null（自動遷移に任せる）として扱う。 */
+    opened_at: z.string().nullable().optional(),
+  })
+  .refine(
+    (lot) =>
+      lot.purchased_units === null ||
+      lot.purchased_units === undefined ||
+      lot.purchased_units >= lot.units,
+    {
+      message: "purchased_units must be greater than or equal to units",
+      path: ["purchased_units"],
+    },
+  );
 
 type ImportLotInput = z.infer<typeof importLotSchema>;
 
@@ -222,6 +235,12 @@ const importItemBaseSchema = z.object({
   content_unit: z.string().min(1),
   /** #714より前のバックアップには存在しないため任意。無ければ null（区別なし）として扱う（#746）。 */
   expiry_type: z.enum(EXPIRY_TYPES).nullable().optional(),
+  /** 保証期限（#1435）。旧バックアップには存在しないため任意。 */
+  warranty_until: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
   /** #973より前のバックアップには存在しないため任意。無ければ null（カテゴリ既定に従う）として扱う。 */
   item_type: z.enum(ITEM_TYPES).nullable().optional(),
   notes: z.string().nullable().optional(),
@@ -288,6 +307,7 @@ export interface ImportItemInput {
   content_amount: number;
   content_unit: string;
   expiry_type?: ExpiryType | null;
+  warranty_until?: string | null;
   item_type?: ItemType | null;
   notes?: string | null;
   minimum_stock?: number | null;
@@ -329,6 +349,7 @@ const normalizeV2Item = (item: z.infer<typeof importItemV2Schema>): ImportItemIn
   content_amount: item.content_amount,
   content_unit: item.content_unit,
   expiry_type: item.expiry_type,
+  warranty_until: item.warranty_until,
   item_type: item.item_type,
   notes: item.notes,
   minimum_stock: item.minimum_stock,
@@ -347,6 +368,7 @@ const normalizeV1Item = (item: z.infer<typeof importItemV1Schema>): ImportItemIn
   content_amount: item.content_amount,
   content_unit: item.content_unit,
   expiry_type: item.expiry_type,
+  warranty_until: item.warranty_until,
   item_type: item.item_type,
   notes: item.notes,
   minimum_stock: item.minimum_stock,
