@@ -18,6 +18,8 @@ Supabase (Postgres 15+)
 - `item_lots.effective_expiry_date`: generated date。元の `expiry_date` を残し、冷凍日時または解凍日時のUTC日付に目安日数を加える。
 - `items.frozen_lot_count`: integer NOT NULL DEFAULT 0。残量がある冷凍中ロット数。`items.expiry_date` は残量のあるロットの最短実効期限を集計する。
 - `lot_freezing_events`: UUID主キー、世帯FK（削除時CASCADE）、ロットUUID、商品名、操作種別、操作日時、元の期限、実効期限、冷凍・解凍日数。ロット削除後も履歴を残すためロットFKは持たない。世帯RLSとMFAポリシーを適用し、クライアントはSELECTだけを許可する。
+- `item_lots.origin_lot_id` / `lot_freezing_events.origin_lot_id`: nullable UUID。冷凍・解凍でロットを分けたときの、最初の購入ロットのID。最初のロットが削除されても残すためFKは持たない（#1447）。
+- `set_partial_lot_freezing`: SECURITY INVOKERのRPC。選んだ点数を新しいロットに分け、`purchased_units` の合計と操作履歴を保ったまま、そのロットに `set_lot_freezing` を適用する（#1447）。
 - `set_lot_freezing`: SECURITY INVOKERのRPC。RLS、残量、食料品種別、遷移、更新日時を検証してロットを更新し、トリガーが履歴を追記する。
 
 ## 共通ルール
@@ -875,13 +877,8 @@ DB trigger で path spoofing と `user_id` の変更を拒否する。旧 prefix
   `SUPABASE_ACCESS_TOKEN` / `SUPABASE_DB_PASSWORD` secrets が必要。欠けている場合は
   警告して配備をスキップする
 - 未適用 migration に `DROP ...` / `TRUNCATE` / `DELETE FROM` / `ALTER TABLE ... DROP|RENAME|TYPE` など既知の
-  破壊的SQLが含まれると自動配備を止める。ただし、ファイル全体が関数を実行しえない文
-  （関数・プロシージャの定義、`GRANT` / `REVOKE` / `COMMENT`、テーブル・ポリシー・トリガーの作成、
-  列だけの索引、RLS の有効化、`BEGIN` / `COMMIT`）だけなら、`$$` で囲んだ関数本体は適用時に
-  実行されないため検査から外す（#1441）。それ以外の文が1つでもある場合や解釈できない場合は、
-  関数本体も含めて検査する
-  該当した場合は内容をレビューしたうえで、`main` から workflow_dispatch を実行し
-  `allow_destructive` を有効にした場合のみ続行する
+  破壊的SQLが含まれると自動配備を止める。内容をレビューしたうえで、`main` から
+  workflow_dispatch を実行し `allow_destructive` を有効にした場合のみ続行する
 - PR の CI（`Destructive Migration Check`）も同じ検査（`scripts/find-destructive-migrations.sh`）を行い、
   該当すると「マージ後に手動実行が必要」と PR にコメントする（警告のみで、CI は失敗しない）
 - マイグレーションのジョブの後に、同じ実行の中で Edge Function のデプロイ
