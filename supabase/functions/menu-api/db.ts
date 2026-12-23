@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
 
+import { dropExpiryForDailyGoods, type ItemType, resolveItemType } from "../_shared/itemType.ts";
 import { fetchAllPages } from "../_shared/pagination.ts";
 import type { AgentContext } from "./auth.ts";
 import type { MealSlot, MenuImportPayload } from "./validation.ts";
@@ -17,7 +18,8 @@ export interface InventoryItem {
   quantity: number;
   unit: string;
   expiry_date: string | null;
-  item_type: string | null;
+  /** カテゴリの既定まで含めた実際の種別。日用品の expiry_date は常に null */
+  item_type: ItemType;
 }
 
 export interface MenuIngredientOut {
@@ -128,7 +130,8 @@ interface ItemRow {
   content_unit: string;
   opened_remaining: number | null;
   expiry_date: string | null;
-  item_type: string | null;
+  item_type: ItemType | null;
+  categories: { kind: ItemType | null } | null;
 }
 
 interface IngredientRow {
@@ -229,7 +232,7 @@ export const createSupabaseMenuApiDb = (supabase: SupabaseClient): MenuApiDb => 
       const { data, error } = await supabase
         .from("items")
         .select(
-          "id, name, units, content_amount, content_unit, opened_remaining, expiry_date, item_type",
+          "id, name, units, content_amount, content_unit, opened_remaining, expiry_date, item_type, categories(kind)",
         )
         .eq("household_id", householdId)
         .is("deleted_at", null)
@@ -237,9 +240,9 @@ export const createSupabaseMenuApiDb = (supabase: SupabaseClient): MenuApiDb => 
         .order("id", { ascending: true })
         .range(from, to);
       if (error) throw new Error(error.message);
-      return (data ?? []) as ItemRow[];
+      return (data ?? []) as unknown as ItemRow[];
     });
-    return rows.map((row) => ({
+    return dropExpiryForDailyGoods(rows).map((row) => ({
       id: row.id,
       name: row.name,
       quantity: remainingAmount(
@@ -249,7 +252,7 @@ export const createSupabaseMenuApiDb = (supabase: SupabaseClient): MenuApiDb => 
       ),
       unit: row.content_unit,
       expiry_date: row.expiry_date,
-      item_type: row.item_type,
+      item_type: resolveItemType(row.item_type, row.categories?.kind),
     }));
   },
 

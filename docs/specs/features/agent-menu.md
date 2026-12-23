@@ -189,14 +189,14 @@ Muse や dots などの AI エージェントに献立を考えてもらう機�
 ベース URL: `${SUPABASE_URL}/functions/v1/menu-api`
 認証: `Authorization: Bearer hkp_<token>`（`verify_jwt = false`。関数内でトークンを検証）
 
-| メソッド・パス                        | 内容                                                                                                   |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `GET  /menu-api/inventory`            | 在庫一覧（`id, name, quantity, unit, expiry_date, item_type`）。献立作りの材料にする。未アーカイブのみ |
-| `GET  /menu-api/menus?from=&to=`      | 期間の献立（最大 31 日）。3.1 の形式 + 各レシピ・食材の `id`、`cooked_at`                              |
-| `PUT  /menu-api/menus`                | 3.1 の形式で登録（枠単位の置き換え）。`200 { "imported": { "days": n, "recipes": m }, "linked": k }`   |
-| `DELETE /menu-api/menus?date=&slot=`  | その日（slot 指定時はその枠）の献立を削除                                                              |
-| `PUT  /menu-api/recipes/{id}/image`   | レシピ画像の登録・差し替え（§3.2.1）                                                                   |
-| `DELETE /menu-api/recipes/{id}/image` | レシピ画像の削除。`200 { "deleted": true \| false }`（画像が無ければ false）                           |
+| メソッド・パス                        | 内容                                                                                                                                                                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET  /menu-api/inventory`            | 在庫一覧（`id, name, quantity, unit, expiry_date, item_type`）。献立作りの材料にする。未アーカイブのみ。`item_type` はカテゴリの既定まで含めた実際の種別（`food` / `daily_goods`）で、日用品の `expiry_date` は常に null |
+| `GET  /menu-api/menus?from=&to=`      | 期間の献立（最大 31 日）。3.1 の形式 + 各レシピ・食材の `id`、`cooked_at`                                                                                                                                                |
+| `PUT  /menu-api/menus`                | 3.1 の形式で登録（枠単位の置き換え）。`200 { "imported": { "days": n, "recipes": m }, "linked": k }`                                                                                                                     |
+| `DELETE /menu-api/menus?date=&slot=`  | その日（slot 指定時はその枠）の献立を削除                                                                                                                                                                                |
+| `PUT  /menu-api/recipes/{id}/image`   | レシピ画像の登録・差し替え（§3.2.1）                                                                                                                                                                                     |
+| `DELETE /menu-api/recipes/{id}/image` | レシピ画像の削除。`200 { "deleted": true \| false }`（画像が無ければ false）                                                                                                                                             |
 
 エラー: 401（トークンなし・無効・失効）、400（検証エラー、`{ error, issues: [{path, message}] }`）、
 404（パス不明）、405、429（レート制限: 1 トークンあたり 60 リクエスト/分）、500。
