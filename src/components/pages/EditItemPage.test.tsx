@@ -199,6 +199,56 @@ describe("EditItemPage - backing a lot-less item's units increase with a real lo
     expect(itemUpdatePayload).not.toHaveProperty("store_name");
   });
 
+  it("開封後の使用日数と写真上の位置をフォームへ渡す（保存で消えるのを防ぐ）", () => {
+    itemSpy = spyOn(useItemsModule, "useItem").mockReturnValue({
+      data: { ...baseItem, days_use_after_opening: 30, pin_x: 0.4, pin_y: 0.6 },
+      isLoading: false,
+    } as ReturnType<typeof useItemsModule.useItem>);
+    lotsSpy = spyOn(useItemLotsModule, "useItemLots").mockReturnValue({
+      data: [baseLot],
+    } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
+
+    render(<EditItemPage itemId="item-1" />, { wrapper: Wrapper });
+
+    const props = itemFormSpy.mock.calls.at(-1)?.[0] as { defaultValues: Partial<ItemFormValues> };
+    expect(props.defaultValues).toMatchObject({
+      days_use_after_opening: 30,
+      pin_x: 0.4,
+      pin_y: 0.6,
+    });
+  });
+
+  it("使い切った古いロットではなく、在庫の残っているロットを開く", async () => {
+    const usedUp = { ...baseLot, id: "lot-old", units: 0, expiry_date: "2026-10-01" };
+    const inStock = { ...baseLot, id: "lot-new", units: 2, expiry_date: "2027-01-10" };
+    itemSpy = spyOn(useItemsModule, "useItem").mockReturnValue({
+      data: baseItem,
+      isLoading: false,
+    } as ReturnType<typeof useItemsModule.useItem>);
+    lotsSpy = spyOn(useItemLotsModule, "useItemLots").mockReturnValue({
+      data: [usedUp, inStock],
+    } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
+
+    const { container, getByTestId, rerender } = render(<EditItemPage itemId="item-1" />, {
+      wrapper: Wrapper,
+    });
+    const select = container.querySelector<HTMLSelectElement>("#lot-select");
+    expect(select?.value).toBe("lot-new");
+    const props = itemFormSpy.mock.calls.at(-1)?.[0] as { defaultValues: Partial<ItemFormValues> };
+    expect(props.defaultValues).toMatchObject({ units: 2, expiry_date: "2027-01-10" });
+
+    // 編集中に期限の近いロットが増えても、開いているロットは変わらない
+    lotsSpy.mockReturnValue({
+      data: [usedUp, inStock, { ...inStock, id: "lot-sooner", expiry_date: "2026-12-30" }],
+    } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
+    rerender(<EditItemPage itemId="item-1" />);
+    expect(select?.value).toBe("lot-new");
+
+    fireEvent.click(getByTestId("submit-form"));
+    await waitFor(() => expect(updateLotMutateAsync).toHaveBeenCalled());
+    expect(updateLotMutateAsync.mock.calls[0]?.[0]).toMatchObject({ lotId: "lot-new" });
+  });
+
   it("ロット取得中は編集フォームを表示せず、保存による重複ロット作成を防ぐ (#1229)", () => {
     itemSpy = spyOn(useItemsModule, "useItem").mockReturnValue({
       data: baseItem,
