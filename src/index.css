@@ -116,11 +116,21 @@
   }
 }
 
-/* Recharts は凡例の文字を系列の色（インライン）、軸の文字を固定の灰色で描くため、読める色に揃える (#1452)。 */
+/* Recharts は凡例・吹き出しの値を系列の色（インライン）、軸を固定の灰色、吹き出し背景を白で描くため、共通トークンに揃える (#1452)。 */
 .recharts-legend-item-text {
   color: hsl(var(--foreground)) !important;
 }
 
 .recharts-cartesian-axis-tick-value {
   fill: hsl(var(--muted-foreground));
+}
+
+.recharts-default-tooltip {
+  background-color: hsl(var(--popover)) !important;
+  border-color: hsl(var(--border)) !important;
+  color: hsl(var(--popover-foreground)) !important;
+}
+
+.recharts-tooltip-item {
+  color: hsl(var(--popover-foreground)) !important;
 }

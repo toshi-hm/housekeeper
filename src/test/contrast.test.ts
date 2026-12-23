@@ -63,6 +63,7 @@ describe.each([":root", ".dark"] as const)(
       ["destructive-foreground", "destructive", 0.9],
       ["warning-foreground", "warning", 1],
       ["warning-foreground", "warning", 0.8],
+      ["popover-foreground", "popover", 1],
     ] as const)("%s on %s at opacity %d", (text, surface, alpha) => {
       const background = over(get(surface), get("background"), alpha);
       expect(contrast(get(text), background)).toBeGreaterThanOrEqual(4.5);
@@ -76,12 +77,18 @@ describe.each([":root", ".dark"] as const)(
 );
 
 describe("chart colors (#1452)", () => {
-  test("legend and axis text override the Recharts defaults", () => {
+  test("legend, axis and tooltip text override the Recharts defaults", () => {
     expect(css).toMatch(
       /\.recharts-legend-item-text \{\s+color: hsl\(var\(--foreground\)\) !important;/,
     );
     expect(css).toMatch(
       /\.recharts-cartesian-axis-tick-value \{\s+fill: hsl\(var\(--muted-foreground\)\);/,
+    );
+    expect(css).toMatch(
+      /\.recharts-default-tooltip \{\s+background-color: hsl\(var\(--popover\)\) !important;\s+border-color: hsl\(var\(--border\)\) !important;\s+color: hsl\(var\(--popover-foreground\)\) !important;/,
+    );
+    expect(css).toMatch(
+      /\.recharts-tooltip-item \{\s+color: hsl\(var\(--popover-foreground\)\) !important;/,
     );
   });
 
