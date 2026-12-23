@@ -331,6 +331,7 @@ describe("jsonToItems", () => {
         content_amount: item.content_amount,
         content_unit: item.content_unit,
         expiry_type: null,
+        warranty_until: null,
         item_type: null,
         notes: item.notes,
         minimum_stock: item.minimum_stock,

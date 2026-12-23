@@ -148,21 +148,21 @@ select is(
 );
 
 -- 4. Old format (add / created): missing keys default to null / units
+select * from public.import_items_batch(
+  '[{
+    "name": "旧形式の新規アイテム",
+    "barcode": "4901435000002",
+    "content_amount": 1,
+    "content_unit": "個",
+    "lots": [{ "units": 4 }]
+  }]'::jsonb,
+  'skip'
+);
+
 select is(
   (select l.purchased_units from public.item_lots l
     join public.items i on i.id = l.item_id
-    where i.id = (
-      select item_id from public.import_items_batch(
-        '[{
-          "name": "旧形式の新規アイテム",
-          "barcode": "4901435000002",
-          "content_amount": 1,
-          "content_unit": "個",
-          "lots": [{ "units": 4 }]
-        }]'::jsonb,
-        'skip'
-      )
-    )),
+    where i.barcode = '4901435000002' and i.deleted_at is null),
   4,
   'old format (created): defaults purchased_units to units'
 );
