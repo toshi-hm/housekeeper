@@ -221,5 +221,8 @@ try {
     "PASS: real export -> parse -> DB restore, overwrite twice, split purchase groups, foreign and missing origins, expiry and audit identity",
   );
 } finally {
+  // Delete child lots first: their expiry trigger updates the still-live parent item.
+  must(await admin.from("item_lots").delete().in("user_id", users).select("id"));
+  must(await admin.from("items").delete().in("user_id", users).select("id"));
   for (const id of users) assert.equal((await admin.auth.admin.deleteUser(id)).error, null);
 }
