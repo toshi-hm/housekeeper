@@ -655,6 +655,8 @@ describe("buildPurchaseHistoryRows", () => {
     const rows = buildPurchaseHistoryRows(
       [
         {
+          id: "lot-1",
+          origin_lot_id: null,
           item_id: "item-1",
           purchased_units: 3,
           purchase_date: "2026-07-05",
@@ -682,7 +684,16 @@ describe("buildPurchaseHistoryRows", () => {
 
   test("購入点数を内容量(content_unit)換算した数量にする (#1217)", () => {
     const rows = buildPurchaseHistoryRows(
-      [{ item_id: "item-1", purchased_units: 2, purchase_date: "2026-07-05", store_name: null }],
+      [
+        {
+          id: "lot-1",
+          origin_lot_id: null,
+          item_id: "item-1",
+          purchased_units: 2,
+          purchase_date: "2026-07-05",
+          store_name: null,
+        },
+      ],
       new Map([["item-1", { name: "牛乳", content_unit: "mL", content_amount: 500 }]]),
       new Map(),
     );
@@ -691,7 +702,16 @@ describe("buildPurchaseHistoryRows", () => {
 
   test("小数の内容量でも浮動小数点誤差が出ない (#1217)", () => {
     const rows = buildPurchaseHistoryRows(
-      [{ item_id: "item-1", purchased_units: 3, purchase_date: "2026-07-05", store_name: null }],
+      [
+        {
+          id: "lot-1",
+          origin_lot_id: null,
+          item_id: "item-1",
+          purchased_units: 3,
+          purchase_date: "2026-07-05",
+          store_name: null,
+        },
+      ],
       new Map([["item-1", { name: "油", content_unit: "L", content_amount: 0.1 }]]),
       new Map(),
     );
@@ -700,7 +720,16 @@ describe("buildPurchaseHistoryRows", () => {
 
   test("store_name が null のとき空文字にする", () => {
     const rows = buildPurchaseHistoryRows(
-      [{ item_id: "item-1", purchased_units: 1, purchase_date: "2026-07-05", store_name: null }],
+      [
+        {
+          id: "lot-1",
+          origin_lot_id: null,
+          item_id: "item-1",
+          purchased_units: 1,
+          purchase_date: "2026-07-05",
+          store_name: null,
+        },
+      ],
       new Map(),
       new Map(),
     );
@@ -709,11 +738,46 @@ describe("buildPurchaseHistoryRows", () => {
 
   test("excludes lots without a purchase_date", () => {
     const rows = buildPurchaseHistoryRows(
-      [{ item_id: "item-1", purchased_units: 1, purchase_date: null, store_name: null }],
+      [
+        {
+          id: "lot-1",
+          origin_lot_id: null,
+          item_id: "item-1",
+          purchased_units: 1,
+          purchase_date: null,
+          store_name: null,
+        },
+      ],
       new Map(),
       new Map(),
     );
     expect(rows).toEqual([]);
+  });
+
+  test("冷凍で分けたロットは1回の購入として1行にまとめ、編集で変わった分は残す (#1447)", () => {
+    const lot = {
+      id: "a",
+      origin_lot_id: null,
+      item_id: "item-1",
+      purchased_units: 3,
+      purchase_date: "2026-07-05",
+      store_name: "A",
+    };
+    const rows = buildPurchaseHistoryRows(
+      [
+        lot,
+        { ...lot, id: "b", origin_lot_id: "a", purchased_units: 2 },
+        { ...lot, id: "c", origin_lot_id: "a", purchased_units: 1, store_name: "B" },
+        { ...lot, id: "d", purchased_units: 4 },
+      ],
+      new Map(),
+      new Map(),
+    );
+    expect(rows.map((row) => [row.storeName, row.amount])).toEqual([
+      ["A", 5],
+      ["B", 1],
+      ["A", 4],
+    ]);
   });
 });
 

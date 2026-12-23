@@ -8,6 +8,8 @@ import { fetchAllPages } from "@/lib/supabasePagination";
 /** `item_lots` の生ロット行（`items.name` を持たないため、フック側で
  *  現存アイテムの一覧と突き合わせて商品名を解決する）。 */
 interface ReceiptPriceLotRow {
+  id: string;
+  origin_lot_id: string | null;
   item_id: string;
   store_name: string | null;
   unit_price: number | null;
@@ -57,7 +59,7 @@ const fetchReceiptPriceLots = async (): Promise<ReceiptPriceLotRow[]> => {
   return fetchAllPages(async (from, to) => {
     const { data, error } = await supabase
       .from("item_lots")
-      .select("item_id, store_name, unit_price, purchase_date, created_at")
+      .select("id, origin_lot_id, item_id, store_name, unit_price, purchase_date, created_at")
       .not("store_name", "is", null)
       .not("unit_price", "is", null)
       .order("id", { ascending: true })
@@ -92,7 +94,17 @@ export const useReceiptPriceHistory = () => {
 
   const nameById = new Map(items.map((item) => [item.id, item.name]));
   const history: ReceiptPriceHistoryRow[] = [];
+  const seen = new Set<string>();
   for (const lot of lots) {
+    // 冷凍・解凍で分けたロットは1回の購入なので、平均と件数に1度だけ入れる（#1447）。
+    const purchase = JSON.stringify([
+      lot.origin_lot_id ?? lot.id,
+      lot.store_name,
+      lot.unit_price,
+      lot.purchase_date,
+    ]);
+    if (seen.has(purchase)) continue;
+    seen.add(purchase);
     const itemName = nameById.get(lot.item_id);
     if (!itemName) continue; // 削除済みアイテムのロット等、名前解決できない行は対象外
     history.push({

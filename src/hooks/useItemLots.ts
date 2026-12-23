@@ -442,6 +442,8 @@ export const restoreLotConsumption = async ({
  *  購入履歴は専用テーブルを持たず（`docs/specs/features/consumption-purchase.md`）、
  *  各ロットの `purchase_date` を購入イベントとして扱う。 */
 interface PurchaseLotForExport {
+  id: string;
+  origin_lot_id: string | null;
   item_id: string;
   purchased_units: number;
   purchase_date: string | null;
@@ -458,7 +460,7 @@ const fetchAllLots = async (): Promise<PurchaseLotForExport[]> => {
   return fetchAllPages(async (from, to) => {
     const { data, error } = await supabase
       .from("item_lots")
-      .select("item_id, purchased_units, purchase_date, store_name")
+      .select("id, origin_lot_id, item_id, purchased_units, purchase_date, store_name")
       .order("purchase_date", { ascending: false })
       .order("id", { ascending: true })
       .range(from, to);

@@ -592,6 +592,7 @@ export interface Database {
           item_id: string;
           opened_at: string | null;
           opened_remaining: number | null;
+          origin_lot_id: string | null;
           purchase_date: string | null;
           purchased_units: number;
           store_name: string | null;
@@ -614,6 +615,7 @@ export interface Database {
           item_id: string;
           opened_at?: string | null;
           opened_remaining?: number | null;
+          origin_lot_id?: string | null;
           purchase_date?: string | null;
           purchased_units: number;
           store_name?: string | null;
@@ -635,6 +637,7 @@ export interface Database {
           item_id?: string;
           opened_at?: string | null;
           opened_remaining?: number | null;
+          origin_lot_id?: string | null;
           purchase_date?: string | null;
           purchased_units?: number;
           store_name?: string | null;
@@ -886,6 +889,7 @@ export interface Database {
           item_name: string;
           lot_id: string;
           occurred_at: string;
+          origin_lot_id: string | null;
           original_expiry_date: string | null;
           thaw_days: number;
         };
@@ -899,6 +903,7 @@ export interface Database {
           item_name: string;
           lot_id: string;
           occurred_at: string;
+          origin_lot_id?: string | null;
           original_expiry_date?: string | null;
           thaw_days: number;
         };
@@ -911,6 +916,7 @@ export interface Database {
           item_name?: string;
           lot_id?: string;
           occurred_at?: string;
+          origin_lot_id?: string | null;
           original_expiry_date?: string | null;
           thaw_days?: number;
         };
@@ -1939,6 +1945,45 @@ export interface Database {
           item_id: string;
           opened_at: string | null;
           opened_remaining: number | null;
+          origin_lot_id: string | null;
+          purchase_date: string | null;
+          purchased_units: number;
+          store_name: string | null;
+          thaw_days: number | null;
+          thawed_at: string | null;
+          unit_price: number | null;
+          units: number;
+          updated_at: string;
+          user_id: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "item_lots";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      set_partial_lot_freezing: {
+        Args: {
+          p_action: string;
+          p_expected_updated_at: string;
+          p_freeze_days: number;
+          p_lot_id: string;
+          p_thaw_days: number;
+          p_units: number;
+        };
+        Returns: {
+          created_at: string;
+          effective_expiry_date: string | null;
+          expiry_date: string | null;
+          freeze_days: number | null;
+          frozen_at: string | null;
+          household_id: string;
+          id: string;
+          item_id: string;
+          opened_at: string | null;
+          opened_remaining: number | null;
+          origin_lot_id: string | null;
           purchase_date: string | null;
           purchased_units: number;
           store_name: string | null;

@@ -39,6 +39,7 @@ const meta = {
               {
                 id: "event-1",
                 lot_id: lot.id,
+                origin_lot_id: null,
                 household_id: "household-1",
                 item_name: item.name,
                 action: "frozen",
@@ -87,5 +88,9 @@ export const Thawed: Story = {
 };
 export const Depleted: Story = { args: { lot: { ...lot, units: 0 } } };
 export const DailyGoods: Story = { args: { item: { ...item, item_type: "daily_goods" } } };
+
+const pack: ItemLot = { ...lot, units: 6 };
+export const MultipleUnits: Story = { args: { lot: pack } };
+export const MultipleUnitsOpened: Story = { args: { lot: { ...pack, opened_remaining: 0.5 } } };
 
 export const WithHistory: Story = { args: Frozen.args };
