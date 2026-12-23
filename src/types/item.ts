@@ -199,6 +199,8 @@ export const itemLotSchema = z.object({
   freeze_days: freezingDurationSchema.nullable().optional(),
   thaw_days: freezingDurationSchema.nullable().optional(),
   effective_expiry_date: z.string().nullable().optional(),
+  /** 冷凍・解凍でロットを分けたときの、元の購入ロットのID。null = 分けていない（#1447）。 */
+  origin_lot_id: z.string().uuid().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),
 });

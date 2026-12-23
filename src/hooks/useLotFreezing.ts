@@ -18,6 +18,8 @@ export interface SetLotFreezingParams {
   action: "frozen" | "thawed";
   freezeDays: number;
   thawDays: number;
+  /** 対象の点数。省略または全点数ならロット全体、少なければロットを分ける（#1447）。 */
+  units?: number;
 }
 
 export const setLotFreezing = async ({
@@ -25,15 +27,20 @@ export const setLotFreezing = async ({
   action,
   freezeDays,
   thawDays,
+  units = lot.units,
 }: SetLotFreezingParams) => {
   requireOnline();
-  const { data, error } = await supabase.rpc("set_lot_freezing", {
+  const args = {
     p_lot_id: lot.id,
     p_action: action,
     p_expected_updated_at: lot.updated_at,
     p_freeze_days: freezingDurationSchema.parse(freezeDays),
     p_thaw_days: freezingDurationSchema.parse(thawDays),
-  });
+  };
+  const { data, error } =
+    units === lot.units
+      ? await supabase.rpc("set_lot_freezing", args)
+      : await supabase.rpc("set_partial_lot_freezing", { ...args, p_units: units });
   if (error?.code === "40001") throw new ConcurrentUpdateError();
   if (error) throw error;
   return data;
@@ -58,9 +65,15 @@ export const useFreezingEvents = (lotId?: string, enabled = true) =>
     enabled,
   });
 
-/** Count recorded food lots, never thaw events or repeated freezes. */
-export const countRescuedLots = (events: Pick<FreezingEvent, "lot_id" | "action">[]): number =>
-  new Set(events.filter((event) => event.action === "frozen").map((event) => event.lot_id)).size;
+/** Count purchased food lots, never thaw events, repeated freezes or parts of a split lot. */
+export const countRescuedLots = (
+  events: Pick<FreezingEvent, "lot_id" | "origin_lot_id" | "action">[],
+): number =>
+  new Set(
+    events
+      .filter((event) => event.action === "frozen")
+      .map((event) => event.origin_lot_id ?? event.lot_id),
+  ).size;
 
 export const useSetLotFreezing = () => {
   const qc = useQueryClient();

@@ -430,6 +430,9 @@ export interface ExportConsumptionLogInput {
 }
 
 export interface ExportPurchaseLotInput {
+  id: string;
+  /** 冷凍・解凍で分けたロットの、元の購入ロット (#1447)。 */
+  origin_lot_id: string | null;
   item_id: string;
   purchased_units: number;
   purchase_date: string | null;
@@ -473,13 +476,24 @@ export const buildConsumptionHistoryRows = (
     };
   });
 
+/** 冷凍・解凍で分けたロットを1回の購入に戻す。分けた後に購入日や店舗を編集した分は別の行に残す (#1447)。 */
+const mergeSplitLots = (lots: ExportPurchaseLotInput[]): ExportPurchaseLotInput[] => {
+  const merged = new Map<string, ExportPurchaseLotInput>();
+  for (const lot of lots) {
+    const key = JSON.stringify([lot.origin_lot_id ?? lot.id, lot.purchase_date, lot.store_name]);
+    const purchased_units = (merged.get(key)?.purchased_units ?? 0) + lot.purchased_units;
+    merged.set(key, { ...lot, purchased_units });
+  }
+  return [...merged.values()];
+};
+
 /** `item_lots` の生データを購入履歴エクスポート用の行に変換する（`purchase_date` の無いロットは除外）。 */
 export const buildPurchaseHistoryRows = (
   lots: ExportPurchaseLotInput[],
   itemMap: Map<string, ExportItemLookup>,
   categoryMap: Map<string, string>,
 ): HistoryExportRow[] =>
-  lots
+  mergeSplitLots(lots)
     .filter((lot): lot is ExportPurchaseLotInput & { purchase_date: string } => !!lot.purchase_date)
     .map((lot) => {
       const item = itemMap.get(lot.item_id);

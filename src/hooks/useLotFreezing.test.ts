@@ -32,6 +32,20 @@ describe("setLotFreezing", () => {
       p_thaw_days: 1,
     });
   });
+  test("splits the lot only when some of its units are selected", async () => {
+    const pack = { ...lot, units: 6 };
+    await setLotFreezing({ lot: pack, action: "frozen", freezeDays: 14, thawDays: 1, units: 6 });
+    expect(rpc).toHaveBeenLastCalledWith("set_lot_freezing", expect.anything());
+    await setLotFreezing({ lot: pack, action: "thawed", freezeDays: 14, thawDays: 1, units: 2 });
+    expect(rpc).toHaveBeenLastCalledWith("set_partial_lot_freezing", {
+      p_lot_id: lot.id,
+      p_action: "thawed",
+      p_expected_updated_at: lot.updated_at,
+      p_freeze_days: 14,
+      p_thaw_days: 1,
+      p_units: 2,
+    });
+  });
   test("rejects invalid estimates before any database request", async () => {
     await expect(
       setLotFreezing({ lot, action: "frozen", freezeDays: 0, thawDays: 2 }),
@@ -56,10 +70,11 @@ test("rescued food counts distinct frozen lots, including previously thawed lots
   expect(countRescuedLots([])).toBe(0);
   expect(
     countRescuedLots([
-      { lot_id: "a", action: "frozen" },
-      { lot_id: "a", action: "thawed" },
-      { lot_id: "a", action: "frozen" },
-      { lot_id: "b", action: "frozen" },
+      { lot_id: "a", origin_lot_id: null, action: "frozen" },
+      { lot_id: "a", origin_lot_id: "a", action: "thawed" },
+      { lot_id: "a", origin_lot_id: "a", action: "frozen" },
+      { lot_id: "split-from-a", origin_lot_id: "a", action: "frozen" },
+      { lot_id: "b", origin_lot_id: "b", action: "frozen" },
     ]),
   ).toBe(2);
 });
