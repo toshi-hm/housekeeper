@@ -172,4 +172,34 @@ describe("importItems", () => {
     expect(lotReadMock).toHaveBeenCalledTimes(2);
     expect(updatedItemIds).toEqual(["item-2"]);
   });
+
+  test("warranty_until と purchased_units を追加・上書きの両方で RPC に渡す (#1435)", async () => {
+    const newFormatItem = makeImportItem({
+      barcode: "4901435000001",
+      warranty_until: "2028-03-31",
+      lots: [
+        {
+          units: 2,
+          purchased_units: 10,
+          opened_remaining: null,
+          unit_price: 5000,
+          purchase_date: "2026-04-01",
+          expiry_date: null,
+        },
+      ],
+    });
+
+    await importItems({ items: [newFormatItem], duplicateStrategy: "skip" });
+    await importItems({ items: [newFormatItem], duplicateStrategy: "overwrite" });
+
+    expect(rpcMock).toHaveBeenCalledTimes(2);
+    expect(rpcMock.mock.calls[0]).toEqual([
+      "import_items_batch",
+      { p_items: [newFormatItem], p_duplicate_strategy: "skip" },
+    ]);
+    expect(rpcMock.mock.calls[1]).toEqual([
+      "import_items_batch",
+      { p_items: [newFormatItem], p_duplicate_strategy: "overwrite" },
+    ]);
+  });
 });

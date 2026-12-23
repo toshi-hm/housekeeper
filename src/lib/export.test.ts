@@ -373,6 +373,92 @@ describe("jsonToItems", () => {
     expect(result[0]?.lots[0]?.opened_at).toBe("2026-07-10T00:00:00Z");
   });
 
+  test("parses warranty_until and purchased_units in new v2 backups (#1435)", () => {
+    const payload = {
+      exported_at: "2026-12-23T00:00:00Z",
+      version: 2,
+      items: [
+        {
+          name: "電気ケトル",
+          barcode: "4901435000001",
+          content_amount: 1,
+          content_unit: "台",
+          expiry_type: null,
+          warranty_until: "2028-03-31",
+          item_type: "daily_goods",
+          notes: null,
+          minimum_stock: null,
+          auto_reorder: false,
+          reorder_threshold: null,
+          lots: [
+            {
+              units: 2,
+              purchased_units: 10,
+              opened_remaining: null,
+              unit_price: 5000,
+              purchase_date: "2026-04-01",
+              expiry_date: null,
+              store_name: null,
+              opened_at: null,
+            },
+          ],
+        },
+      ],
+    };
+
+    const result = jsonToItems(JSON.stringify(payload));
+    expect(result[0]?.warranty_until).toBe("2028-03-31");
+    expect(result[0]?.lots[0]?.units).toBe(2);
+    expect(result[0]?.lots[0]?.purchased_units).toBe(10);
+  });
+
+  test("keeps warranty_until and purchased_units undefined for legacy v2 backups without those keys (#1435)", () => {
+    const payload = {
+      exported_at: "2026-10-01T00:00:00Z",
+      version: 2,
+      items: [
+        {
+          name: "電気ケトル",
+          barcode: "4901435000001",
+          content_amount: 1,
+          content_unit: "台",
+          lots: [{ units: 2 }],
+        },
+      ],
+    };
+
+    const result = jsonToItems(JSON.stringify(payload));
+    expect(result[0]?.warranty_until).toBeUndefined();
+    expect(result[0]?.lots[0]?.purchased_units).toBeUndefined();
+  });
+
+  test("rejects negative purchased_units, purchased_units < units, and invalid warranty_until (#1435)", () => {
+    const makePayload = (
+      itemOverrides: Record<string, unknown>,
+      lotOverrides: Record<string, unknown>,
+    ) =>
+      JSON.stringify({
+        exported_at: "2026-12-23T00:00:00Z",
+        version: 2,
+        items: [
+          {
+            name: "電気ケトル",
+            content_amount: 1,
+            content_unit: "台",
+            ...itemOverrides,
+            lots: [{ units: 3, ...lotOverrides }],
+          },
+        ],
+      });
+
+    expect(() => jsonToItems(makePayload({}, { purchased_units: -1 }))).toThrow(ImportParseError);
+    expect(() => jsonToItems(makePayload({}, { purchased_units: 2 }))).toThrow(ImportParseError);
+    expect(() => jsonToItems(makePayload({}, { purchased_units: 3.5 }))).toThrow(ImportParseError);
+    expect(() => jsonToItems(makePayload({ warranty_until: "2028/03/31" }, {}))).toThrow(
+      ImportParseError,
+    );
+  });
+
   test("reads an old v1 (aggregate-only) backup, synthesizing a single lot", () => {
     const payload = {
       exported_at: "2026-07-19T00:00:00Z",
@@ -400,6 +486,7 @@ describe("jsonToItems", () => {
         content_amount: 1000,
         content_unit: "mL",
         expiry_type: undefined,
+        warranty_until: undefined,
         item_type: undefined,
         notes: null,
         minimum_stock: null,
