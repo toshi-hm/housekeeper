@@ -877,6 +877,14 @@ DB trigger で path spoofing と `user_id` の変更を拒否する。旧 prefix
 - 未適用 migration に `DROP ...` / `TRUNCATE` / `DELETE FROM` / `ALTER TABLE ... DROP|RENAME|TYPE` など既知の
   破壊的SQLが含まれると自動配備を止める。内容をレビューしたうえで、`main` から
   workflow_dispatch を実行し `allow_destructive` を有効にした場合のみ続行する
+- PR の CI（`Destructive Migration Check`）も同じ検査（`scripts/find-destructive-migrations.sh`）を行い、
+  該当すると「マージ後に手動実行が必要」と PR にコメントする（警告のみで、CI は失敗しない）
+- マイグレーションのジョブの後に、同じ実行の中で Edge Function のデプロイ
+  （`deploy-edge-functions.yml`）が続く。未適用の migration が残っている間はデプロイしない。
+  対象は最後に成功したデプロイのコミット（GitHub Deployments の `edge-functions-production`）からの
+  差分で、記録が無ければ全 Function。デプロイ前に Edge Function のテストを実行する（#1440, #1441）
+- フロントエンドは Cloudflare Workers Builds が `main` への push で独立にデプロイするため、
+  上記の順序は保証されない。列の追加に依存する変更は、migration を先にマージして適用する
 - `production-migrations` GitHub Environment にRequired reviewersを設定すると、
   SQLパターン検査を通過した配備にも人の承認を必須にできる
 - 配備後に `bun run gen:types` を実行する。生成結果がコミット済み型と異なる場合は

@@ -82,6 +82,58 @@ jobs:
           header: coverage-report
           message: ${{ steps.parse.outputs.comment }}
 
+  # #1441: 本番デプロイと同じ検査を PR でも行い、マージ後に手動実行が要ることを知らせる。
+  # 破壊的 SQL は意図したものでもありうるため、検出しても失敗にはしない。
+  migration-screen:
+    name: Destructive Migration Check
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.db == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Screen migrations in this PR for destructive SQL
+        id: screen
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          flagged=$(git diff -z --name-only --diff-filter=d "origin/$BASE_REF...HEAD" -- 'supabase/migrations/*.sql' \
+            | xargs -0 -r bash scripts/find-destructive-migrations.sh)
+          if [ -z "$flagged" ]; then
+            echo "No destructive SQL detected."
+            exit 0
+          fi
+          while IFS= read -r file; do
+            echo "::warning file=$file::Destructive SQL detected. After merging, the production deploy must be run manually with allow_destructive=true."
+          done <<< "$flagged"
+          {
+            echo "flagged<<FLAGGED_EOF"
+            sed 's/.*/- `&`/' <<< "$flagged"
+            echo "FLAGGED_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Post, update or remove the comment
+        uses: marocchino/sticky-pull-request-comment@v3
+        with:
+          header: destructive-migration
+          delete: ${{ steps.screen.outputs.flagged == '' }}
+          message: |
+            ## ⚠️ マージ後に手動実行が必要です
+
+            次のマイグレーションが破壊的 SQL の検査に該当します。
+
+            ${{ steps.screen.outputs.flagged }}
+
+            マージしても自動では本番に適用されません。適用するまで、後続のマイグレーションと Edge Function のデプロイも止まります。
+            SQL をレビューしたうえで、Actions の **Deploy Supabase database migrations** を `main` から `allow_destructive` を有効にして実行してください。
+
   audit:
     needs: changes
     if: ${{ needs.changes.outputs.deps == 'true' }}
