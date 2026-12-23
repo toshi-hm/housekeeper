@@ -22,10 +22,10 @@ const PasswordStrength = ({ password }: PasswordStrengthProps) => {
 
   return (
     <ul className="mt-2 space-y-0 text-xs text-muted-foreground">
-      <li className={checks.length ? "text-green-600" : "text-destructive"}>
+      <li className={checks.length ? "text-green-700 dark:text-green-400" : "text-destructive"}>
         {checks.length ? "✓" : "✗"} {t("passwordMinLength")}
       </li>
-      <li className={typeCount >= 3 ? "text-green-600" : "text-destructive"}>
+      <li className={typeCount >= 3 ? "text-green-700 dark:text-green-400" : "text-destructive"}>
         {typeCount >= 3 ? "✓" : "✗"} {t("passwordComplexity", { count: typeCount })}
       </li>
     </ul>

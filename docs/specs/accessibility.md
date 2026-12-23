@@ -197,11 +197,12 @@ issues:
   to CI because `components-molecules-confirmdialog--default` is listed in
   `.storybook/a11y-baseline.ts` and so skipped there entirely. Fixed by
   darkening `--destructive` in `src/index.css` (now ~5.78:1). The baseline
-  entries for `confirmdialog--default` and other stories sharing this
-  destructive-button styling were left as-is rather than pruned blind — per
-  `.storybook/a11y-baseline.ts`'s own doc comment, confirming a story is now
-  fully clean needs an actual `test-storybook` CI run, not a guess; a
-  good follow-up once #754 lands.
+  entries for the stories sharing this styling were removed in #1446.
+- **色トークンの使い分け（#1446）。** `--warning` / `--destructive` は背景用、
+  `--warning-text` / `--destructive-text` は文字用。`text-warning` /
+  `text-destructive` は `src/index.css` の `--text-color-*` で自動的に文字用の色に
+  なるので、呼び出し側で色を選び直さない。両テーマの 4.5:1 以上は
+  `src/test/contrast.test.ts` で固定している。`dark:` は `.dark` クラスに連動する。
 - **The a11y CI baseline may still hide real violations.** Stories listed in
   `.storybook/a11y-baseline.ts` are skipped entirely rather than checked
   with a relaxed rule set, so any violation on those specific stories
