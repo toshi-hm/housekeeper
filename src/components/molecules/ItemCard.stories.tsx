@@ -43,6 +43,12 @@ export const Default: Story = {
   },
 };
 
+export const Frozen: Story = {
+  args: {
+    item: { ...baseItem, name: "Frozen bread", expiry_date: "2099-12-31", frozen_lot_count: 1 },
+  },
+};
+
 export const ExpiringSoon: Story = {
   args: {
     item: {

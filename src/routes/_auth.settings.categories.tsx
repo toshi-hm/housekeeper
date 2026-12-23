@@ -11,6 +11,7 @@ import { MasterDataIcon } from "@/components/atoms/MasterDataIcon";
 import { Spinner } from "@/components/atoms/Spinner";
 import { UsageCountBadge } from "@/components/atoms/UsageCountBadge";
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
+import { FreezingDurationFields } from "@/components/molecules/FreezingDurationFields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -25,7 +26,7 @@ import {
 } from "@/hooks/useMasterData";
 import { itemTypeLabelKey } from "@/lib/itemType";
 import { useToast } from "@/lib/toast-context";
-import { DEFAULT_ITEM_TYPE, type ItemType } from "@/types/item";
+import { areFreezingDurationsValid, DEFAULT_ITEM_TYPE, type ItemType } from "@/types/item";
 
 const DEFAULT_COLOR = "#6b7280";
 
@@ -46,6 +47,8 @@ export const CategoriesPage = () => {
   const reorderCategories = useReorderCategories();
   const { toast } = useToast();
 
+  const [newFreezing, setNewFreezing] = useState({ freezeDays: "30", thawDays: "2" });
+  const [editFreezing, setEditFreezing] = useState({ freezeDays: "30", thawDays: "2" });
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<string | null>(null);
   const [newIcon, setNewIcon] = useState<string | null>(null);
@@ -111,7 +114,7 @@ export const CategoriesPage = () => {
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
-    if (newDaysError) return;
+    if (newDaysError || !areFreezingDurationsValid(newFreezing)) return;
     try {
       await createCategory.mutateAsync({
         name: newName.trim(),
@@ -119,8 +122,13 @@ export const CategoriesPage = () => {
         icon: newIcon,
         daysUseAfterOpening: newDaysUseAfterOpening,
         kind: newKind,
+        freezing: {
+          freeze_days: Number(newFreezing.freezeDays),
+          thaw_days: Number(newFreezing.thawDays),
+        },
       });
       setNewName("");
+      setNewFreezing({ freezeDays: "30", thawDays: "2" });
       setNewColor(null);
       setNewIcon(null);
       setNewDaysUseAfterOpening(null);
@@ -134,7 +142,7 @@ export const CategoriesPage = () => {
 
   const handleUpdate = async () => {
     if (!editId || !editName.trim()) return;
-    if (editDaysError) return;
+    if (editDaysError || !areFreezingDurationsValid(editFreezing)) return;
     try {
       await updateCategory.mutateAsync({
         id: editId,
@@ -143,6 +151,10 @@ export const CategoriesPage = () => {
         icon: editIcon,
         daysUseAfterOpening: editDaysUseAfterOpening,
         kind: editKind,
+        freezing: {
+          freeze_days: Number(editFreezing.freezeDays),
+          thaw_days: Number(editFreezing.thawDays),
+        },
       });
       setEditId(null);
       resetEditKindImpact();
@@ -242,6 +254,11 @@ export const CategoriesPage = () => {
             <Plus className="h-4 w-4" />
           </Button>
         </div>
+        <FreezingDurationFields
+          values={newFreezing}
+          onChange={setNewFreezing}
+          disabled={createCategory.isPending}
+        />
         <ColorPicker value={newColor} onChange={setNewColor} />
         <IconPicker value={newIcon} onChange={setNewIcon} />
         <div className="space-y-2">
@@ -338,6 +355,11 @@ export const CategoriesPage = () => {
                       {tc("cancel")}
                     </Button>
                   </div>
+                  <FreezingDurationFields
+                    values={editFreezing}
+                    onChange={setEditFreezing}
+                    disabled={updateCategory.isPending}
+                  />
                   <ColorPicker value={editColor} onChange={setEditColor} />
                   <IconPicker value={editIcon} onChange={setEditIcon} />
                   <div className="space-y-2">
@@ -450,6 +472,10 @@ export const CategoriesPage = () => {
                     aria-label={tc("edit")}
                     onClick={() => {
                       setEditId(c.id);
+                      setEditFreezing({
+                        freezeDays: String(c.freeze_days ?? 30),
+                        thawDays: String(c.thaw_days ?? 2),
+                      });
                       setEditName(c.name);
                       setEditColor(c.color ?? null);
                       setEditIcon(c.icon ?? null);

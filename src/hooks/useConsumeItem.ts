@@ -91,7 +91,7 @@ export const consumeItem = async ({
     .from("item_lots")
     .select("*")
     .eq("item_id", item.id)
-    .order("expiry_date", { ascending: true, nullsFirst: false })
+    .order("effective_expiry_date", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: true });
   if (lotsError) throw lotsError;
 

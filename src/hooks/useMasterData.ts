@@ -8,6 +8,7 @@ import { useToast } from "@/lib/toast-context";
 import {
   type Category,
   DEFAULT_ITEM_TYPE,
+  freezingDurationSchema,
   type ItemType,
   type StorageLocation,
 } from "@/types/item";
@@ -81,6 +82,7 @@ export const createCategory = async (
   icon?: string | null,
   daysUseAfterOpening?: number | null,
   kind?: ItemType,
+  freezing?: Pick<Category, "freeze_days" | "thaw_days">,
 ): Promise<Category> => {
   requireOnline();
   validateNameLength(name);
@@ -93,6 +95,14 @@ export const createCategory = async (
       color: color ?? null,
       icon: icon ?? null,
       days_use_after_opening: daysUseAfterOpening ?? null,
+      freeze_days:
+        freezing?.freeze_days === undefined
+          ? undefined
+          : freezingDurationSchema.parse(freezing.freeze_days),
+      thaw_days:
+        freezing?.thaw_days === undefined
+          ? undefined
+          : freezingDurationSchema.parse(freezing.thaw_days),
       kind: kind ?? DEFAULT_ITEM_TYPE,
       user_id: userData.user.id,
     })
@@ -112,6 +122,7 @@ export const updateCategory = async (
   icon?: string | null,
   daysUseAfterOpening?: number | null,
   kind?: ItemType,
+  freezing?: Pick<Category, "freeze_days" | "thaw_days">,
 ): Promise<Category> => {
   requireOnline();
   validateNameLength(name);
@@ -122,6 +133,14 @@ export const updateCategory = async (
       color: color ?? null,
       icon: icon ?? null,
       days_use_after_opening: daysUseAfterOpening ?? null,
+      freeze_days:
+        freezing?.freeze_days === undefined
+          ? undefined
+          : freezingDurationSchema.parse(freezing.freeze_days),
+      thaw_days:
+        freezing?.thaw_days === undefined
+          ? undefined
+          : freezingDurationSchema.parse(freezing.thaw_days),
       kind: kind ?? DEFAULT_ITEM_TYPE,
       updated_at: new Date().toISOString(),
     })
@@ -225,13 +244,15 @@ export const useCreateCategory = () => {
       icon,
       daysUseAfterOpening,
       kind,
+      freezing,
     }: {
       name: string;
       color?: string | null;
       icon?: string | null;
       daysUseAfterOpening?: number | null;
       kind?: ItemType;
-    }) => createCategory(name, color, icon, daysUseAfterOpening, kind),
+      freezing?: Pick<Category, "freeze_days" | "thaw_days">;
+    }) => createCategory(name, color, icon, daysUseAfterOpening, kind, freezing),
     onSuccess: (category) => {
       qc.setQueryData<Category[]>(CATEGORIES_KEY, (old) => {
         if (!old) return [category];
@@ -264,6 +285,7 @@ export const useUpdateCategory = () => {
       icon,
       daysUseAfterOpening,
       kind,
+      freezing,
     }: {
       id: string;
       name: string;
@@ -271,7 +293,8 @@ export const useUpdateCategory = () => {
       icon?: string | null;
       daysUseAfterOpening?: number | null;
       kind?: ItemType;
-    }) => updateCategory(id, name, color, icon, daysUseAfterOpening, kind),
+      freezing?: Pick<Category, "freeze_days" | "thaw_days">;
+    }) => updateCategory(id, name, color, icon, daysUseAfterOpening, kind, freezing),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: CATEGORIES_KEY });
     },

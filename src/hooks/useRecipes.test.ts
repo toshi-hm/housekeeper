@@ -272,6 +272,11 @@ describe("executeRecipe", () => {
     ]);
     // Blocked before ever calling consumeItem.
     expect(callLog.some((c) => c.method === "limit")).toBe(false);
+    // #1405: consumeItem と同じ実効期限順。冷凍中のロットの元の期限で並べない。
+    expect(callLog.find((c) => c.method === "order")?.args).toEqual([
+      "effective_expiry_date",
+      { ascending: true, nullsFirst: false },
+    ]);
   });
 
   test("先頭ロットが使い切り済みなら、事前チェックは次のロットの残量で判定する (#1144)", async () => {

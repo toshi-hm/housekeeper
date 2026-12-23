@@ -30,9 +30,9 @@ export const fetchFefoLotByItemId = async (
 
   const { data, error } = await supabase
     .from("item_lots")
-    .select("item_id, units, opened_remaining, expiry_date, created_at")
+    .select("item_id, units, opened_remaining, effective_expiry_date, created_at")
     .in("item_id", itemIds)
-    .order("expiry_date", { ascending: true, nullsFirst: false })
+    .order("effective_expiry_date", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: true });
   if (error) throw new Error(error.message);
 
