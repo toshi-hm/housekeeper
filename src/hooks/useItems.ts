@@ -6,6 +6,7 @@ import { createLot, LOTS_KEY, reviveSoftDeletedItem, syncItemAggregate } from "@
 import { maybeAutoReorder } from "@/lib/autoReorder";
 import { barcodeVariants } from "@/lib/barcode";
 import { upsertItemInListCache } from "@/lib/itemCache";
+import { matchesItemSearch } from "@/lib/itemSearch";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { isSchemaMismatchError } from "@/lib/supabaseErrors";
@@ -20,6 +21,9 @@ import {
 } from "@/types/item";
 
 export type { ItemFilters, ItemSortKey };
+
+/** サーバーへ送る絞り込み。検索語は `useItems` が手元で適用する。 */
+type ItemQueryFilters = Omit<ItemFilters, "search">;
 
 const ITEMS_KEY = ["items"] as const;
 
@@ -57,30 +61,11 @@ const classifyMutationError = (error: unknown): MutationErrorKind => {
   return "unknown";
 };
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-const likePatternToRegExp = (value: string) => {
-  const escaped = escapeRegExp(value);
-  const pattern = escaped.replaceAll("%", ".*").replaceAll("_", ".");
-  return new RegExp(pattern, "i");
-};
-
-const matchesSearch = (value: string | null | undefined, search: string): boolean => {
-  return likePatternToRegExp(`%${search}%`).test(value ?? "");
-};
-
-const matchesItemFilters = (item: Item, filters: ItemFilters): boolean => {
+const matchesItemFilters = (item: Item, filters: ItemQueryFilters): boolean => {
   if (item.deleted_at) return false;
   if (filters.categoryId && item.category_id !== filters.categoryId) return false;
   if (filters.storageLocationId && item.storage_location_id !== filters.storageLocationId)
     return false;
-  if (
-    filters.search &&
-    !matchesSearch(item.name, filters.search) &&
-    !matchesSearch(item.barcode, filters.search)
-  ) {
-    return false;
-  }
   return true;
 };
 
@@ -92,11 +77,6 @@ const matchesItemFilters = (item: Item, filters: ItemFilters): boolean => {
 export const escapeOrFilterValue = (value: string) =>
   value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
-export const buildNameOrBarcodeSearchFilter = (search: string): string => {
-  const escaped = escapeOrFilterValue(search);
-  return `name.ilike."%${escaped}%",barcode.ilike."%${escaped}%"`;
-};
-
 /**
  * ILIKE パターン言語のワイルドカード（`%` `_`）と、そのエスケープ文字自身（`\`）を
  * リテラル文字として扱えるようにエスケープする。ワイルドカードで囲まない
@@ -107,7 +87,7 @@ export const escapeIlikeWildcards = (value: string) =>
   value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 
 export const fetchItems = async (
-  filters: ItemFilters = {},
+  filters: ItemQueryFilters = {},
   sort: ItemSortKey = "created_at",
 ): Promise<Item[]> => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -116,9 +96,6 @@ export const fetchItems = async (
   const buildQuery = () => {
     let query = supabase.from("items").select("*").is("deleted_at", null);
 
-    if (filters.search) {
-      query = query.or(buildNameOrBarcodeSearchFilter(filters.search));
-    }
     if (filters.categoryId) {
       query = query.eq("category_id", filters.categoryId);
     }
@@ -559,8 +536,8 @@ export const applyItemToListCaches = (qc: QueryClient, item: Item) => {
 
     const filters =
       rawFilters && typeof rawFilters === "object"
-        ? (rawFilters as ItemFilters)
-        : ({} as ItemFilters);
+        ? (rawFilters as ItemQueryFilters)
+        : ({} as ItemQueryFilters);
 
     if (matchesItemFilters(item, filters)) {
       qc.setQueryData(queryKey, upsertItemInListCache(cachedItems, item, sort));
@@ -573,14 +550,21 @@ export const applyItemToListCaches = (qc: QueryClient, item: Item) => {
   }
 };
 
+/**
+ * 検索語はサーバーへ送らず、読み込んだ一覧を手元で絞り込む。ILIKE ではかなの種類や
+ * 漢字の読みを吸収できないため。入力のたびの通信もなくなる。
+ */
 export const useItems = (
-  filters: ItemFilters = {},
+  { search, ...filters }: ItemFilters = {},
   sort: ItemSortKey = "created_at",
   options?: { enabled?: boolean },
 ) =>
   useQuery({
     queryKey: [...ITEMS_KEY, filters, sort],
     queryFn: () => fetchItems(filters, sort),
+    select: search
+      ? (items: Item[]) => items.filter((item) => matchesItemSearch(item, search))
+      : undefined,
     staleTime: 30_000,
     enabled: options?.enabled,
   });

@@ -87,13 +87,13 @@ const {
   fetchItem,
   tryStackToActiveItem,
   createItem,
-  buildNameOrBarcodeSearchFilter,
   escapeOrFilterValue,
   escapeIlikeWildcards,
   bulkConsumeItems,
   bulkSoftDeleteItems,
   bulkUpdateItems,
   useBulkItemAction,
+  useItems,
   useItemsWithExpiry,
   countRecentExpiredWaste,
   deleteItemPermanently,
@@ -439,19 +439,34 @@ describe("createItem — ソフトデリート済みアイテムの復活 (#1208
   });
 });
 
-describe("buildNameOrBarcodeSearchFilter", () => {
-  test("通常の検索語はname/barcode両方のilikeパターンを生成する", () => {
-    expect(buildNameOrBarcodeSearchFilter("milk")).toBe(
-      'name.ilike."%milk%",barcode.ilike."%milk%"',
-    );
-  });
+describe("useItems の検索", () => {
+  test("かなと読みを区別せず手元で絞り込み、検索語が変わっても再取得しない", async () => {
+    responseQueues["items"] = [
+      {
+        data: [
+          makeItem({ id: "milk", name: "北海道牛乳" }),
+          makeItem({ id: "curry", name: "バーモントカレー" }),
+        ],
+        error: null,
+      },
+    ];
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result, rerender } = renderHook(({ search }) => useItems({ search }), {
+      wrapper: makeWrapper(qc),
+      initialProps: { search: "ぎゅうにゅう" as string | undefined },
+    });
+    const ids = () => result.current.data?.map((item) => item.id);
 
-  test("PostgRESTのor()予約文字(カンマ・括弧・ピリオド)を含む検索語でも壊れない (#434)", () => {
-    const filter = buildNameOrBarcodeSearchFilter("1L, 2本入り(お得)");
-    // Reserved chars are safely contained inside a quoted value, not left to break or() parsing.
-    expect(filter).toBe('name.ilike."%1L, 2本入り(お得)%",barcode.ilike."%1L, 2本入り(お得)%"');
+    await waitFor(() => expect(ids()).toEqual(["milk"]));
+    rerender({ search: "かれー" });
+    expect(ids()).toEqual(["curry"]);
+    rerender({ search: undefined });
+    expect(ids()).toEqual(["milk", "curry"]);
+    expect(callLog.filter((c) => c.table === "items" && c.method === "select")).toHaveLength(1);
   });
+});
 
+describe("escapeOrFilterValue", () => {
   test("ダブルクォートやバックスラッシュはエスケープされる", () => {
     expect(escapeOrFilterValue('a"b\\c')).toBe('a\\"b\\\\c');
   });

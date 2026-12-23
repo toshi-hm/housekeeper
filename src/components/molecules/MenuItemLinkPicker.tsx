@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useDialogA11y } from "@/hooks/useDialogA11y";
+import { matchesItemSearch } from "@/lib/itemSearch";
 import { formatMenuAmount } from "@/lib/menuFormat";
 import { cn } from "@/lib/utils";
 import { getLotRemainingAmount, type Item } from "@/types/item";
@@ -35,8 +36,6 @@ interface MenuItemLinkPickerProps {
 
 /** 表示する候補の上限（長いリストで描画が重くならないように） */
 const MAX_RESULTS = 50;
-
-const normalize = (value: string) => value.trim().toLowerCase();
 
 /** 選んだアイテムに対する「減らす量」の初期値。食材とアイテムの単位が同じなら量をそのまま使う。 */
 const initialConsumeAmount = (ingredient: MenuIngredient, item: PickerItem): string => {
@@ -82,10 +81,7 @@ const PickerBody = ({
   const [error, setError] = useState<string | null>(null);
 
   const selected = items.find((item) => item.id === selectedId) ?? null;
-  const q = normalize(query);
-  const results = (
-    q === "" ? items : items.filter((item) => normalize(item.name).includes(q))
-  ).slice(0, MAX_RESULTS);
+  const results = items.filter((item) => matchesItemSearch(item, query)).slice(0, MAX_RESULTS);
 
   const handleSelect = (item: PickerItem) => {
     setSelectedId(item.id);
