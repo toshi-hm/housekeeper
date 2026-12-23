@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
-import type { ImportItemInput } from "@/lib/export";
+import { type ImportItemInput, itemsToJSON, jsonToItems } from "@/lib/export";
+import type { Item } from "@/types/item";
 
 interface RpcResponse {
   data: unknown;
@@ -65,13 +66,41 @@ beforeEach(() => {
 // (import_items_batch) instead of looping over separate Supabase calls per
 // item — a mid-batch failure can no longer leave a partial, re-importable
 // state behind. These tests exercise the client-side result aggregation and
-// the post-commit aggregate resync, not the SQL transaction itself (that
-// isn't runnable in this sandbox — see supabase/tests/database for the RLS
-// pgTAP suite this project already uses for DB-level coverage).
+// the post-commit aggregate resync. The pgTAP suite and
+// scripts/test-backup-roundtrip.ts exercise the real database transaction in CI.
 //
 // #693: ImportItemInput carries a `lots` array (not flat units/expiry_date
 // fields) so a single item can restore multiple lots — see makeImportItem.
 describe("importItems", () => {
+  test("passes exported and parsed freezing state and origin to the RPC unchanged", async () => {
+    const lot = {
+      id: "14471447-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      origin_lot_id: "14471447-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      units: 3,
+      purchased_units: 2,
+      opened_remaining: null,
+      opened_at: null,
+      unit_price: 100,
+      purchase_date: "2026-12-15",
+      expiry_date: "2026-12-20",
+      store_name: null,
+      frozen_at: "2026-12-18T00:00:00Z",
+      thawed_at: null,
+      freeze_days: 30,
+      thaw_days: 2,
+    };
+    const item = { id: "item-1", name: "Bread", content_amount: 1, content_unit: "piece" } as Item;
+    const items = jsonToItems(itemsToJSON([item], new Map([[item.id, [lot]]])));
+    for (const duplicateStrategy of ["skip", "overwrite"] as const) {
+      await importItems({ items, duplicateStrategy });
+      expect(rpcMock.mock.lastCall).toEqual([
+        "import_items_batch",
+        { p_items: items, p_duplicate_strategy: duplicateStrategy },
+      ]);
+      expect(items[0]?.lots[0]).toEqual(lot);
+    }
+  });
+
   test("RPCの結果からcreated/updated/skippedの件数を集計する", async () => {
     rpcResponse = {
       data: [
