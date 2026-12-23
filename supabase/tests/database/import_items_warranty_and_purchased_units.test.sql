@@ -3,7 +3,7 @@
 -- normal item_lots insert/update trigger behavior unchanged.
 begin;
 
-select plan(17);
+select plan(25);
 
 insert into auth.users (id, email)
 values ('e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1', 'import-restore@example.com');
@@ -58,7 +58,7 @@ select is(
 );
 
 -- 2. Old format (overwrite): missing warranty_until key preserves existing warranty_until;
---    missing purchased_units defaults to units
+--    missing purchased_units keeps the value of the matching existing lot
 select is(
   (select action from public.import_items_batch(
     '[{
@@ -86,8 +86,8 @@ select is(
   (select l.purchased_units from public.item_lots l
     join public.items i on i.id = l.item_id
     where i.barcode = '4901435000001' and i.deleted_at is null),
-  3,
-  'old format (overwrite): defaults purchased_units to units when key is absent'
+  10,
+  'old format (overwrite): keeps purchased_units of the matching existing lot'
 );
 
 -- 3. New format (overwrite): updates warranty_until and purchased_units, and allows explicit null
@@ -167,35 +167,26 @@ select is(
   'old format (created): defaults purchased_units to units'
 );
 
--- 5. Validation errors: negative purchased_units and purchased_units < units
+-- 5. A failure anywhere in the batch rolls back earlier overwrites
 select throws_ok(
-  $$select * from public.import_items_batch(
-    '[{
-      "name": "不正な購入数量（負数）",
-      "content_amount": 1,
-      "content_unit": "個",
-      "lots": [{ "units": 1, "purchased_units": -1 }]
-    }]'::jsonb,
-    'skip'
-  )$$,
-  '22023',
+  format($$select * from public.import_items_batch(
+    '[{"name": "上書き", "barcode": "4901435000001", "content_amount": 1, "content_unit": "台",
+       "lots": [{ "units": 0, "purchased_units": 0 }]},
+      {"name": "不正", "content_amount": 1, "content_unit": "個",
+       "lots": [{ "units": 1, "purchased_units": %s }]}]'::jsonb,
+    'overwrite'
+  )$$, bad.value),
+  bad.code,
   null,
-  'rejects negative purchased_units'
-);
+  'rejects purchased_units ' || bad.value
+)
+from (values ('-1', '23514'), ('1.5', '22P02'), ('"abc"', '22P02')) as bad(value, code);
 
-select throws_ok(
-  $$select * from public.import_items_batch(
-    '[{
-      "name": "不正な購入数量（残量未満）",
-      "content_amount": 1,
-      "content_unit": "個",
-      "lots": [{ "units": 5, "purchased_units": 3 }]
-    }]'::jsonb,
-    'skip'
-  )$$,
-  '22023',
-  null,
-  'rejects purchased_units smaller than units'
+select results_eq(
+  $$select i.name, l.units, l.purchased_units from public.item_lots l
+    join public.items i on i.id = l.item_id where i.barcode = '4901435000001'$$,
+  $$values ('電気ケトル（保証期限クリア）'::text, 1, 6)$$,
+  'a failed batch leaves the existing item and lots untouched'
 );
 
 -- 6. Normal lot INSERT/UPDATE trigger behavior is unchanged outside import_items_batch
@@ -226,6 +217,100 @@ select is(
       and units = 2),
   2,
   'normal update trigger still preserves original purchased_units'
+);
+
+-- 7. Export-shaped round trip after stock changes: 10 bought / 2 left, and 2 bought / raised to 5
+select * from public.import_items_batch(
+  '[{"name": "往復", "barcode": "4901435000003", "content_amount": 1, "content_unit": "個",
+     "warranty_until": "2028-03-31",
+     "lots": [{ "units": 10, "unit_price": 100, "purchase_date": "2026-04-01", "store_name": "A" },
+              { "units": 2, "unit_price": 200, "purchase_date": "2026-05-01", "store_name": "B" }]}]'::jsonb,
+  'skip'
+);
+update public.item_lots l set units = case l.unit_price when 100 then 2 else 5 end
+from public.items i where i.id = l.item_id and i.barcode = '4901435000003';
+
+create temp table backup as
+select jsonb_build_array(jsonb_build_object(
+  'name', i.name, 'barcode', i.barcode, 'content_amount', i.content_amount,
+  'content_unit', i.content_unit, 'warranty_until', i.warranty_until,
+  'lots', (select jsonb_agg(jsonb_build_object(
+    'units', l.units, 'purchased_units', l.purchased_units, 'unit_price', l.unit_price,
+    'purchase_date', l.purchase_date, 'expiry_date', l.expiry_date, 'store_name', l.store_name
+  ) order by l.unit_price) from public.item_lots l where l.item_id = i.id)
+)) as items
+from public.items i where i.barcode = '4901435000003';
+
+select * from public.import_items_batch((select items from backup), 'overwrite');
+select results_eq(
+  $$select l.units, l.purchased_units, i.warranty_until from public.item_lots l
+    join public.items i on i.id = l.item_id where i.barcode = '4901435000003' order by l.unit_price$$,
+  $$values (2, 10, '2028-03-31'::date), (5, 2, '2028-03-31'::date)$$,
+  'overwrite round trip keeps purchased_units, even when units was raised above it'
+);
+
+select * from public.import_items_batch((select items from backup), 'duplicate');
+select results_eq(
+  $$select l.units, l.purchased_units, count(*)::int from public.item_lots l
+    join public.items i on i.id = l.item_id where i.barcode = '4901435000003'
+    group by 1, 2 order by 1$$,
+  $$values (2, 10, 2), (5, 2, 2)$$,
+  'duplicate round trip restores purchased_units on the new item'
+);
+
+-- 8. Legacy lots: identical purchases are paired one-to-one, unmatched lots fall back to units
+select * from public.import_items_batch(
+  '[{"name": "同一ロット", "barcode": "4901435000004", "content_amount": 1, "content_unit": "個",
+     "lots": [{ "units": 1, "purchased_units": 8, "unit_price": 100 }]}]'::jsonb,
+  'skip'
+);
+select * from public.import_items_batch(
+  '[{"name": "同一ロット", "barcode": "4901435000004", "content_amount": 1, "content_unit": "個",
+     "lots": [{ "units": 1, "unit_price": 100 }, { "units": 3, "unit_price": 100 },
+              { "units": 4, "unit_price": 999 }]}]'::jsonb,
+  'overwrite'
+);
+select results_eq(
+  $$select l.units, l.purchased_units from public.item_lots l
+    join public.items i on i.id = l.item_id where i.barcode = '4901435000004' order by l.units$$,
+  $$values (1, 8), (3, 3), (4, 4)$$,
+  'legacy overwrite reuses each existing lot once and otherwise defaults to units'
+);
+
+-- 9. Overwrite never touches another household's item with the same barcode
+reset role;
+insert into auth.users (id, email)
+values ('e2e2e2e2-e2e2-e2e2-e2e2-e2e2e2e2e2e2', 'import-restore-other@example.com');
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', 'e2e2e2e2-e2e2-e2e2-e2e2-e2e2e2e2e2e2', 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+select is(
+  (select action from public.import_items_batch(
+    '[{"name": "他世帯", "barcode": "4901435000001", "content_amount": 1, "content_unit": "個",
+       "lots": [{ "units": 7 }]}]'::jsonb,
+    'overwrite'
+  )),
+  'created',
+  'overwrite ignores another household''s item with the same barcode'
+);
+
+reset role;
+select results_eq(
+  $$select l.units, l.purchased_units from public.item_lots l
+    join public.items i on i.id = l.item_id
+    where i.barcode = '4901435000001' and i.user_id = 'e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1'$$,
+  $$values (1, 6)$$,
+  'the other household keeps its lots'
+);
+
+select is(
+  has_function_privilege('anon', 'public.import_items_batch(jsonb, text)', 'execute'),
+  false,
+  'anon cannot execute import_items_batch'
 );
 
 select * from finish();

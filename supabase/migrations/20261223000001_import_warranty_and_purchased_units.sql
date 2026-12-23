@@ -1,18 +1,11 @@
--- #1435: JSON バックアップ復元時に warranty_until と purchased_units を復元する。
+-- #1435: JSON バックアップの復元で warranty_until と purchased_units を戻す。
+-- import_items_batch のそれ以外の動作は 20261005000002 から変えていない。
 --
--- 1. preserve_item_lot_purchased_units():
---    通常のロット追加（クライアントからの直接 INSERT 等）では従来どおり
---    new.purchased_units := new.units を強制し、UPDATE でも旧値を維持する。
---    import_items_batch のトランザクション内でのみ設定するローカル GUC
---    (housekeeper.allow_purchased_units_restore = 'on') が有効な場合だけ、
---    検証済みの purchased_units（>= 0 かつ >= units）をそのまま保持する。
--- 2. import_items_batch():
---    - items.warranty_until を新規作成・上書きの両方で反映する。
---      キーが無い古いバックアップの上書きでは既存の warranty_until を維持する。
---    - item_lots.purchased_units を新規作成・上書きの両方で復元する。
---      キーが無い古いバックアップでは units と同値にする。
---    - 負の units / purchased_units、および purchased_units < units を拒否する。
---    - 冷凍状態の復元は対象外。
+-- purchased_units は import_items_batch の実行中（トランザクションローカルの設定が
+-- 'on' の間）だけ指定値を受け入れる。通常の INSERT では units に固定し、UPDATE では
+-- 変更させない。負数は item_lots_purchased_units_check が拒否する。残量を編集で増やした
+-- ロットは purchased_units < units になり得るため、そのまま復元する。
+-- 冷凍状態の復元は対象外。
 
 create or replace function public.preserve_item_lot_purchased_units()
 returns trigger
@@ -21,13 +14,8 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'INSERT' then
-    if current_setting('housekeeper.allow_purchased_units_restore', true) = 'on'
-       and new.purchased_units is not null then
-      if new.purchased_units < 0 or new.purchased_units < new.units then
-        raise exception 'purchased_units must be >= units and >= 0'
-          using errcode = '22023';
-      end if;
-    else
+    if new.purchased_units is null
+       or current_setting('housekeeper.allow_purchased_units_restore', true) is distinct from 'on' then
       new.purchased_units := new.units;
     end if;
   else
@@ -50,7 +38,8 @@ declare
   v_existing_id uuid;
   v_new_item_id uuid;
   v_store_name text;
-  v_units int;
+  v_old_lots jsonb;
+  v_old_lot_index int;
   v_purchased_units int;
   v_household_id uuid := private.current_household_id();
 begin
@@ -85,35 +74,42 @@ begin
     if v_existing_id is not null and p_duplicate_strategy = 'overwrite' then
       -- 数量・期限・開封残量はロット単位で管理されているため、items 行を
       -- 直接上書きするのではなく既存ロットを入れ替えてから反映する。
+      select coalesce(jsonb_agg(to_jsonb(l) order by l.created_at, l.id), '[]'::jsonb)
+      into v_old_lots
+      from item_lots l
+      where l.item_id = v_existing_id;
+
       delete from item_lots
       where item_lots.item_id = v_existing_id;
 
       for v_lot in select * from jsonb_array_elements(v_item -> 'lots')
       loop
-        v_units := (v_lot ->> 'units')::int;
-        if v_units is null or v_units < 0 then
-          raise exception 'invalid units: %', v_units using errcode = '22023';
-        end if;
-
-        if v_lot ? 'purchased_units' and v_lot ->> 'purchased_units' is not null then
-          v_purchased_units := (v_lot ->> 'purchased_units')::int;
-          if v_purchased_units < 0 or v_purchased_units < v_units then
-            raise exception 'invalid purchased_units: % (units: %)', v_purchased_units, v_units
-              using errcode = '22023';
-          end if;
-        else
-          v_purchased_units := v_units;
-        end if;
-
         v_store_name := nullif(trim(v_lot ->> 'store_name'), '');
+        v_purchased_units := (v_lot ->> 'purchased_units')::int;
+        if v_purchased_units is null then
+          -- purchased_units を持たない古いバックアップ: 同じ購入とみなせる既存ロットの値を
+          -- 引き継ぐ。1つの既存ロットは1回だけ使い、無ければトリガーが units を入れる。
+          select (o.lot ->> 'purchased_units')::int, o.position::int - 1
+          into v_purchased_units, v_old_lot_index
+          from jsonb_array_elements(v_old_lots) with ordinality as o(lot, position)
+          where (o.lot ->> 'unit_price')::int is not distinct from (v_lot ->> 'unit_price')::int
+            and (o.lot ->> 'purchase_date')::date is not distinct from (v_lot ->> 'purchase_date')::date
+            and (o.lot ->> 'expiry_date')::date is not distinct from (v_lot ->> 'expiry_date')::date
+            and (not v_lot ? 'store_name' or o.lot ->> 'store_name' is not distinct from v_store_name)
+          order by o.position
+          limit 1;
+          if found then
+            v_old_lots := v_old_lots - v_old_lot_index;
+          end if;
+        end if;
         insert into item_lots (
-          user_id, item_id, units, purchased_units, opened_remaining, unit_price,
-          purchase_date, expiry_date, store_name, opened_at
+          user_id, item_id, units, purchased_units, opened_remaining, unit_price, purchase_date,
+          expiry_date, store_name, opened_at
         )
         values (
           auth.uid(),
           v_existing_id,
-          v_units,
+          (v_lot ->> 'units')::int,
           v_purchased_units,
           (v_lot ->> 'opened_remaining')::numeric,
           (v_lot ->> 'unit_price')::int,
@@ -124,11 +120,13 @@ begin
         );
       end loop;
 
-      -- item_type/warranty_until/days_use_after_opening/reorder_lead_days/pin_x/pin_y は
-      -- 後から追加した項目のため、これらのキーを持たない古い形式のバックアップを
-      -- overwrite で取り込むと、キーが存在せず NULL 評価されて既存の設定値が消えてしまう。
-      -- `?` 演算子でキーの有無を見て、キーが無ければ既存値を維持する（キーがあって
-      -- 値が null の場合は itemsToJSON の仕様通り「上書きで解除」を尊重する）。
+      -- item_type/warranty_until/days_use_after_opening/reorder_lead_days/pin_x/pin_y は今回
+      -- 追加した項目のため、これらのキーを持たない古い形式のバックアップ
+      -- （このマイグレーション以前にエクスポートされた JSON）を overwrite で
+      -- 取り込むと、キーが存在せず NULL 評価されて既存の設定値が消えてしまう。
+      -- `?` 演算子でキーの有無を見て、キーが無ければ既存値を維持する（キーが
+      -- あって値が null の場合は itemsToJSON の仕様通り「上書きで解除」を
+      -- 尊重し、coalesce ではなく既存値を明示的に null にする）。
       update items
       set
         name = v_item ->> 'name',
@@ -164,9 +162,9 @@ begin
 
     -- "duplicate"（既存があっても新規として追加）または重複なし: 新規作成する。
     insert into items (
-      user_id, name, barcode, content_amount, content_unit, expiry_type, warranty_until,
-      item_type, notes, minimum_stock, auto_reorder, reorder_threshold,
-      days_use_after_opening, reorder_lead_days, pin_x, pin_y
+      user_id, name, barcode, content_amount, content_unit, expiry_type, warranty_until, item_type,
+      notes, minimum_stock, auto_reorder, reorder_threshold, days_use_after_opening,
+      reorder_lead_days, pin_x, pin_y
     )
     values (
       auth.uid(),
@@ -190,31 +188,16 @@ begin
 
     for v_lot in select * from jsonb_array_elements(v_item -> 'lots')
     loop
-      v_units := (v_lot ->> 'units')::int;
-      if v_units is null or v_units < 0 then
-        raise exception 'invalid units: %', v_units using errcode = '22023';
-      end if;
-
-      if v_lot ? 'purchased_units' and v_lot ->> 'purchased_units' is not null then
-        v_purchased_units := (v_lot ->> 'purchased_units')::int;
-        if v_purchased_units < 0 or v_purchased_units < v_units then
-          raise exception 'invalid purchased_units: % (units: %)', v_purchased_units, v_units
-            using errcode = '22023';
-        end if;
-      else
-        v_purchased_units := v_units;
-      end if;
-
       v_store_name := nullif(trim(v_lot ->> 'store_name'), '');
       insert into item_lots (
-        user_id, item_id, units, purchased_units, opened_remaining, unit_price,
-        purchase_date, expiry_date, store_name, opened_at
+        user_id, item_id, units, purchased_units, opened_remaining, unit_price, purchase_date,
+        expiry_date, store_name, opened_at
       )
       values (
         auth.uid(),
         v_new_item_id,
-        v_units,
-        v_purchased_units,
+        (v_lot ->> 'units')::int,
+        (v_lot ->> 'purchased_units')::int,
         (v_lot ->> 'opened_remaining')::numeric,
         (v_lot ->> 'unit_price')::int,
         (v_lot ->> 'purchase_date')::date,

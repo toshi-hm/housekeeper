@@ -460,7 +460,7 @@ describe("jsonToItems", () => {
     expect(result[0]?.lots[0]?.purchased_units).toBeUndefined();
   });
 
-  test("rejects negative purchased_units, purchased_units < units, and invalid warranty_until (#1435)", () => {
+  test("rejects negative or non-integer purchased_units and invalid warranty_until (#1435)", () => {
     const makePayload = (
       itemOverrides: Record<string, unknown>,
       lotOverrides: Record<string, unknown>,
@@ -480,7 +480,11 @@ describe("jsonToItems", () => {
       });
 
     expect(() => jsonToItems(makePayload({}, { purchased_units: -1 }))).toThrow(ImportParseError);
-    expect(() => jsonToItems(makePayload({}, { purchased_units: 2 }))).toThrow(ImportParseError);
+    expect(() => jsonToItems(makePayload({}, { purchased_units: "3" }))).toThrow(ImportParseError);
+    // 残量を編集で増やしたロット（purchased_units < units）は正規の状態なので復元できる
+    expect(jsonToItems(makePayload({}, { purchased_units: 2 }))[0]?.lots[0]?.purchased_units).toBe(
+      2,
+    );
     expect(() => jsonToItems(makePayload({}, { purchased_units: 3.5 }))).toThrow(ImportParseError);
     expect(() => jsonToItems(makePayload({ warranty_until: "2028/03/31" }, {}))).toThrow(
       ImportParseError,
