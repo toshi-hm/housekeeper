@@ -1835,10 +1835,7 @@ export interface Database {
         Returns: undefined;
       };
       rename_household: { Args: { p_name: string }; Returns: undefined };
-      restore_shopping_item: {
-        Args: { p_id: string };
-        Returns: undefined;
-      };
+      restore_shopping_item: { Args: { p_id: string }; Returns: undefined };
       save_recipe: {
         Args: { p_id: string | null; p_items: Json; p_name: string };
         Returns: string;
