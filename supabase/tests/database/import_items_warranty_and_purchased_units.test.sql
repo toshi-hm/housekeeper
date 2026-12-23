@@ -42,7 +42,7 @@ select is(
 );
 
 select is(
-  (select units from public.item_lots l
+  (select l.units from public.item_lots l
     join public.items i on i.id = l.item_id
     where i.barcode = '4901435000001' and i.deleted_at is null),
   2,
@@ -50,7 +50,7 @@ select is(
 );
 
 select is(
-  (select purchased_units from public.item_lots l
+  (select l.purchased_units from public.item_lots l
     join public.items i on i.id = l.item_id
     where i.barcode = '4901435000001' and i.deleted_at is null),
   10,
@@ -83,7 +83,7 @@ select is(
 );
 
 select is(
-  (select purchased_units from public.item_lots l
+  (select l.purchased_units from public.item_lots l
     join public.items i on i.id = l.item_id
     where i.barcode = '4901435000001' and i.deleted_at is null),
   3,
@@ -116,7 +116,7 @@ select is(
 );
 
 select is(
-  (select purchased_units from public.item_lots l
+  (select l.purchased_units from public.item_lots l
     join public.items i on i.id = l.item_id
     where i.barcode = '4901435000001' and i.deleted_at is null),
   6,
@@ -149,7 +149,7 @@ select is(
 
 -- 4. Old format (add / created): missing keys default to null / units
 select is(
-  (select purchased_units from public.item_lots l
+  (select l.purchased_units from public.item_lots l
     join public.items i on i.id = l.item_id
     where i.id = (
       select item_id from public.import_items_batch(
