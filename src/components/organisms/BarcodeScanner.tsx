@@ -269,11 +269,7 @@ export const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
                       <Button onClick={handleRetry} variant="outline">
                         {t("scannerRetry")}
                       </Button>
-                      <Button
-                        onClick={() => setShowManual(true)}
-                        variant="outline"
-                        className="text-black"
-                      >
+                      <Button onClick={() => setShowManual(true)} variant="outline">
                         {t("scannerManualInput")}
                       </Button>
                       <Button onClick={onClose} variant="ghost" className="text-white">
@@ -296,7 +292,7 @@ export const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
                 value={manualValue}
                 onChange={(e) => setManualValue(e.target.value)}
                 placeholder={t("scannerManualPlaceholder")}
-                className="bg-white/10 text-white placeholder:text-white/40"
+                className="bg-white/10 text-white placeholder:text-white/70"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleManualSubmit();
                 }}

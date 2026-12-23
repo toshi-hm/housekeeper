@@ -56,7 +56,7 @@ export const ItemListRow = ({
           !isEmpty &&
           "border-yellow-400 bg-yellow-50/50 dark:bg-yellow-950/30",
         expiryStatus === "expired" && !isEmpty && "border-red-400 bg-red-50/50 dark:bg-red-950/30",
-        isEmpty && "opacity-50",
+        isEmpty && "border-dashed",
         selectionMode && isSelected && "border-primary bg-primary/5 ring-2 ring-primary",
       )}
     >
@@ -72,7 +72,14 @@ export const ItemListRow = ({
           {isSelected && <Check className="h-3 w-3" />}
         </span>
       )}
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.name}</span>
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate text-sm font-medium",
+          isEmpty && "text-muted-foreground",
+        )}
+      >
+        {item.name}
+      </span>
       <span className="shrink-0 text-xs text-muted-foreground">
         {isEmpty
           ? t("emptyStock")

@@ -67,7 +67,7 @@ export const ExpiryRecipeSuggestions = ({
               <span className="line-clamp-2 font-medium text-emerald-900 dark:text-emerald-100">
                 {recipe.title}
               </span>
-              <span className="mt-2 flex items-center gap-0 text-emerald-600 dark:text-emerald-300">
+              <span className="mt-2 flex items-center gap-0 text-emerald-700 dark:text-emerald-300">
                 <ExternalLink className="h-3 w-3 shrink-0" />
                 {t("recipeSuggestionsExternalLink")}
               </span>

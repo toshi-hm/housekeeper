@@ -172,7 +172,10 @@ export const ShoppingRow = ({
 
   const row = (
     <div
-      className={`flex items-center gap-4 rounded-lg border p-4 ${isPurchased ? "opacity-60" : ""}`}
+      className={cn(
+        "flex items-center gap-4 rounded-lg border p-4",
+        isPurchased && "border-dashed",
+      )}
     >
       {onToggleCartCheck && (
         // #980の44pxタップターゲット規約: チェックボックス自体を44x44まで
@@ -194,13 +197,17 @@ export const ShoppingRow = ({
         </label>
       )}
       {isPurchased ? (
-        <CheckCircle2 className="h-5 w-5 shrink-0 text-green-500" />
+        <CheckCircle2 className="h-5 w-5 shrink-0 text-green-700 dark:text-green-400" />
       ) : (
         <ShoppingCart className="h-5 w-5 shrink-0 text-muted-foreground" />
       )}
       <div className="min-w-0 flex-1">
         <p
-          className={`flex items-center gap-2 font-medium ${isPurchased || isCartChecked ? "line-through" : ""}`}
+          className={cn(
+            "flex items-center gap-2 font-medium",
+            (isPurchased || isCartChecked) && "line-through",
+            isPurchased && "text-muted-foreground",
+          )}
         >
           {name}
           {isAutoAdded && (

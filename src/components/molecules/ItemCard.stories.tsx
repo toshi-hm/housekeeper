@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import type { Decorator, Meta, StoryObj } from "@storybook/react";
 import { fn } from "storybook/test";
 
 import { withRouter } from "../../../.storybook/routerDecorator";
@@ -322,3 +322,11 @@ export const WithQuickMemoAndQuickConsume: Story = {
     onQuickConsume: fn(),
   },
 };
+
+const DarkSurface: Decorator = (Story) => (
+  <div className="dark bg-background p-4 text-foreground">
+    <Story />
+  </div>
+);
+
+export const EmptyStockDark: Story = { ...EmptyStock, decorators: [DarkSurface] };
