@@ -8,6 +8,18 @@
 Supabase (Postgres 15+)
 すべての書き込みはクライアントから直接（PostgREST / Supabase JS）。RLS で完全に隔離する。
 
+## 冷凍・解凍の記録（#1405）
+
+詳細は [frozen-lots.md](features/frozen-lots.md) を参照。
+
+- `categories.freeze_days` / `thaw_days`: integer NOT NULL、既定30日/2日、CHECK 1〜3650日。
+- `item_lots.frozen_at` / `thawed_at`: nullable timestamptz。解凍後も冷凍日時を保持する。
+- `item_lots.freeze_days` / `thaw_days`: nullable integer、CHECK 1〜3650日。記録時の目安日数を保持する。
+- `item_lots.effective_expiry_date`: generated date。元の `expiry_date` を残し、冷凍日時または解凍日時のUTC日付に目安日数を加える。
+- `items.frozen_lot_count`: integer NOT NULL DEFAULT 0。残量がある冷凍中ロット数。`items.expiry_date` は残量のあるロットの最短実効期限を集計する。
+- `lot_freezing_events`: UUID主キー、世帯FK（削除時CASCADE）、ロットUUID、商品名、操作種別、操作日時、元の期限、実効期限、冷凍・解凍日数。ロット削除後も履歴を残すためロットFKは持たない。世帯RLSとMFAポリシーを適用し、クライアントはSELECTだけを許可する。
+- `set_lot_freezing`: SECURITY INVOKERのRPC。RLS、残量、食料品種別、遷移、更新日時を検証してロットを更新し、トリガーが履歴を追記する。
+
 ## 共通ルール
 
 - user ごとのテーブルは `user_id uuid not null references auth.users(id) on delete cascade` を持つ。世帯共有対象は `user_id` を作成者として保持し、`household_id uuid not null references households(id) on delete cascade` をアクセス境界に使う
