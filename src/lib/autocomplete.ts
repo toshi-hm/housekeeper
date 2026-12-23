@@ -1,4 +1,4 @@
-import { foldKana, toReading } from "@/lib/itemSearch";
+import { foldKana, toNameReading } from "@/lib/itemSearch";
 import { normalizeItemName } from "@/lib/similarItemMatch";
 
 const AUTOCOMPLETE_MAX_RESULTS = 6;
@@ -25,7 +25,7 @@ export const filterSuggestions = (
     const c = toComparable(candidate);
     if (!c || c === q || seen.has(c)) continue;
     seen.add(c);
-    const reading = toReading(c);
+    const reading = toNameReading(c);
     if (c.startsWith(q) || reading.startsWith(q)) prefix.push(candidate);
     else if (c.includes(q) || reading.includes(q)) partial.push(candidate);
   }

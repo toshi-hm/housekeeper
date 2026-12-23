@@ -34,6 +34,10 @@ describe("filterSuggestions", () => {
     expect(filterSuggestions(names, "ニュウ")).toEqual(["牛乳", "豆乳", "牛乳パック"]);
   });
 
+  it("matches another common name of a candidate", () => {
+    expect(filterSuggestions(["白米", "玄米茶"], "こめ")).toEqual(["白米", "玄米茶"]);
+  });
+
   it("respects the limit", () => {
     expect(filterSuggestions(["a1", "a2", "a3"], "a", 2)).toEqual(["a1", "a2"]);
   });

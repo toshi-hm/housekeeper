@@ -208,8 +208,14 @@ const READING_PATTERN = new RegExp(
 );
 
 /** `foldKana` 済みの文字列の漢字を、登録のある語だけ読みに置き換える。 */
-export const toReading = (folded: string): string =>
+const toReading = (folded: string): string =>
   folded.replace(READING_PATTERN, (word) => KANA_READINGS.get(word) ?? word);
+
+/** 名前の読み。別の呼び方は後ろに足す（途中に挟むと「玄米茶」が「げんまいちゃ」で見つからない）。 */
+export const toNameReading = (folded: string): string => {
+  const aliases = Object.keys(ALIASES).filter((word) => folded.includes(foldKana(word)));
+  return [toReading(folded), ...aliases.map((word) => ALIASES[word])].join(" ");
+};
 
 const fold = (value: string): string => foldKana(value.normalize("NFKC").toLowerCase());
 
@@ -219,9 +225,7 @@ export const matchesItemSearch = (
   search: string,
 ): boolean => {
   const name = fold(item.name);
-  // 別の呼び方は後ろに足す。途中に挟むと「玄米茶」が「げんまいちゃ」で見つからない
-  const aliases = Object.keys(ALIASES).filter((word) => name.includes(foldKana(word)));
-  const nameReading = [toReading(name), ...aliases.map((word) => ALIASES[word])].join(" ");
+  const nameReading = toNameReading(name);
   return fold(search)
     .split(/\s+/)
     .filter(Boolean)
