@@ -208,6 +208,8 @@ issues:
   区別する。タグの色は利用者が選ぶので、文字には使わず点・枠・薄い背景だけに使う。
   axe は、文字と背景が同じ色の場合と、リンクが上に重なった文字を違反ではなく「判定不能」と
   して扱うため、CI では検出できない。
+- **グラフの色（#1452）。** 凡例は通常の文字色、軸は補助の文字色で、`src/index.css` が Recharts の
+  既定の色を上書きする。系列の色は印と棒だけに使い、凡例のあるグラフでは両テーマで 3:1 以上にする。
 - **The a11y CI baseline is empty (#1452).** Stories listed in
   `.storybook/a11y-baseline.ts` are skipped entirely rather than checked
   with a relaxed rule set, so do not add entries for new violations.

@@ -12,7 +12,7 @@ import {
 
 import type { MonthlyWasteEntry } from "@/types/stats";
 
-const BAR_COLORS = ["#ef4444", "#f97316", "#eab308", "#84cc16", "#06b6d4", "#8b5cf6"];
+const BAR_COLORS = ["#ef4444", "#ea580c", "#a16207", "#4d7c0f", "#0891b2", "#8b5cf6"];
 
 interface WasteStatsChartProps {
   data: MonthlyWasteEntry[];

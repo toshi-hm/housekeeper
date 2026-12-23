@@ -74,3 +74,32 @@ describe.each([":root", ".dark"] as const)(
     });
   },
 );
+
+describe("chart colors (#1452)", () => {
+  test("legend and axis text override the Recharts defaults", () => {
+    expect(css).toMatch(
+      /\.recharts-legend-item-text \{\s+color: hsl\(var\(--foreground\)\) !important;/,
+    );
+    expect(css).toMatch(
+      /\.recharts-cartesian-axis-tick-value \{\s+fill: hsl\(var\(--muted-foreground\)\);/,
+    );
+  });
+
+  test.each(["ExpiryChart", "ConsumptionChart", "WasteStatsChart"])(
+    "%s series reach 3:1 on both backgrounds",
+    async (name) => {
+      const source = await Bun.file(
+        new URL(`../components/organisms/${name}.tsx`, import.meta.url),
+      ).text();
+      const colors = [...source.matchAll(/"#([\da-f]{6})"/g)].map(([, hex = ""]) => hex);
+      expect(colors.length).toBeGreaterThan(3);
+      for (const theme of [":root", ".dark"] as const) {
+        const background = readTokens(theme).get("background") as Rgb;
+        for (const hex of colors) {
+          const color = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
+          expect(contrast(color, background)).toBeGreaterThanOrEqual(3);
+        }
+      }
+    },
+  );
+});

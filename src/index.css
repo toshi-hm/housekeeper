@@ -115,3 +115,12 @@
     -moz-osx-font-smoothing: grayscale;
   }
 }
+
+/* Recharts は凡例の文字を系列の色（インライン）、軸の文字を固定の灰色で描くため、読める色に揃える (#1452)。 */
+.recharts-legend-item-text {
+  color: hsl(var(--foreground)) !important;
+}
+
+.recharts-cartesian-axis-tick-value {
+  fill: hsl(var(--muted-foreground));
+}
