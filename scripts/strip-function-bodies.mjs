@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const isIdentStart = (ch) => /[A-Za-z_]/.test(ch);
 const isIdentCont = (ch) => /[A-Za-z0-9_$]/.test(ch);
@@ -356,8 +356,27 @@ export const stripFunctionBodies = (sql) => {
   return stripped;
 };
 
+const DESTRUCTIVE_PATTERN =
+  /(^|[\s;(])(DROP\s+[A-Z]|TRUNCATE(\s|;)|DELETE\s+FROM|ALTER\s+TABLE[^;]*(DROP|RENAME|ALTER\s+(COLUMN\s+)?[A-Z_"]+\s+(SET\s+DATA\s+)?TYPE))/i;
+
 if (import.meta.main || process.argv[1]?.endsWith("strip-function-bodies.mjs")) {
-  const filePath = process.argv[2];
+  const args = process.argv.slice(2);
+  if (args[0] === "--find-destructive") {
+    for (const file of args.slice(1)) {
+      if (!existsSync(file)) {
+        process.stderr.write(`::error::Migration ${file} is not in the checked-out commit.\n`);
+        process.exit(1);
+      }
+      const content = readFileSync(file, "utf8");
+      const stripped = stripFunctionBodies(content);
+      if (stripped.split("\n").some((line) => DESTRUCTIVE_PATTERN.test(line))) {
+        process.stdout.write(`${file}\n`);
+      }
+    }
+    process.exit(0);
+  }
+
+  const filePath = args[0];
   if (!filePath) {
     process.stderr.write("Usage: node scripts/strip-function-bodies.mjs <file>\n");
     process.exit(1);
