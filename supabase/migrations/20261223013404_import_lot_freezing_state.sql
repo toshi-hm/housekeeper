@@ -81,7 +81,12 @@ begin
         where (o.lot ->> 'unit_price')::int is not distinct from (v_lot ->> 'unit_price')::int
           and (o.lot ->> 'purchase_date')::date is not distinct from (v_lot ->> 'purchase_date')::date
           and (o.lot ->> 'expiry_date')::date is not distinct from (v_lot ->> 'expiry_date')::date
-          and (not v_lot ? 'store_name' or o.lot ->> 'store_name' is not distinct from v_store_name);
+          and (not v_lot ? 'store_name' or o.lot ->> 'store_name' is not distinct from v_store_name)
+          -- Explicit matches must remain available regardless of backup array order.
+          and not exists (
+            select 1 from jsonb_array_elements(v_item -> 'lots') b(lot)
+            where (b.lot ->> 'id')::uuid::text = o.lot ->> 'id'
+          );
       end if;
       if v_had_freezing and (jsonb_array_length(v_matches) > 1
         or (v_legacy_freezing and jsonb_array_length(v_matches) = 0)) then

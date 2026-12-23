@@ -217,8 +217,85 @@ try {
   const orphans = must(await other.from("item_lots").select("*").eq("item_id", orphanItem.id));
   assert.equal(new Set(orphans.map((lot) => lot.origin_lot_id)).size, 1);
   assert(orphans[0]?.origin_lot_id && orphans[0].origin_lot_id !== orphanOrigin);
+
+  // A missing source ID must not consume B/C before their explicit entries arrive.
+  const identityId = must(
+    await client.rpc("import_items_batch", {
+      p_duplicate_strategy: "duplicate",
+      p_items: [
+        {
+          name: "Identity",
+          barcode: "identity-roundtrip",
+          content_amount: 1,
+          content_unit: "piece",
+          lots: [2, 3].map((units) => ({
+            units,
+            purchased_units: units,
+            unit_price: 100,
+            purchase_date: "2026-12-15",
+            expiry_date: "2026-12-20",
+          })),
+        },
+      ],
+    }),
+  )[0]?.item_id;
+  assert(identityId);
+  const identityLots = must(
+    await client.from("item_lots").select("*").eq("item_id", identityId).order("units"),
+  );
+  for (const lot of identityLots) await change(lot.id, "frozen");
+  assert(identityLots[1]);
+  await change(identityLots[1].id, "thawed");
+  const known = must(
+    await client.from("item_lots").select("*").eq("item_id", identityId).order("units"),
+  );
+  const knownIds = known.map((lot) => lot.id);
+  const knownEvents = must(
+    await client.from("lot_freezing_events").select("*").in("lot_id", knownIds).order("id"),
+  );
+  const restoredNew = {
+    ...known[0]!,
+    id: crypto.randomUUID(),
+    units: 1,
+    purchased_units: 1,
+    frozen_at: null,
+    thawed_at: null,
+    freeze_days: null,
+    thaw_days: null,
+  };
+  const identityItem = {
+    ...exportItems[0]!,
+    id: identityId,
+    name: "Identity",
+    barcode: "identity-roundtrip",
+  };
+  const entries = [restoredNew, ...known];
+  for (const order of [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ]) {
+    const ordered = order.map((index) => {
+      const lot = entries[index];
+      assert(lot);
+      return lot;
+    });
+    await restore(itemsToJSON([identityItem], new Map([[identityId, ordered]])), "overwrite");
+    const actual = must(await client.from("item_lots").select("*").eq("item_id", identityId));
+    assert.deepEqual(state(actual.filter((lot) => knownIds.includes(lot.id))), state(known));
+    const newLot = actual.find((lot) => lot.units === 1);
+    assert(newLot && !knownIds.includes(newLot.id) && newLot.id !== restoredNew.id);
+    assert.deepEqual(
+      must(await client.from("lot_freezing_events").select("*").in("lot_id", knownIds).order("id")),
+      knownEvents,
+    );
+    must(await client.from("item_lots").delete().eq("id", newLot.id).select("id"));
+  }
   console.log(
-    "PASS: real export -> parse -> DB restore, overwrite twice, split purchase groups, foreign and missing origins, expiry and audit identity",
+    "PASS: real export -> parse -> DB restore, overwrite twice, split purchase groups, foreign and missing origins, expiry, audit identity and all identity-order permutations",
   );
 } finally {
   // Delete child lots first: their expiry trigger updates the still-live parent item.
