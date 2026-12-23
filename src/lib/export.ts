@@ -98,6 +98,8 @@ export const itemsToCSV = (
 /** 1ロット分のバックアップ用データ。`item_lots` の実体をそのまま持ち回る（#693）。 */
 export interface ItemLotExport {
   units: number;
+  /** 購入時の数量。units は残量なので、これが無いと復元後に過去の支出・購入履歴が変わる。 */
+  purchased_units: number;
   opened_remaining: number | null;
   unit_price: number | null;
   purchase_date: string | null;
@@ -115,6 +117,8 @@ interface ItemExportV2 {
   content_unit: string;
   /** 「賞味期限」/「消費期限」の区別（#714）。null = 未設定・区別なし（#746、後方互換: 追加前のv2バックアップは常に null）。 */
   expiry_type: ExpiryType | null;
+  /** 保証期限。証明写真は世帯の Storage に紐付くためバックアップに含めない。 */
+  warranty_until: string | null;
   /** アイテム種別の個別上書き。null = カテゴリの kind に従う（#973、後方互換: 追加前のv2バックアップは常に null）。 */
   item_type: ItemType | null;
   notes: string | null;
@@ -158,6 +162,7 @@ export const itemsToJSON = (
       content_amount: item.content_amount,
       content_unit: item.content_unit,
       expiry_type: item.expiry_type ?? null,
+      warranty_until: item.warranty_until ?? null,
       item_type: item.item_type ?? null,
       notes: item.notes ?? null,
       minimum_stock: item.minimum_stock ?? null,
@@ -172,6 +177,7 @@ export const itemsToJSON = (
       lots: lotsByItemId.get(item.id) ?? [
         {
           units: item.units,
+          purchased_units: item.units,
           opened_remaining: item.opened_remaining ?? null,
           unit_price: null,
           purchase_date: item.purchase_date ?? null,

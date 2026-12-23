@@ -187,6 +187,7 @@ describe("itemsToJSON", () => {
     expect(parsed.items[0]?.lots).toEqual([
       {
         units: item.units,
+        purchased_units: item.units,
         opened_remaining: item.opened_remaining,
         unit_price: null,
         purchase_date: item.purchase_date,
@@ -195,6 +196,32 @@ describe("itemsToJSON", () => {
         opened_at: null,
       },
     ]);
+  });
+
+  test("keeps the warranty date and the purchased quantity of a partly used lot", () => {
+    const item = makeItem({ warranty_until: "2028-01-01" });
+    const lots = new Map([
+      [
+        item.id,
+        [
+          {
+            units: 2,
+            purchased_units: 10,
+            opened_remaining: null,
+            unit_price: 100,
+            purchase_date: "2026-07-01",
+            expiry_date: null,
+            store_name: null,
+            opened_at: null,
+          },
+        ],
+      ],
+    ]);
+    const parsed = JSON.parse(itemsToJSON([item], lots)) as {
+      items: { warranty_until: string | null; lots: { purchased_units: number }[] }[];
+    };
+    expect(parsed.items[0]?.warranty_until).toBe("2028-01-01");
+    expect(parsed.items[0]?.lots[0]?.purchased_units).toBe(10);
   });
 
   test("empty items array still produces a valid payload", () => {

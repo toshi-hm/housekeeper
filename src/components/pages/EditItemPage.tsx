@@ -21,7 +21,7 @@ import { useItem, useUpdateItem } from "@/hooks/useItems";
 import { ITEM_TAGS_KEY, setItemTags, useCreateTag, useItemTagIds, useTags } from "@/hooks/useTags";
 import { OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
-import type { ItemFormValues } from "@/types/item";
+import { getLotRemainingAmount, type ItemFormValues, type ItemLot } from "@/types/item";
 
 interface EditItemPageProps {
   itemId: string;
@@ -59,8 +59,21 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
     setSelectedTagIds(itemTagsQuery.data);
   }
 
-  const selectedLot =
-    lots.find((lot) => lot.id === (selectedLotId ?? lots[0]?.id)) ?? lots[0] ?? null;
+  // 使い切ったロットも購入履歴として残るため、在庫の残っている最初のロットを開く。
+  // 初回に決めた ID を保持し、編集中の再取得で別のロットへ切り替わらない（入力が消えない）ようにする。
+  const hasStock = (lot: ItemLot) =>
+    getLotRemainingAmount(lot.units, item?.content_amount ?? 1, lot.opened_remaining ?? null) > 0;
+  if (selectedLotId === null && item && lots[0]) {
+    setSelectedLotId((lots.find(hasStock) ?? lots[0]).id);
+  }
+  const selectedLot = lots.find((lot) => lot.id === selectedLotId) ?? lots[0] ?? null;
+
+  const lotOptionLabel = (lot: ItemLot, index: number): string => {
+    if (!hasStock(lot)) return t("lotOptionUsedUp", { index });
+    return lot.expiry_date
+      ? t("lotOptionWithExpiry", { index, units: lot.units, expiry: lot.expiry_date })
+      : t("lotOption", { index, units: lot.units });
+  };
 
   const handleSubmit = async (values: ItemFormValues) => {
     setIsSubmitting(true);
@@ -263,7 +276,7 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
           >
             {lots.map((lot, index) => (
               <option key={lot.id} value={lot.id}>
-                {t("lotLabel", { index: index + 1 })}
+                {lotOptionLabel(lot, index + 1)}
               </option>
             ))}
           </Select>
@@ -297,6 +310,9 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
           notes: item.notes ?? undefined,
           image_path: item.image_path ?? undefined,
           minimum_stock: item.minimum_stock ?? null,
+          days_use_after_opening: item.days_use_after_opening ?? null,
+          pin_x: item.pin_x ?? null,
+          pin_y: item.pin_y ?? null,
           auto_reorder: item.auto_reorder ?? false,
           reorder_threshold: item.reorder_threshold ?? null,
           reorder_lead_days: item.reorder_lead_days ?? null,

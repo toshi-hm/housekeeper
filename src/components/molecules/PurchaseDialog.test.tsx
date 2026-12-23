@@ -9,7 +9,7 @@ import * as useMasterDataModule from "../../hooks/useMasterData";
 import * as useTagsModule from "../../hooks/useTags";
 import i18n from "../../lib/i18n";
 import { ToastContext, type ToastContextValue } from "../../lib/toast-context";
-import type { Item } from "../../types/item";
+import type { Item, ItemFormValues } from "../../types/item";
 import { PurchaseDialog } from "./PurchaseDialog";
 
 const stubToast: ToastContextValue = { toasts: [], toast: () => {}, dismiss: () => {} };
@@ -264,6 +264,49 @@ describe("PurchaseDialog", () => {
 
       catSpy.mockRestore();
       locSpy.mockRestore();
+    });
+
+    it("保証期限・開封後の使用日数・自動補充の日数を既存値で初期化し、送信で消さない", () => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const catSpy = spyOn(useMasterDataModule, "useCategories").mockReturnValue({
+        data: [],
+      } as ReturnType<typeof useMasterDataModule.useCategories>);
+      const locSpy = spyOn(useMasterDataModule, "useStorageLocations").mockReturnValue({
+        data: [],
+      } as ReturnType<typeof useMasterDataModule.useStorageLocations>);
+      const lotsSpy = spyOn(useItemLotsModule, "useItemLots").mockReturnValue({
+        isSuccess: true,
+        data: [],
+      } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
+      const submitted: ItemFormValues[] = [];
+
+      const { container } = render(
+        <PurchaseDialog
+          open={true}
+          itemName="ドライヤー"
+          existingItem={{
+            ...existingItem,
+            item_type: "daily_goods",
+            warranty_until: "2028-01-01",
+            days_use_after_opening: 30,
+            reorder_lead_days: 5,
+          }}
+          onSubmit={(values) => submitted.push(values)}
+          onClose={() => {}}
+        />,
+        { wrapper: makeWrapper(qc) },
+      );
+      fireEvent.submit(container.querySelector("form")!);
+
+      expect(submitted[0]).toMatchObject({
+        warranty_until: "2028-01-01",
+        days_use_after_opening: 30,
+        reorder_lead_days: 5,
+      });
+
+      catSpy.mockRestore();
+      locSpy.mockRestore();
+      lotsSpy.mockRestore();
     });
 
     it("内包量・単位・購入店・タグを既存値で初期表示し、内包量は変更不可にする", () => {

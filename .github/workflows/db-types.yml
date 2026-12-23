@@ -40,7 +40,8 @@ jobs:
         env:
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
-          git fetch origin main --depth=1
+          # 浅く取得すると main の履歴が切り詰められ、main より遅れた PR で merge-base が見つからない。
+          git fetch origin main
           BASE_SHA=$(git merge-base origin/main "$HEAD_SHA")
           if [ -z "$BASE_SHA" ]; then
             echo "::error::Could not find a merge base between origin/main and $HEAD_SHA."
