@@ -93,6 +93,9 @@ const PurchaseDialogContent = ({
         minimum_stock: existingItem.minimum_stock ?? null,
         auto_reorder: existingItem.auto_reorder ?? false,
         reorder_threshold: existingItem.reorder_threshold ?? null,
+        reorder_lead_days: existingItem.reorder_lead_days ?? null,
+        days_use_after_opening: existingItem.days_use_after_opening ?? null,
+        warranty_until: existingItem.warranty_until ?? "",
         expiry_type: existingItem.expiry_type ?? null,
         // 統合先が日用品なら期限欄を出さない。渡し忘れると null 上書きで
         // 種別の個別指定が消える（#929 セルフレビュー）。

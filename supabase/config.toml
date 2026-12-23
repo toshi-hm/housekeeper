@@ -386,6 +386,10 @@ deno_version = 2
 verify_jwt = false
 import_map = "../deno.json"
 
+# Alexa は Authorization ヘッダーを付けずに呼ぶ。関数内で署名・アプリ ID・時刻を検証する。
+[functions.alexa-skill]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

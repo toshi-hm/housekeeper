@@ -64,6 +64,7 @@ export const DataExportPanel = () => {
       const lots = map.get(lot.item_id) ?? [];
       lots.push({
         units: lot.units,
+        purchased_units: lot.purchased_units,
         opened_remaining: lot.opened_remaining,
         unit_price: lot.unit_price,
         purchase_date: lot.purchase_date,

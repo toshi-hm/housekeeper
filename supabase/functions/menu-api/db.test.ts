@@ -108,6 +108,42 @@ Deno.test(
   },
 );
 
+Deno.test(
+  "listInventory - resolves the type from the category and drops stale expiry",
+  async () => {
+    const row = {
+      units: 1,
+      content_amount: 1,
+      content_unit: "個",
+      opened_remaining: null,
+      expiry_date: "2026-01-01",
+      item_type: null,
+    };
+    const { client, calls } = createFakeClient({
+      table: {
+        data: [
+          { ...row, id: "i1", name: "洗剤", categories: { kind: "daily_goods" } },
+          { ...row, id: "i2", name: "卵", categories: { kind: "food" } },
+          { ...row, id: "i3", name: "未分類", categories: null },
+        ],
+        error: null,
+      },
+    });
+    const items = await createSupabaseMenuApiDb(client).listInventory("hh-1");
+    assert.ok(
+      calls.some((c) => c.method === "select" && String(c.args[0]).includes("categories(kind)")),
+    );
+    assert.deepStrictEqual(
+      items.map(({ name, item_type, expiry_date }) => [name, item_type, expiry_date]),
+      [
+        ["洗剤", "daily_goods", null],
+        ["卵", "food", "2026-01-01"],
+        ["未分類", "food", "2026-01-01"],
+      ],
+    );
+  },
+);
+
 Deno.test("listMenus - household filter and date range", async () => {
   const { client, calls } = createFakeClient({
     table: {
