@@ -12,7 +12,9 @@ describe("filterSuggestions", () => {
 
   it("lists prefix matches before partial matches", () => {
     expect(filterSuggestions(names, "乳")).toEqual(["牛乳", "豆乳", "牛乳パック"]);
-    expect(filterSuggestions(names, "ト")).toEqual(["トマト", "ミニトマト"]);
+    expect(filterSuggestions(names, "トマ")).toEqual(["トマト", "ミニトマト"]);
+    // 豆乳は読み（とうにゅう）の前方一致
+    expect(filterSuggestions(names, "ト")).toEqual(["豆乳", "トマト", "ミニトマト"]);
   });
 
   it("excludes an exact match and duplicates", () => {
@@ -25,6 +27,11 @@ describe("filterSuggestions", () => {
 
   it("matches hiragana input against katakana candidates", () => {
     expect(filterSuggestions(names, "とま")).toEqual(["トマト", "ミニトマト"]);
+  });
+
+  it("matches a reading against kanji candidates", () => {
+    expect(filterSuggestions(names, "ぎゅう")).toEqual(["牛乳", "牛乳パック"]);
+    expect(filterSuggestions(names, "ニュウ")).toEqual(["牛乳", "豆乳", "牛乳パック"]);
   });
 
   it("respects the limit", () => {
