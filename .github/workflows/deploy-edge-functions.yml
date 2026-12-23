@@ -105,8 +105,10 @@ jobs:
             # 運用のため、親コミットとの比較で当該マージの変更点を検出できる）。
             BEFORE="${CURRENT_SHA}~1"
             CHANGED=$(git diff --name-only --relative "$BEFORE" "$CURRENT_SHA" -- . || true)
-            if echo "$CHANGED" | grep -q '^_shared/'; then
-              # 共有コードの変更は影響範囲が読めないため、安全側に全Functionを再デプロイする。
+            # verify_jwt や依存の版は Function のディレクトリの外にあるため、別に調べる。
+            CONFIG_CHANGED=$(git diff --name-only "$BEFORE" "$CURRENT_SHA" -- ../config.toml ../../deno.json)
+            if [ -n "$CONFIG_CHANGED" ] || echo "$CHANGED" | grep -q '^_shared/'; then
+              # 共有コードや設定の変更は影響範囲が読めないため、安全側に全Functionを再デプロイする。
               TARGETS=$(find . -maxdepth 1 -mindepth 1 -type d -not -name "_shared" -printf "%f\n" | sort)
             else
               TARGETS=$(echo "$CHANGED" | awk -F'/' 'NF>1 {print $1}' | sort -u | grep -v '^_shared$' || true)

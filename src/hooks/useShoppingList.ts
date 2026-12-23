@@ -305,6 +305,9 @@ const mergeableItemFieldsFromForm = (itemValues: ItemFormValues) =>
     minimum_stock: itemValues.minimum_stock,
     auto_reorder: itemValues.auto_reorder,
     reorder_threshold: itemValues.reorder_threshold,
+    reorder_lead_days: itemValues.reorder_lead_days,
+    days_use_after_opening: itemValues.days_use_after_opening,
+    warranty_until: itemValues.warranty_until,
     expiry_type: itemValues.expiry_type,
     item_type: itemValues.item_type,
     image_path: itemValues.image_path,
@@ -480,7 +483,12 @@ const createItemForPurchase = async (
     .limit(1);
   if (existingLotsError) throw existingLotsError;
   if (!existingLots || existingLots.length === 0) {
-    await createLot(userId, newItem.id, lotValuesFromForm(itemValues));
+    await createLot(
+      userId,
+      newItem.id,
+      lotValuesFromForm(itemValues),
+      await purchaseLotIdFor(shoppingItemId, newItem.id),
+    );
   }
 
   await syncItemAggregate(newItem.id);
@@ -531,6 +539,18 @@ export const purchaseShoppingItem = async ({
     if (resumableItem) {
       return createItemForPurchase(shoppingItemId, user.id, itemValues, null, derivedItemId, true);
     }
+  } else if (reservedItemId === derivedItemId) {
+    // 新規作成パスはロットを作る「前」に予約するため、予約済みでもロットは無いことがある。
+    // バーコード一致経路に進むと「予約済み = ロット作成済み」とみなされ、在庫 0 のまま
+    // 購入済みになる。必ず新規作成の続きから再開する。
+    return createItemForPurchase(
+      shoppingItemId,
+      user.id,
+      itemValues,
+      reservedItemId,
+      derivedItemId,
+      true,
+    );
   }
 
   if (linkedItemId) {
