@@ -54,7 +54,7 @@ const config: TestRunnerConfig = {
         expect(image).toMatchImageSnapshot({
           customSnapshotsDir,
           customSnapshotIdentifier: context.id,
-          failureThreshold: 0.02,
+          failureThreshold: 0,
           failureThresholdType: "percent",
         });
       } catch (error) {
