@@ -3,10 +3,16 @@
 # 本番デプロイ（deploy-database-migrations.yml）と PR の CI（ci.yml）で共用する。
 set -euo pipefail
 
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+destructive_pattern='(^|[[:space:];(])(DROP[[:space:]]+[A-Z]|TRUNCATE([[:space:]]|;)|DELETE[[:space:]]+FROM|ALTER[[:space:]]+TABLE[^;]*(DROP|RENAME|ALTER[[:space:]]+(COLUMN[[:space:]]+)?[A-Z_"]+[[:space:]]+(SET[[:space:]]+DATA[[:space:]]+)?TYPE))'
 
-if [ "$#" -eq 0 ]; then
-  exit 0
-fi
-
-exec node "$script_dir/strip-function-bodies.mjs" --find-destructive "$@"
+for file in "$@"; do
+  if [ ! -f "$file" ]; then
+    echo "::error::Migration ${file} is not in the checked-out commit." >&2
+    exit 1
+  fi
+  # 適用時に実行されない関数本体は除く。node が失敗したら set -e でここで止まる。
+  sql=$(node "$(dirname "$0")/strip-function-bodies.mjs" "$file")
+  if grep -Eiq "$destructive_pattern" <<< "$sql"; then
+    echo "$file"
+  fi
+done
