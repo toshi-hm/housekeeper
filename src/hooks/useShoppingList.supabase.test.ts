@@ -101,7 +101,7 @@ mock.module("@/lib/requireOnline", () => ({
 const { purchaseShoppingItem, requireAuthenticatedUser, restoreShoppingItem, upsertShoppingItem } =
   await import("@/hooks/useShoppingList");
 const { ConcurrentUpdateError } = await import("@/lib/requireOnline");
-const { purchaseLotIdFor } = await import("@/lib/deterministicId");
+const { purchaseItemIdFor, purchaseLotIdFor } = await import("@/lib/deterministicId");
 
 const makeFormValues = (overrides: Partial<ItemFormValues> = {}): ItemFormValues => ({
   name: "テスト商品",
@@ -345,6 +345,9 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
         minimum_stock: 3,
         auto_reorder: true,
         reorder_threshold: 1,
+        reorder_lead_days: 14,
+        days_use_after_opening: 10,
+        warranty_until: "2029-12-01",
         expiry_type: "use_by",
       }),
     });
@@ -361,6 +364,9 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
       minimum_stock: 3,
       auto_reorder: true,
       reorder_threshold: 1,
+      reorder_lead_days: 14,
+      days_use_after_opening: 10,
+      warranty_until: "2029-12-01",
       expiry_type: "use_by",
     });
     // 購入数量(units)や content_amount 等ロット固有の値は items 側の update に含めない
@@ -458,6 +464,40 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
       storage_location_id: "existing-loc",
       _stacked: true,
     });
+  });
+});
+
+describe("purchaseShoppingItem (新規作成パスの途中失敗からの再開)", () => {
+  test("アイテム作成・予約後、ロット作成前に失敗した購入を再送すると、バーコード付きでもロットを作る", async () => {
+    const itemId = await purchaseItemIdFor("shopping-1");
+    responseQueues.shopping_list_items = [
+      { data: { linked_item_id: null, created_item_id: itemId }, error: null }, // shoppingRowForLink
+      { data: null, error: null }, // markShoppingItemPurchased
+    ];
+    responseQueues.items = [
+      { data: { id: itemId, name: "牛乳" }, error: null }, // 前回作成した行の update
+      { data: { content_amount: 1 }, error: null }, // syncItemAggregate content_amount
+      { data: null, error: null }, // syncItemAggregate update
+    ];
+    responseQueues.item_lots = [
+      { data: [], error: null }, // 既存ロットなし
+      { data: { id: "lot-1" }, error: null }, // createLot insert
+      { data: [], error: null }, // syncItemAggregateのロット取得
+    ];
+
+    const result = await purchaseShoppingItem({
+      shoppingItemId: "shopping-1",
+      itemValues: makeFormValues({ barcode: "4901234567894", units: 3 }),
+    });
+
+    const lotInsert = callLog.find((c) => c.table === "item_lots" && c.method === "insert");
+    expect(lotInsert?.args[0]).toMatchObject({
+      id: await purchaseLotIdFor("shopping-1", itemId),
+      item_id: itemId,
+      units: 3,
+    });
+    // 自分が作ったアイテムなので「既存への積み増し」扱いにしない（写真をアップロードできる）
+    expect(result._stacked).toBeUndefined();
   });
 });
 
