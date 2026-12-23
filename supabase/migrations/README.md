@@ -117,6 +117,10 @@ done
 
 ### Auth 設定（migration 対象外）
 
+- パスワード再設定メール（[auth.md](../../docs/specs/features/auth.md)）: Site URL を公開 URL にし、
+  カスタム SMTP を有効にして、Email Templates の「Reset password」に
+  [recovery.html](../templates/recovery.html) の内容を貼り付ける。既定の送信元は、Supabase の
+  組織メンバー以外の宛先には送れない。
 - Leaked password protection（HaveIBeenPwned 連携）を Dashboard →
   Authentication → Policies で有効化する。DBの `enforce_mfa_aal`
   （[20260720092622_enforce_mfa_aal.sql](./20260720092622_enforce_mfa_aal.sql)）は

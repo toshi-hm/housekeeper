@@ -14,9 +14,9 @@ import { SUPABASE_REST_CACHE_NAME } from "@/lib/swCacheNames";
 // #828: リフレッシュトークンの失効時、supabase-jsは自動的にセッションを破棄して
 // "SIGNED_OUT" イベントを発火する（ユーザー自身のサインアウトと同じイベント）。
 // これらのパス自体はセッションが無いことを許容している（/login はコード入力
-// ステップの表示に、/forgot-password はパスワードリセットフローに必要なため）ので、
+// ステップの表示に、/forgot-password と /reset-password はパスワード再設定に必要なため）ので、
 // 遷移中の無限ループや意図しないリダイレクトを避ける。
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/oauth/consent"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/oauth/consent"];
 
 const isPublicPath = (pathname: string): boolean =>
   PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));

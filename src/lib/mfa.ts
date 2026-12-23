@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 // ---------------------------------------------------------------------------
@@ -49,6 +50,27 @@ export const isMfaChallengeRequired = (
 ): boolean => {
   if (!aal) return true;
   return aal.nextLevel === "aal2" && aal.nextLevel !== aal.currentLevel;
+};
+
+/**
+ * セッションがaal2への昇格（=MFAコード入力）待ちの場合、
+ * チャレンジ対象のverified TOTP factorIdを返す。未完了でなければnull。
+ */
+export const resolvePendingTotpFactorId = async (
+  auth: SupabaseClient["auth"],
+): Promise<string | null> => {
+  const { data: aal, error: aalError } = await auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aalError) throw aalError;
+  if (!isMfaChallengeRequired(aal)) return null;
+
+  const { data: factorsData, error } = await auth.mfa.listFactors();
+  if (error) throw error;
+
+  const factor = selectVerifiedTotpFactor(
+    factorsData.totp.map((f) => ({ id: f.id, factorType: f.factor_type, status: f.status })),
+  );
+  if (!factor) throw new Error("Verified MFA factor not found");
+  return factor.id;
 };
 
 // ---------------------------------------------------------------------------
