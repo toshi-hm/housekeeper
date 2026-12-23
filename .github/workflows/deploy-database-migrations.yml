@@ -76,27 +76,15 @@ jobs:
           ALLOW_DESTRUCTIVE: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_destructive || false }}
         run: |
           set -euo pipefail
-          dry_run=$(bunx supabase db push --linked --dry-run 2>&1)
-          echo "$dry_run"
-          pending=$(echo "$dry_run" | grep -oE '[0-9]{14}_[A-Za-z0-9_.-]*\.sql' | sort -u || true)
+          pending=$(bash scripts/list-pending-migrations.sh)
           if [ -z "$pending" ]; then
             echo "No pending migrations; skipping database deploy."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          destructive_pattern='(^|[[:space:];(])(DROP[[:space:]]+[A-Z]|TRUNCATE([[:space:]]|;)|DELETE[[:space:]]+FROM|ALTER[[:space:]]+TABLE[^;]*(DROP|RENAME|ALTER[[:space:]]+(COLUMN[[:space:]]+)?[A-Z_"]+[[:space:]]+(SET[[:space:]]+DATA[[:space:]]+)?TYPE))'
-          flagged=""
-          while IFS= read -r name; do
-            file="supabase/migrations/${name}"
-            if [ ! -f "$file" ]; then
-              echo "::error::Pending migration ${name} is not in the checked-out commit; refusing to deploy."
-              exit 1
-            fi
-            if grep -Eiq "$destructive_pattern" "$file"; then
-              flagged="${flagged}${file}"$'\n'
-            fi
-          done <<< "$pending"
+          # ファイル名は英数字と _ . - だけなので、単語分割して引数に渡してよい。
+          flagged=$(bash scripts/find-destructive-migrations.sh $(sed 's|^|supabase/migrations/|' <<< "$pending"))
 
           if [ -n "$flagged" ] && [ "$ALLOW_DESTRUCTIVE" != "true" ]; then
             echo "::error::Potentially destructive SQL detected in pending migrations. Review them, then manually run this workflow from main with allow_destructive=true if deployment is intended."
@@ -131,3 +119,17 @@ jobs:
             git diff -- src/types/supabase.ts
             exit 1
           fi
+
+  # #1441: マイグレーションの後に Edge Function をデプロイする。適用後の型の差分だけで
+  # 上のジョブが失敗することもあるため結果では判断せず、未適用の有無は呼び出し先で調べる。
+  # skipped は CI 失敗など、デプロイしてはいけない実行を表す。
+  edge-functions:
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.result != 'skipped' }}
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/deploy-edge-functions.yml
+    with:
+      ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+    secrets: inherit
