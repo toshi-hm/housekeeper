@@ -46,6 +46,8 @@ test.describe("メールによるパスワード再設定 (#1438)", () => {
   }) => {
     await installSupabaseMock(page);
     await page.goto("/reset-password#token_hash=e2e-token-hash");
+    // トークンは読み取り後に URL・ブラウザ履歴から消える
+    await expect(page).toHaveURL(/\/reset-password$/);
     await page.locator('form button[type="submit"]').click();
     await expect(page.locator("#newPassword")).toBeVisible();
 
