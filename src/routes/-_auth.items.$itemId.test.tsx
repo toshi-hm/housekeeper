@@ -1,3 +1,5 @@
+import "@/lib/i18n";
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
@@ -246,6 +248,20 @@ describe("ItemDetailPage — ロット/履歴の取得エラー表示 (#1231)", 
     ]);
     expect(getByText(/2020/).className).not.toContain("text-destructive");
     expect(queryByText(/^2 ?(ロット|lots)$/)).toBeNull();
+  });
+
+  it("ロットの件数は、バッジもタブも在庫のあるロットだけを数える (#1469)", () => {
+    const lot = { item_id: "item-1", opened_remaining: null, expiry_date: null, frozen_at: null };
+    const data = [
+      { ...lot, id: "l1", units: 0 },
+      { ...lot, id: "l2", units: 1 },
+      { ...lot, id: "l3", units: 2 },
+    ];
+    setup("info", { lots: { data } });
+    const { getByRole, getByText } = renderPage();
+
+    expect(getByText(/^2 ?(ロット|lots)$/)).toBeDefined();
+    expect(getByRole("tab", { name: /ロット|Lots/ }).textContent).toMatch(/2$/);
   });
 
   it("ロット取得に失敗したときはエラーと再試行を表示する", () => {

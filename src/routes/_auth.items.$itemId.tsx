@@ -488,7 +488,7 @@ export const ItemDetailPage = () => {
                 {t("lots")}
                 {hasMultipleLots && (
                   <span className="ml-2 rounded-full bg-primary/20 px-2 text-xs">
-                    {lots.length}
+                    {stockedLots.length}
                   </span>
                 )}
               </button>
