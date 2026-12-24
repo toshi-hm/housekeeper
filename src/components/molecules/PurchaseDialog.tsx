@@ -104,7 +104,6 @@ const PurchaseDialogContent = ({
         // 下の ItemForm 側で変更不可にする（NewItemPage の既存アイテム統合と同じ扱い）。
         content_amount: existingItem.content_amount,
         content_unit: existingItem.content_unit,
-        store_name: lastStoreName,
         image_path: existingItem.image_path ?? "",
         units: initialUnits,
       }
@@ -144,9 +143,9 @@ const PurchaseDialogContent = ({
           </p>
         )}
         <ItemForm
-          // 直近の購入店はロット取得後にしか判明しないため、取得完了時に初期値を反映し直す。
-          key={existingItem && !lotsQuery.isSuccess ? "loading-lots" : "ready"}
           defaultValues={defaultValues}
+          // 直近の購入店はロット取得後にしか判明しない。フォームを作り直すと入力が消える (#1462)。
+          lateStoreName={lastStoreName}
           onSubmit={(values) =>
             onSubmit(values, existingItem && tagsInitialized ? selectedTagIds : undefined)
           }

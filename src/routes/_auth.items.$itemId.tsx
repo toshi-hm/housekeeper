@@ -59,6 +59,7 @@ import {
   getLotEffectiveExpiry,
   getLotRemainingAmount,
   type ItemDeletionReason,
+  type ItemLot,
   resolveItemType,
   resolveOpenedAlertThresholdDays,
 } from "@/types/item";
@@ -245,7 +246,12 @@ export const ItemDetailPage = () => {
   }
 
   const isEmpty = item.units === 0;
-  const hasMultipleLots = lots.length > 1;
+  const hasStock = (lot: ItemLot): boolean =>
+    getLotRemainingAmount(lot.units, item.content_amount, lot.opened_remaining ?? null) > 0;
+  const stockedLots = lots.filter(hasStock);
+  const hasMultipleLots = stockedLots.length > 1;
+  // 使い切ったロットは購入履歴として残るだけなので、在庫のあるロットの後に並べる (#1469)
+  const orderedLots = [...stockedLots, ...lots.filter((lot) => !hasStock(lot))];
   const currentStock = getLotRemainingAmount(
     item.units,
     item.content_amount,
@@ -418,7 +424,7 @@ export const ItemDetailPage = () => {
               {hasMultipleLots && (
                 <Badge variant="outline" className="gap-2">
                   <Layers className="h-3 w-3" />
-                  {t("lotCount", { count: lots.length })}
+                  {t("lotCount", { count: stockedLots.length })}
                 </Badge>
               )}
               <FrozenBadge count={item.frozen_lot_count} />
@@ -609,7 +615,8 @@ export const ItemDetailPage = () => {
               {lots.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">{t("noLots")}</p>
               ) : (
-                lots.map((lot, index) => {
+                orderedLots.map((lot) => {
+                  const depleted = !hasStock(lot);
                   const lotDisplay =
                     lot.opened_remaining !== null && lot.opened_remaining !== undefined
                       ? t("totalDisplayOpened", {
@@ -633,11 +640,16 @@ export const ItemDetailPage = () => {
                         <div className="flex items-start justify-between gap-2">
                           <div className="space-y-0">
                             <p className="text-sm font-medium">
-                              {t("lotLabel", { index: index + 1 })} — {lotDisplay}
+                              {t("lotLabel", { index: lots.indexOf(lot) + 1 })} — {lotDisplay}
                             </p>
+                            {depleted && (
+                              <Badge variant="outline" className="text-muted-foreground">
+                                {t("emptyStock")}
+                              </Badge>
+                            )}
                             {lot.expiry_date && (
                               <p
-                                className={`text-xs ${lot.frozen_at ? "text-muted-foreground" : expiryStatus === "expired" ? "text-destructive" : expiryStatus === "expiring-soon" ? "text-warning" : "text-muted-foreground"}`}
+                                className={`text-xs ${depleted || lot.frozen_at ? "text-muted-foreground" : expiryStatus === "expired" ? "text-destructive" : expiryStatus === "expiring-soon" ? "text-warning" : "text-muted-foreground"}`}
                               >
                                 {t("expiryDate")}:{" "}
                                 {parseLocalDate(lot.expiry_date).toLocaleDateString(i18n.language)}

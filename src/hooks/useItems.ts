@@ -248,6 +248,19 @@ export const normalizeUpdateValues = (values: Partial<ItemFormValues>) => {
 };
 
 /**
+ * 既存アイテムへロットだけを追加する経路でも、入力された保証期限は保存する (#1465)。
+ * 未入力なら既存の値を残す。
+ */
+const saveEnteredWarranty = async (itemId: string, values: ItemFormValues): Promise<void> => {
+  if (!values.warranty_until) return;
+  const { error } = await supabase
+    .from("items")
+    .update({ warranty_until: values.warranty_until })
+    .eq("id", itemId);
+  if (error) throw error;
+};
+
+/**
  * バーコードが一致するアクティブなアイテムを探す。
  * 見つかった場合は新規ロットを追加してそのアイテムを返す。なければ null。
  */
@@ -275,6 +288,7 @@ export const tryStackToActiveItem = async (
     expiry_date: values.expiry_date || null,
     store_name: values.store_name ?? null,
   });
+  await saveEnteredWarranty(item.id, values);
   await syncItemAggregate(item.id);
 
   const { data: updated, error } = await supabase
@@ -317,9 +331,10 @@ const tryReviveItem = async (
     expiry_date: values.expiry_date || null,
     store_name: values.store_name ?? null,
   });
+  await saveEnteredWarranty(item.id, values);
   await syncItemAggregate(item.id);
 
-  return revived;
+  return values.warranty_until ? { ...revived, warranty_until: values.warranty_until } : revived;
 };
 
 interface CreateItemInput {

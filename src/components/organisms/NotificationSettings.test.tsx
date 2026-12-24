@@ -100,6 +100,39 @@ describe("NotificationSettings", () => {
     failuresSpy.mockRestore();
   });
 
+  it("読み込み中は既定値の入力欄を出さず、読み込み後に保存済みの値を表示する (#1458)", () => {
+    prefsSpy.mockReturnValue({ data: undefined } as unknown as ReturnType<
+      typeof useNotificationPreferencesModule.useNotificationPreferences
+    >);
+    const { container, rerender } = render(<NotificationSettings />, { wrapper });
+    expect(container.querySelector("input")).toBeNull();
+
+    setPrefs({ email_enabled: true, email_address: "me@example.com", notify_at: "20:00" });
+    rerender(<NotificationSettings />);
+    const valueOf = (id: string) => container.querySelector<HTMLInputElement>(id)?.value;
+    expect(valueOf("#email_address")).toBe("me@example.com");
+    expect(valueOf("#notify_at")).toBe("20:00");
+  });
+
+  it("値を変えずに欄を離れても保存しない (#1458)", () => {
+    setPrefs({ email_enabled: true, email_address: "me@example.com", notify_at: "20:00" });
+    const { container } = render(<NotificationSettings />, { wrapper });
+    for (const id of ["#email_address", "#threshold_days", "#notify_at"]) {
+      fireEvent.blur(container.querySelector(id)!);
+    }
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("読み込みに失敗したときは再試行を表示する (#1458)", () => {
+    const refetch = mock(() => Promise.resolve());
+    prefsSpy.mockReturnValue({ data: undefined, isError: true, refetch } as unknown as ReturnType<
+      typeof useNotificationPreferencesModule.useNotificationPreferences
+    >);
+    const { getByRole } = render(<NotificationSettings />, { wrapper });
+    fireEvent.click(getByRole("alert").querySelector("button")!);
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
   it("プッシュ・メールともに無効な場合はテスト送信ボタンが表示されない", () => {
     setPrefs({ push_enabled: false, email_enabled: false });
     const { queryByText } = render(<NotificationSettings />, { wrapper });
@@ -178,10 +211,10 @@ describe("NotificationSettings", () => {
   it("通知時刻に分単位の値を入力してフォーカスアウトするとHH:00に丸めて保存される (#708)", () => {
     const { getByLabelText } = render(<NotificationSettings />, { wrapper });
     const notifyAtInput = getByLabelText(/通知時刻|Notification time/i);
-    fireEvent.blur(notifyAtInput, { target: { value: "08:37" } });
+    fireEvent.blur(notifyAtInput, { target: { value: "09:37" } });
 
     expect(toastMock).not.toHaveBeenCalled();
-    expect(mutateAsync).toHaveBeenCalledWith({ notify_at: "08:00" });
+    expect(mutateAsync).toHaveBeenCalledWith({ notify_at: "09:00" });
   });
 
   it("既に分単位で保存されていた値も表示上はHH:00に丸められる (#708)", () => {
