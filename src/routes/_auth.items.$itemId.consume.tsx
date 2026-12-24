@@ -158,6 +158,7 @@ export const ItemConsumePage = () => {
   const contentAmount = item?.content_amount ?? 0;
   const getLotTotal = (l: ItemLot): number =>
     getLotRemainingAmount(l.units, contentAmount, l.opened_remaining ?? null);
+  // 番号は詳細画面と揃えるため、使い切ったロットも含む lots 内の位置で付ける (#1469)
   const activeLots = lots.filter((l) => getLotTotal(l) > 0);
   const hasMultipleLots = activeLots.length > 1;
   const convertibleUnits = item ? getConvertibleUnits(item.content_unit) : [];
@@ -403,7 +404,7 @@ export const ItemConsumePage = () => {
         <div className="space-y-2">
           <Label id="lot-selector-label">{t("selectLot")}</Label>
           <div role="radiogroup" aria-labelledby="lot-selector-label" className="space-y-2">
-            {activeLots.map((lot, index) => {
+            {activeLots.map((lot) => {
               const lotDisplay =
                 lot.opened_remaining !== null && lot.opened_remaining !== undefined
                   ? t("totalDisplayOpened", {
@@ -435,7 +436,7 @@ export const ItemConsumePage = () => {
                   }`}
                 >
                   <p className="text-sm font-medium">
-                    {t("lotLabel", { index: index + 1 })} — {lotDisplay}
+                    {t("lotLabel", { index: lots.indexOf(lot) + 1 })} — {lotDisplay}
                   </p>
                   <FrozenBadge count={isLotFrozen(lot) ? 1 : 0} />
                   {effectiveExpiry && (

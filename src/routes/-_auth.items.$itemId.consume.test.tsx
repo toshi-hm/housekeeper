@@ -260,6 +260,20 @@ describe("ItemConsumePage", () => {
     expect(radios.length).toBe(2);
   });
 
+  it("ロットの番号は使い切ったロットも含めて数え、詳細画面と揃える (#1469)", () => {
+    lotsspy.mockReturnValue({
+      data: [
+        { ...baseLot, id: "used-up", units: 0, opened_remaining: null },
+        { ...baseLot, id: "lot-2" },
+        { ...baseLot, id: "lot-3" },
+      ],
+      isLoading: false,
+      isError: false,
+    } as ReturnType<typeof useItemLotsModule.useItemLots>);
+    const { getAllByRole } = renderPage();
+    expect(getAllByRole("radio").map((e) => e.textContent?.match(/\d+/)?.[0])).toEqual(["2", "3"]);
+  });
+
   it("marks the selected lot radio button as checked", () => {
     const lot1: ItemLot = { ...baseLot, id: "lot-1" };
     const lot2: ItemLot = { ...baseLot, id: "lot-2" };

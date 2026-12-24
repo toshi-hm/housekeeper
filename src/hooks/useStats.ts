@@ -7,7 +7,7 @@ import { useCategories } from "@/hooks/useMasterData";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import { supabase } from "@/lib/supabase";
 import { fetchAllPages } from "@/lib/supabasePagination";
-import type { Item } from "@/types/item";
+import { dropExpiryForDailyGoods, type Item } from "@/types/item";
 import {
   type BudgetStatus,
   computeBudgetStatus,
@@ -163,8 +163,26 @@ export const useCategoryValueStats = () => {
 };
 
 export const useExpiryDistribution = (warningDays?: number) => {
-  const { data: items = [], isLoading, isError } = useItems({}, "created_at");
-  return { distribution: computeExpiryDistribution(items, warningDays), isLoading, isError };
+  const {
+    data: items = [],
+    isLoading: itemsLoading,
+    isError: itemsError,
+  } = useItems({}, "created_at");
+  const {
+    data: categories = [],
+    isLoading: categoriesLoading,
+    isError: categoriesError,
+  } = useCategories();
+  // 他画面と同じく、日用品へ切り替えたアイテムに残った期限は数えない (#1467)
+  const categoryById = Object.fromEntries(categories.map((c) => [c.id, c]));
+  return {
+    distribution: computeExpiryDistribution(
+      dropExpiryForDailyGoods(items, categoryById),
+      warningDays,
+    ),
+    isLoading: itemsLoading || categoriesLoading,
+    isError: itemsError || categoriesError,
+  };
 };
 
 export const useMonthlyConsumption = (months = 6) => {

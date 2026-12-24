@@ -177,7 +177,7 @@ describe("maybeAutoReorder", () => {
             desired_units: 3,
             note: null,
             linked_item_id: "item-1",
-            auto_added: true,
+            auto_added: false,
             status: "planned",
             purchased_at: null,
             created_item_id: null,
@@ -198,6 +198,40 @@ describe("maybeAutoReorder", () => {
     );
   });
 
+  test("自動追加済みの行には、消費を繰り返しても加算しない (#1459)", async () => {
+    responseQueues.items = [{ data: { ...baseItem, units: 0 }, error: null }];
+    responseQueues.shopping_list_items = [
+      {
+        data: [
+          {
+            id: "shopping-1",
+            user_id: "user-1",
+            name: "牛乳(1L)",
+            desired_units: 3,
+            note: null,
+            linked_item_id: "item-1",
+            auto_added: true,
+            status: "planned",
+            purchased_at: null,
+            created_item_id: null,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+        error: null,
+      },
+    ];
+
+    const result = await maybeAutoReorder("item-1");
+
+    expect(result).toBe(true);
+    expect(
+      callLog.some(
+        (c) => c.table === "shopping_list_items" && ["insert", "update"].includes(c.method),
+      ),
+    ).toBe(false);
+  });
+
   test("select と insert の間の競合(23505)時は統合をリトライする", async () => {
     responseQueues.items = [{ data: { ...baseItem, units: 0 }, error: null }];
     responseQueues.shopping_list_items = [
@@ -212,7 +246,7 @@ describe("maybeAutoReorder", () => {
             desired_units: 1,
             note: null,
             linked_item_id: "item-1",
-            auto_added: true,
+            auto_added: false,
             status: "planned",
             purchased_at: null,
             created_item_id: null,
@@ -243,7 +277,7 @@ describe("maybeAutoReorder", () => {
     desired_units: units,
     note: null,
     linked_item_id: "item-1",
-    auto_added: true,
+    auto_added: false,
     status: "planned",
     purchased_at: null,
     created_item_id: null,

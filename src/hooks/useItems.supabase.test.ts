@@ -190,6 +190,25 @@ describe("tryStackToActiveItem", () => {
     ).rejects.toBeTruthy();
   });
 
+  test("入力された保証期限をアイテムに保存し、未入力なら変更しない (#1465)", async () => {
+    const run = async (warranty_until: string) => {
+      callLog = [];
+      responseQueues.items = Array.from({ length: 6 }, () => ({ data: makeItem(), error: null }));
+      responseQueues.item_lots = [
+        { data: { id: "lot-1" }, error: null },
+        { data: [{ units: 1, expiry_date: null, opened_remaining: null }], error: null },
+      ];
+      await tryStackToActiveItem("123456", { name: "Test", units: 1, warranty_until }, "user-1");
+      return callLog
+        .filter((c) => c.table === "items" && c.method === "update")
+        .filter((c) => "warranty_until" in (c.args[0] as object))
+        .map((c) => c.args[0]);
+    };
+
+    expect(await run("2028-12-31")).toEqual([{ warranty_until: "2028-12-31" }]);
+    expect(await run("")).toEqual([]);
+  });
+
   test("マッチするアイテムがなければnullを返す", async () => {
     responseQueues.items = [{ data: null, error: null }];
     const result = await tryStackToActiveItem("000000", { name: "Test", units: 1 }, "user-1");

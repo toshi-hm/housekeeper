@@ -1,3 +1,5 @@
+import "@/lib/i18n";
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
@@ -156,7 +158,7 @@ describe("ItemDetailPage — ロット/履歴の取得エラー表示 (#1231)", 
     updated_at: "2026-01-01T00:00:00Z",
   };
 
-  const setup = (tab: "info" | "history", overrides: { lots?: object; logs?: object }) => {
+  const setup = (tab: "info" | "history" | "lots", overrides: { lots?: object; logs?: object }) => {
     spies = [
       spyOn(Route, "useParams").mockReturnValue({ itemId: "item-1" } as ReturnType<
         typeof Route.useParams
@@ -223,6 +225,43 @@ describe("ItemDetailPage — ロット/履歴の取得エラー表示 (#1231)", 
   afterEach(() => {
     spies.forEach((s) => s.mockRestore());
     cleanup();
+  });
+
+  it("使い切ったロットは後ろに並べ、番号を保ち、期限を警告色にしない (#1469)", () => {
+    const lot = { item_id: "item-1", opened_remaining: null, purchase_date: null, frozen_at: null };
+    const data = [
+      {
+        ...lot,
+        id: "l1",
+        units: 0,
+        expiry_date: "2020-01-01",
+        effective_expiry_date: "2020-01-01",
+      },
+      { ...lot, id: "l2", units: 2, expiry_date: null, effective_expiry_date: null },
+    ];
+    setup("lots", { lots: { data } });
+    const { getAllByText, getByText, queryByText } = renderPage();
+
+    expect(getAllByText(/^(ロット|Lot )\d/).map((e) => e.textContent?.match(/\d+/)?.[0])).toEqual([
+      "2",
+      "1",
+    ]);
+    expect(getByText(/2020/).className).not.toContain("text-destructive");
+    expect(queryByText(/^2 ?(ロット|lots)$/)).toBeNull();
+  });
+
+  it("ロットの件数は、バッジもタブも在庫のあるロットだけを数える (#1469)", () => {
+    const lot = { item_id: "item-1", opened_remaining: null, expiry_date: null, frozen_at: null };
+    const data = [
+      { ...lot, id: "l1", units: 0 },
+      { ...lot, id: "l2", units: 1 },
+      { ...lot, id: "l3", units: 2 },
+    ];
+    setup("info", { lots: { data } });
+    const { getByRole, getByText } = renderPage();
+
+    expect(getByText(/^2 ?(ロット|lots)$/)).toBeDefined();
+    expect(getByRole("tab", { name: /ロット|Lots/ }).textContent).toMatch(/2$/);
   });
 
   it("ロット取得に失敗したときはエラーと再試行を表示する", () => {

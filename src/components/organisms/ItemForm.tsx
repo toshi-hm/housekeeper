@@ -50,6 +50,11 @@ const DRAFT_SAVE_DEBOUNCE_MS = 600;
 
 interface ItemFormProps {
   defaultValues?: Partial<ItemFormValues>;
+  /**
+   * フォームを表示した後に判明する購入店の初期値。購入店が未入力なら一度だけ反映し、
+   * ほかの入力には触れない (#1462)。
+   */
+  lateStoreName?: string | null;
   onSubmit: (values: ItemFormValues) => void;
   isSubmitting?: boolean;
   submitLabel?: string;
@@ -113,6 +118,7 @@ const VALIDATED_FIELD_ORDER = [
 
 export const ItemForm = ({
   defaultValues,
+  lateStoreName,
   onSubmit,
   isSubmitting,
   submitLabel,
@@ -170,6 +176,11 @@ export const ItemForm = ({
     pin_x: defaultValues?.pin_x ?? null,
     pin_y: defaultValues?.pin_y ?? null,
   });
+  const [storeNameSettled, setStoreNameSettled] = useState(false);
+  if (lateStoreName && !storeNameSettled) {
+    setStoreNameSettled(true);
+    if (!values.store_name) setValues({ ...values, store_name: lateStoreName });
+  }
   const [unitsRaw, setUnitsRaw] = useState(String(defaultValues?.units ?? 1));
   const [contentAmountRaw, setContentAmountRaw] = useState(
     String(defaultValues?.content_amount ?? 1),
@@ -1085,7 +1096,10 @@ export const ItemForm = ({
             list="store-name-suggestions"
             value={values.store_name ?? ""}
             placeholder={t("storeNamePlaceholder")}
-            onChange={(e) => set("store_name", e.target.value === "" ? null : e.target.value)}
+            onChange={(e) => {
+              setStoreNameSettled(true);
+              set("store_name", e.target.value === "" ? null : e.target.value);
+            }}
           />
           <datalist id="store-name-suggestions">
             {storeNameSuggestions.map((name) => (
