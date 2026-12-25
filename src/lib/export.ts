@@ -97,6 +97,9 @@ export const itemsToCSV = (
 
 /** 1ロット分のバックアップ用データ。`item_lots` の実体をそのまま持ち回る（#693）。 */
 export interface ItemLotExport {
+  /** 同じDBへの上書きで既存の冷凍履歴との対応を保つ。別DBでは新しいIDを採番する。 */
+  id?: string;
+  origin_lot_id?: string | null;
   units: number;
   /** 購入時の数量。units は残量なので、これが無いと復元後に過去の支出・購入履歴が変わる。 */
   purchased_units: number;
@@ -108,6 +111,10 @@ export interface ItemLotExport {
   store_name: string | null;
   /** このロットの開封日時。null = 未開封、または未設定（#974、後方互換: 追加前のv2バックアップは常に null）。 */
   opened_at: string | null;
+  frozen_at?: string | null;
+  thawed_at?: string | null;
+  freeze_days?: number | null;
+  thaw_days?: number | null;
 }
 
 interface ItemExportV2 {
@@ -184,6 +191,11 @@ export const itemsToJSON = (
           expiry_date: item.expiry_date ?? null,
           store_name: null,
           opened_at: item.opened_at ?? null,
+          frozen_at: null,
+          thawed_at: null,
+          freeze_days: null,
+          thaw_days: null,
+          origin_lot_id: null,
         },
       ],
     })),
@@ -194,19 +206,40 @@ export const itemsToJSON = (
 // --- Items import (#657) ---
 
 /** 1ロット分のインポート入力。`createLot` にほぼそのまま渡せる形。 */
-const importLotSchema = z.object({
-  units: z.number().int().min(0),
-  /** #1435より前のバックアップには存在しないため任意。残量を編集で増やしたロットでは units より小さくなり得る。 */
-  purchased_units: z.number().int().min(0).nullable().optional(),
-  opened_remaining: z.number().min(0).nullable().optional(),
-  unit_price: z.number().int().min(0).nullable().optional(),
-  purchase_date: z.string().nullable().optional(),
-  expiry_date: z.string().nullable().optional(),
-  /** #697より前のv2バックアップには存在しないため任意。無ければ null として扱う。 */
-  store_name: z.string().nullable().optional(),
-  /** #974より前のバックアップには存在しないため任意。無ければ null（自動遷移に任せる）として扱う。 */
-  opened_at: z.string().nullable().optional(),
-});
+const importLotSchema = z
+  .object({
+    id: z.uuid().optional(),
+    origin_lot_id: z.uuid().nullable().optional(),
+    units: z.number().int().min(0),
+    /** #1435より前のバックアップには存在しないため任意。残量を編集で増やしたロットでは units より小さくなり得る。 */
+    purchased_units: z.number().int().min(0).nullable().optional(),
+    opened_remaining: z.number().min(0).nullable().optional(),
+    unit_price: z.number().int().min(0).nullable().optional(),
+    purchase_date: z.iso.date().nullable().optional(),
+    expiry_date: z.iso.date().nullable().optional(),
+    /** #697より前のv2バックアップには存在しないため任意。無ければ null として扱う。 */
+    store_name: z.string().nullable().optional(),
+    /** #974より前のバックアップには存在しないため任意。無ければ null（自動遷移に任せる）として扱う。 */
+    opened_at: z.iso.datetime({ offset: true }).nullable().optional(),
+    frozen_at: z.iso.datetime({ offset: true }).nullable().optional(),
+    thawed_at: z.iso.datetime({ offset: true }).nullable().optional(),
+    freeze_days: z.number().int().min(1).max(3650).nullable().optional(),
+    thaw_days: z.number().int().min(1).max(3650).nullable().optional(),
+  })
+  .refine(
+    (lot) => {
+      const frozen = lot.frozen_at ?? null;
+      const thawed = lot.thawed_at ?? null;
+      const freezeDays = lot.freeze_days ?? null;
+      const thawDays = lot.thaw_days ?? null;
+      return frozen === null
+        ? thawed === null && freezeDays === null && thawDays === null
+        : freezeDays !== null &&
+            thawDays !== null &&
+            (thawed === null || Date.parse(thawed) >= Date.parse(frozen));
+    },
+    { message: "Invalid lot_freezing_state" },
+  );
 
 type ImportLotInput = z.infer<typeof importLotSchema>;
 
@@ -250,8 +283,8 @@ const importItemV1Schema = importItemBaseSchema
   .extend({
     units: z.number().int().min(0),
     opened_remaining: z.number().min(0).nullable().optional(),
-    purchase_date: z.string().nullable().optional(),
-    expiry_date: z.string().nullable().optional(),
+    purchase_date: z.iso.date().nullable().optional(),
+    expiry_date: z.iso.date().nullable().optional(),
   })
   // #1092: opened_remaining は content_amount を超えられない（docs/specs/features/inventory.md「バリデーション」）。
   // 手動編集されたバックアップの再インポート等で不整合値が混入するのを防ぐ。
@@ -430,6 +463,9 @@ export interface ExportConsumptionLogInput {
 }
 
 export interface ExportPurchaseLotInput {
+  id: string;
+  /** 冷凍・解凍で分けたロットの、元の購入ロット (#1447)。 */
+  origin_lot_id: string | null;
   item_id: string;
   purchased_units: number;
   purchase_date: string | null;
@@ -473,13 +509,24 @@ export const buildConsumptionHistoryRows = (
     };
   });
 
+/** 冷凍・解凍で分けたロットを1回の購入に戻す。分けた後に購入日や店舗を編集した分は別の行に残す (#1447)。 */
+const mergeSplitLots = (lots: ExportPurchaseLotInput[]): ExportPurchaseLotInput[] => {
+  const merged = new Map<string, ExportPurchaseLotInput>();
+  for (const lot of lots) {
+    const key = JSON.stringify([lot.origin_lot_id ?? lot.id, lot.purchase_date, lot.store_name]);
+    const purchased_units = (merged.get(key)?.purchased_units ?? 0) + lot.purchased_units;
+    merged.set(key, { ...lot, purchased_units });
+  }
+  return [...merged.values()];
+};
+
 /** `item_lots` の生データを購入履歴エクスポート用の行に変換する（`purchase_date` の無いロットは除外）。 */
 export const buildPurchaseHistoryRows = (
   lots: ExportPurchaseLotInput[],
   itemMap: Map<string, ExportItemLookup>,
   categoryMap: Map<string, string>,
 ): HistoryExportRow[] =>
-  lots
+  mergeSplitLots(lots)
     .filter((lot): lot is ExportPurchaseLotInput & { purchase_date: string } => !!lot.purchase_date)
     .map((lot) => {
       const item = itemMap.get(lot.item_id);

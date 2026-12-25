@@ -20,8 +20,8 @@ const CAPTURE_QUALITY = 0.92;
  * 前面/背面切替・エラー時リトライのパターンを踏襲するが、連続バーコード
  * デコード（zxing）ではなく1枚のスナップショット撮影が目的のため、
  * `navigator.mediaDevices.getUserMedia` を直接使う（shelf-scan.md「画面」節）。
- * カメラが使えない環境向けに、常に「ライブラリから選択」導線（既存の
- * ImageUploaderと同じ `capture="environment"` 付きファイル入力）を用意する。
+ * カメラが使えない環境向けに、常に「ライブラリから選択」導線を用意する。`capture` は
+ * 付けない（スマホで保存済みの写真を選べなくなるため、#1476）。
  */
 export const ShelfScanCamera = ({ onCapture, onClose }: ShelfScanCameraProps) => {
   const { t } = useTranslation("shelfScan");
@@ -285,7 +285,6 @@ export const ShelfScanCamera = ({ onCapture, onClose }: ShelfScanCameraProps) =>
           ref={fileInputRef}
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          capture="environment"
           className="hidden"
           onChange={handleFileInputChange}
         />

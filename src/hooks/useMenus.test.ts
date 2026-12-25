@@ -91,6 +91,7 @@ const {
   findMissingLinkedIngredientIds,
   importMenuPlan,
   invalidateAfterMenuImport,
+  MenuCookConflictError,
   menuDayQueryKey,
   menuFefoLotsQueryKey,
   menuRangeQueryKey,
@@ -452,6 +453,11 @@ describe("toExecutableRecipe", () => {
 });
 
 describe("cookMenuRecipe", () => {
+  // cooked_at の条件付き更新が 1 行に当たった（ほかの端末と競合していない）状態を既定にする
+  beforeEach(() => {
+    responseQueues.menu_recipes = [{ data: [{ id: "r1" }], error: null }];
+  });
+
   test("紐づいた食材が無ければ在庫は減らさず cooked_at だけ記録する", async () => {
     const result = await cookMenuRecipe({ recipe: menuRecipe(), itemsById: {} });
 
@@ -503,11 +509,40 @@ describe("cookMenuRecipe", () => {
     expect(callLog.some((c) => c.table === "menu_recipes" && c.method === "update")).toBe(true);
   });
 
-  test("cooked_at の更新に失敗しても throw せず cookedAtFailed を返す", async () => {
+  test("画面の cooked_at のままのときだけ、在庫を減らす前に記録する (#1463)", async () => {
+    await cookMenuRecipe({
+      recipe: menuRecipe({ ...shortRecipe, cooked_at: "2026-12-07T10:00:00Z" }),
+      itemsById: { "item-1": item({ units: 10 }) },
+    });
+    expect(callLog).toContainEqual({
+      table: "menu_recipes",
+      method: "eq",
+      args: ["cooked_at", "2026-12-07T10:00:00Z"],
+    });
+    const recorded = callLog.findIndex((c) => c.table === "menu_recipes");
+    const consumed = callLog.findIndex((c) => c.table === "items");
+    expect(consumed === -1 || recorded < consumed).toBe(true);
+  });
+
+  test("ほかの端末が先に記録していたら、在庫を減らさず現在の記録を伝える (#1463)", async () => {
+    responseQueues.menu_recipes = [
+      { data: [], error: null },
+      { data: [{ cooked_at: "2026-12-24T09:00:00Z" }], error: null },
+    ];
+    const error = await cookMenuRecipe({
+      recipe: shortRecipe,
+      itemsById: { "item-1": item({ units: 10 }) },
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(MenuCookConflictError);
+    expect((error as InstanceType<typeof MenuCookConflictError>).cookedAt).toBe(
+      "2026-12-24T09:00:00Z",
+    );
+    expect(callLog.some((c) => c.method === "update" && c.table !== "menu_recipes")).toBe(false);
+  });
+
+  test("cooked_at を記録できなければ、在庫を減らさず throw する (#1463)", async () => {
     responseQueues.menu_recipes = [{ data: null, error: { message: "denied" } }];
-    const result = await cookMenuRecipe({ recipe: menuRecipe(), itemsById: {} });
-    expect(result.status).toBe("executed");
-    expect(result.cookedAtFailed).toBe(true);
+    await expect(cookMenuRecipe({ recipe: menuRecipe(), itemsById: {} })).rejects.toThrow("denied");
   });
 
   test("紐づいているが consume_amount が無い食材は unconsumedIngredientIds に入る", async () => {
@@ -530,7 +565,6 @@ describe("cookMenuRecipe", () => {
     });
     expect(result.unconsumedIngredientIds).toEqual(["i9"]);
     expect(result.missingItemIngredientIds).toEqual([]);
-    expect(result.cookedAtFailed).toBe(false);
   });
 
   test("紐づけ先の在庫が削除済みなら不足扱いせず missingItemIngredientIds に入れて記録する (#1334)", async () => {
@@ -568,7 +602,7 @@ describe("cookMenuRecipe", () => {
     expect(callLog.some((c) => c.table === "menu_recipes" && c.method === "update")).toBe(true);
   });
 
-  test("消費対象があったのに全件失敗したら cooked_at を記録しない", async () => {
+  test("消費対象があったのに全件失敗したら、cooked_at を元の値に戻す", async () => {
     // 在庫は足りるが消費処理（items の更新）がモックでは失敗する
     const result = await cookMenuRecipe({
       recipe: shortRecipe,
@@ -577,7 +611,9 @@ describe("cookMenuRecipe", () => {
     expect(result.status).toBe("executed");
     expect(result.failedItemIds).toEqual(["item-1"]);
     expect(result.consumedItemIds).toEqual([]);
-    expect(callLog.some((c) => c.table === "menu_recipes")).toBe(false);
+    const updates = callLog.filter((c) => c.table === "menu_recipes" && c.method === "update");
+    expect(updates).toHaveLength(2);
+    expect(updates[1]!.args).toEqual([{ cooked_at: null }]);
   });
 });
 

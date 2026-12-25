@@ -5,9 +5,9 @@ import type { ExpiryDistributionEntry } from "@/types/stats";
 
 const STATUS_COLORS: Record<string, string> = {
   expired: "#ef4444",
-  "expiring-soon": "#f97316",
-  ok: "#22c55e",
-  unknown: "#94a3b8",
+  "expiring-soon": "#ea580c",
+  ok: "#16a34a",
+  unknown: "#64748b",
 };
 
 interface ExpiryChartProps {
@@ -53,7 +53,7 @@ export const ExpiryChart = ({ distribution }: ExpiryChartProps) => {
               rootTabIndex={-1}
             >
               {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.status] ?? "#94a3b8"} />
+                <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.status] ?? "#64748b"} />
               ))}
             </Pie>
             <Tooltip

@@ -17,6 +17,7 @@ import {
   useTagUsageCounts,
   useUpdateTag,
 } from "@/hooks/useTags";
+import { isImeKeyEvent } from "@/lib/ime";
 import { useToast } from "@/lib/toast-context";
 
 export const TagsPage = () => {
@@ -114,7 +115,7 @@ export const TagsPage = () => {
             maxLength={40}
             disabled={createTag.isPending || isError}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void handleCreate();
+              if (e.key === "Enter" && !isImeKeyEvent(e)) void handleCreate();
             }}
           />
           <Button
@@ -163,7 +164,7 @@ export const TagsPage = () => {
                       autoFocus
                       disabled={updateTag.isPending}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") void handleUpdate();
+                        if (e.key === "Enter" && !isImeKeyEvent(e)) void handleUpdate();
                       }}
                     />
                     <Button

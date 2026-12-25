@@ -197,16 +197,22 @@ issues:
   to CI because `components-molecules-confirmdialog--default` is listed in
   `.storybook/a11y-baseline.ts` and so skipped there entirely. Fixed by
   darkening `--destructive` in `src/index.css` (now ~5.78:1). The baseline
-  entries for `confirmdialog--default` and other stories sharing this
-  destructive-button styling were left as-is rather than pruned blind — per
-  `.storybook/a11y-baseline.ts`'s own doc comment, confirming a story is now
-  fully clean needs an actual `test-storybook` CI run, not a guess; a
-  good follow-up once #754 lands.
-- **The a11y CI baseline may still hide real violations.** Stories listed in
+  entries for the stories sharing this styling were removed in #1446.
+- **色トークンの使い分け（#1446）。** `--warning` / `--destructive` は背景用、
+  `--warning-text` / `--destructive-text` は文字用。`text-warning` /
+  `text-destructive` は `src/index.css` の `--text-color-*` で自動的に文字用の色に
+  なるので、呼び出し側で色を選び直さない。両テーマの 4.5:1 以上は
+  `src/test/contrast.test.ts` で固定している。`dark:` は `.dark` クラスに連動する。
+- **半透明で文字を薄くしない（#1452）。** 使い切り・購入済みの行は、行全体の `opacity` では
+  なく `text-muted-foreground` と、破線の枠・「使い切り」の文字・チェック・取り消し線で
+  区別する。タグの色は利用者が選ぶので、文字には使わず点・枠・薄い背景だけに使う。
+  axe は、文字と背景が同じ色の場合と、リンクが上に重なった文字を違反ではなく「判定不能」と
+  して扱うため、CI では検出できない。
+- **グラフの色（#1452）。** 凡例は通常の文字色、軸は補助の文字色で、`src/index.css` が Recharts の
+  既定の色を上書きする。系列の色は印と棒だけに使い、凡例のあるグラフでは両テーマで 3:1 以上にする。
+- **The a11y CI baseline is empty (#1452).** Stories listed in
   `.storybook/a11y-baseline.ts` are skipped entirely rather than checked
-  with a relaxed rule set, so any violation on those specific stories
-  (beyond the one that got them baselined) won't be caught either, until
-  the entry is fixed and removed.
+  with a relaxed rule set, so do not add entries for new violations.
 - **`bun test`'s axe-core coverage is opt-in per test, not exhaustive
   (#1088).** `src/test/a11y.ts`'s `expectNoA11yViolations()` runs axe-core
   directly against `@testing-library/react`-rendered DOM (happy-dom) and is

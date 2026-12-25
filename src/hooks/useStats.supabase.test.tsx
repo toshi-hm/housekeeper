@@ -382,6 +382,24 @@ describe("useExpiryDistribution", () => {
     await waitFor(() => expect(result.current.distribution.length).toBeGreaterThan(0));
     expect(result.current.distribution).toEqual([{ status: "unknown", count: 1 }]);
   });
+
+  test("カテゴリを日用品へ切り替えたアイテムの古い期限は、期限切れに数えない (#1467)", async () => {
+    resolver = (table) => {
+      if (table === "items")
+        return {
+          data: [{ id: "i1", units: 1, expiry_date: "2020-01-01", category_id: "goods" }],
+          error: null,
+        };
+      if (table === "categories")
+        return { data: [{ id: "goods", name: "日用品", kind: "daily_goods" }], error: null };
+      return EMPTY;
+    };
+
+    const { result } = renderHook(() => useExpiryDistribution(), { wrapper: makeWrapper() });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.distribution).toEqual([{ status: "unknown", count: 1 }]);
+  });
 });
 
 describe("useMonthlyConsumption", () => {

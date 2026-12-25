@@ -18,7 +18,10 @@ Supabase (Postgres 15+)
 - `item_lots.effective_expiry_date`: generated date。元の `expiry_date` を残し、冷凍日時または解凍日時のUTC日付に目安日数を加える。
 - `items.frozen_lot_count`: integer NOT NULL DEFAULT 0。残量がある冷凍中ロット数。`items.expiry_date` は残量のあるロットの最短実効期限を集計する。
 - `lot_freezing_events`: UUID主キー、世帯FK（削除時CASCADE）、ロットUUID、商品名、操作種別、操作日時、元の期限、実効期限、冷凍・解凍日数。ロット削除後も履歴を残すためロットFKは持たない。世帯RLSとMFAポリシーを適用し、クライアントはSELECTだけを許可する。
+- `item_lots.origin_lot_id` / `lot_freezing_events.origin_lot_id`: nullable UUID。冷凍・解凍でロットを分けたときの、最初の購入ロットのID。最初のロットが削除されても残すためFKは持たない（#1447）。
+- `set_partial_lot_freezing`: SECURITY INVOKERのRPC。選んだ点数を新しいロットに分け、`purchased_units` の合計と操作履歴を保ったまま、そのロットに `set_lot_freezing` を適用する（#1447）。
 - `set_lot_freezing`: SECURITY INVOKERのRPC。RLS、残量、食料品種別、遷移、更新日時を検証してロットを更新し、トリガーが履歴を追記する。
+- `import_items_batch`: SECURITY INVOKERの復元RPC。冷凍・解凍の現在状態をINSERTし、実効期限は生成列と集計トリガーで算出する。上書き時の照合済みロットIDと購入元を維持し、新規IDと分割購入元は商品内で付け替える。旧形式で既知の冷凍状態を安全に照合できない場合はバッチ全体を拒否する。復元による監査イベントは作らない。
 
 ## 共通ルール
 

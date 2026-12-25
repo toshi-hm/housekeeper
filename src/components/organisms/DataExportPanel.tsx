@@ -63,6 +63,8 @@ export const DataExportPanel = () => {
     for (const lot of fullLots) {
       const lots = map.get(lot.item_id) ?? [];
       lots.push({
+        id: lot.id,
+        origin_lot_id: lot.origin_lot_id,
         units: lot.units,
         purchased_units: lot.purchased_units,
         opened_remaining: lot.opened_remaining,
@@ -71,6 +73,10 @@ export const DataExportPanel = () => {
         expiry_date: lot.expiry_date,
         store_name: lot.store_name,
         opened_at: lot.opened_at,
+        frozen_at: lot.frozen_at,
+        thawed_at: lot.thawed_at,
+        freeze_days: lot.freeze_days,
+        thaw_days: lot.thaw_days,
       });
       map.set(lot.item_id, lots);
     }

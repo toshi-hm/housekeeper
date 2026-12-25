@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Spinner } from "@/components/atoms/Spinner";
 import { MultiTagSelect } from "@/components/molecules/MultiTagSelect";
 import { ItemForm } from "@/components/organisms/ItemForm";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,11 @@ interface PurchaseDialogProps {
    * バーコード一致による統合は購入完了時にしか判明しないため対象外。
    */
   existingItem?: Item | null;
+  /**
+   * 紐づくアイテムを取得中。フォームは開いた時点の初期値を使い続けるため、取得が終わるまで
+   * 出さない。空の初期値のまま確定すると、既存アイテムの値を空で上書きしてしまう（#1472）。
+   */
+  isLoadingExistingItem?: boolean;
   /**
    * #1415: 買い物リストの行の希望数（`desired_units`）。数量欄の初期値にする。
    * 未指定や 1 未満・整数でない値のときは 1 にする。
@@ -50,6 +56,7 @@ export const PurchaseDialog = (props: PurchaseDialogProps) =>
 const PurchaseDialogContent = ({
   itemName,
   existingItem,
+  isLoadingExistingItem = false,
   defaultUnits,
   onSubmit,
   onClose,
@@ -104,7 +111,6 @@ const PurchaseDialogContent = ({
         // 下の ItemForm 側で変更不可にする（NewItemPage の既存アイテム統合と同じ扱い）。
         content_amount: existingItem.content_amount,
         content_unit: existingItem.content_unit,
-        store_name: lastStoreName,
         image_path: existingItem.image_path ?? "",
         units: initialUnits,
       }
@@ -143,38 +149,46 @@ const PurchaseDialogContent = ({
             {t("mergeIntoExistingItem", { name: existingItem.name })}
           </p>
         )}
-        <ItemForm
-          // 直近の購入店はロット取得後にしか判明しないため、取得完了時に初期値を反映し直す。
-          key={existingItem && !lotsQuery.isSuccess ? "loading-lots" : "ready"}
-          defaultValues={defaultValues}
-          onSubmit={(values) =>
-            onSubmit(values, existingItem && tagsInitialized ? selectedTagIds : undefined)
-          }
-          disableContentAmount={!!existingItem}
-          extraFields={
-            existingItem ? (
-              <div className="space-y-2">
-                <Label>{tItems("tags")}</Label>
-                <MultiTagSelect
-                  tags={tags}
-                  selectedIds={selectedTagIds}
-                  onChange={setSelectedTagIds}
-                  onCreate={(name) => createTag.mutateAsync({ name })}
-                  labels={{
-                    placeholder: tItems("tagPlaceholder"),
-                    addLabel: tItems("addTag"),
-                    removeLabel: tCommon("delete"),
-                    empty: tItems("tagsEmpty"),
-                  }}
-                />
-              </div>
-            ) : undefined
-          }
-          isSubmitting={isSubmitting}
-          submitLabel={t("createItemFromPurchase")}
-          onPendingFileChange={onPendingFileChange}
-          onPendingImageUrlChange={onPendingImageUrlChange}
-        />
+        {isLoadingExistingItem ? (
+          <div className="flex justify-center py-16">
+            <Spinner />
+          </div>
+        ) : (
+          <ItemForm
+            // 開いた後に既存アイテムが見つかったら、その値を初期値にして作り直す（#1472）
+            key={existingItem?.id ?? "new"}
+            defaultValues={defaultValues}
+            // 直近の購入店はロット取得後にしか判明しない。フォームを作り直すと入力が消える (#1462)。
+            lateStoreName={lastStoreName}
+            onSubmit={(values) =>
+              onSubmit(values, existingItem && tagsInitialized ? selectedTagIds : undefined)
+            }
+            disableContentAmount={!!existingItem}
+            extraFields={
+              existingItem ? (
+                <div className="space-y-2">
+                  <Label>{tItems("tags")}</Label>
+                  <MultiTagSelect
+                    tags={tags}
+                    selectedIds={selectedTagIds}
+                    onChange={setSelectedTagIds}
+                    onCreate={(name) => createTag.mutateAsync({ name })}
+                    labels={{
+                      placeholder: tItems("tagPlaceholder"),
+                      addLabel: tItems("addTag"),
+                      removeLabel: tCommon("delete"),
+                      empty: tItems("tagsEmpty"),
+                    }}
+                  />
+                </div>
+              ) : undefined
+            }
+            isSubmitting={isSubmitting}
+            submitLabel={t("createItemFromPurchase")}
+            onPendingFileChange={onPendingFileChange}
+            onPendingImageUrlChange={onPendingImageUrlChange}
+          />
+        )}
       </div>
     </div>
   );

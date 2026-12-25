@@ -115,4 +115,35 @@ describe("useReceiptPriceHistory (#1023)", () => {
     // 直接検証する。これが無いと、フィルタを丸ごと消しても本テストは通ってしまう。
     expect(queryCalls.items).toContain('is("deleted_at", null)');
   });
+
+  test("冷凍・解凍で分けたロットは1回の購入として数える (#1447)", async () => {
+    const lot = {
+      id: "lot-1",
+      origin_lot_id: null,
+      item_id: "item-active",
+      store_name: "スーパーA",
+      unit_price: 200,
+      purchase_date: "2026-07-01",
+      created_at: "2026-07-01T00:00:00.000Z",
+    };
+    responseQueues.item_lots = [
+      {
+        data: [
+          lot,
+          { ...lot, id: "lot-2", origin_lot_id: "lot-1" },
+          { ...lot, id: "lot-3", unit_price: 300 },
+        ],
+        error: null,
+      },
+    ];
+    responseQueues.items = [{ data: [{ id: "item-active", name: "牛乳" }], error: null }];
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useReceiptPriceHistory(), {
+      wrapper: makeWrapper(queryClient),
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.data.map((row) => row.unitPrice)).toEqual([200, 300]);
+  });
 });

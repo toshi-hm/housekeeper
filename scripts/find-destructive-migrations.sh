@@ -10,7 +10,9 @@ for file in "$@"; do
     echo "::error::Migration ${file} is not in the checked-out commit." >&2
     exit 1
   fi
-  if grep -Eiq "$destructive_pattern" "$file"; then
+  # 適用時に実行されない関数本体は除く。node が失敗したら set -e でここで止まる。
+  sql=$(node "$(dirname "$0")/strip-function-bodies.mjs" "$file")
+  if grep -Eiq "$destructive_pattern" <<< "$sql"; then
     echo "$file"
   fi
 done

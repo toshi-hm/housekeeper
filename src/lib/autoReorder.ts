@@ -9,6 +9,9 @@ import { computeConsumptionPaceForecast } from "@/types/stats";
  *  諦めるまでの最大試行回数。 */
 const MAX_MERGE_ATTEMPTS = 3;
 
+const isAlreadyReordered = (row: ShoppingItem, itemId: string): boolean =>
+  row.auto_added === true && row.linked_item_id === itemId;
+
 /**
  * 対象アイテムの既存 planned 行の中から `findDuplicatePlannedItem` と同じ基準
  * （同一 linked_item_id、または同名）で重複行を探し、見つかれば
@@ -23,6 +26,9 @@ const MAX_MERGE_ATTEMPTS = 3;
  * 同じ行の同じ desired_units を読んでしまい、条件に一致する行が0件になる。その場合は
  * 最新の行を再取得し、その値を基準に増分を計算し直してリトライする（23505 競合時の
  * リトライパターンと同様）。
+ *
+ * #1459: このアイテムのために自動追加（または統合）済みの行は、もう加算しない。
+ * しきい値以下のまま使い続けると、消費のたびに希望数が増えてしまうため。
  */
 const mergeAutoReorderRow = async (itemId: string, name: string): Promise<ShoppingItem | null> => {
   const { data: plannedRows, error: plannedError } = await supabase
@@ -38,6 +44,7 @@ const mergeAutoReorderRow = async (itemId: string, name: string): Promise<Shoppi
   if (!duplicate) return null;
 
   for (let attempt = 0; attempt < MAX_MERGE_ATTEMPTS; attempt++) {
+    if (isAlreadyReordered(duplicate, itemId)) return duplicate;
     const { data, error } = await supabase
       .from("shopping_list_items")
       .update({

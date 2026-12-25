@@ -51,6 +51,17 @@ describe("ImageUploader", () => {
     expect(called).toBe(false);
   });
 
+  it("写真の選択は capture なし、撮影は capture ありの入力を開く (#1476)", () => {
+    const { container, getByRole } = render(<ImageUploader onFile={() => {}} />, { wrapper });
+    const opened: (string | null)[] = [];
+    for (const input of container.querySelectorAll('input[type="file"]')) {
+      input.addEventListener("click", () => opened.push(input.getAttribute("capture")));
+    }
+    fireEvent.click(getByRole("button", { name: /ドロップ|tap to select/i }));
+    fireEvent.click(getByRole("button", { name: /撮影|Take Photo/i }));
+    expect(opened).toEqual([null, "environment"]);
+  });
+
   it("exposes the drop zone as a focusable, labelled button", () => {
     const { getByRole } = render(<ImageUploader onFile={() => {}} />, { wrapper });
 

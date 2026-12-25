@@ -185,6 +185,8 @@ interface ExecuteRecipeParams {
   itemsById: Record<string, Item | undefined>;
   /** true の場合、在庫不足があっても足りているアイテムだけ消費を実行する */
   force?: boolean;
+  /** 在庫確認を通り、消費を始める直前に呼ぶ。throw すると何も消費しない（#1463） */
+  beforeConsume?: () => Promise<void>;
 }
 
 /**
@@ -203,6 +205,7 @@ export const executeRecipe = async ({
   recipe,
   itemsById,
   force = false,
+  beforeConsume,
 }: ExecuteRecipeParams): Promise<ExecuteRecipeResult> => {
   const fefoLotByItemId = await fetchFefoLotByItemId(recipe.items.map((ri) => ri.item_id));
   const stockCheck = checkRecipeStock(recipe.items, itemsById, fefoLotByItemId);
@@ -218,6 +221,8 @@ export const executeRecipe = async ({
       consumeUndos: [],
     };
   }
+
+  await beforeConsume?.();
 
   const shortItemIds = new Set(stockCheck.shortages.map((s) => s.item_id));
   const consumedItemIds: string[] = [];

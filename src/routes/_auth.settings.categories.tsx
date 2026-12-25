@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from "lucide-
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { CategoryKindImpact } from "@/components/atoms/CategoryKindImpact";
 import { ColorDot } from "@/components/atoms/ColorDot";
 import { ColorPicker } from "@/components/atoms/ColorPicker";
 import { IconPicker } from "@/components/atoms/IconPicker";
@@ -24,6 +25,7 @@ import {
   useReorderCategories,
   useUpdateCategory,
 } from "@/hooks/useMasterData";
+import { isImeKeyEvent } from "@/lib/ime";
 import { itemTypeLabelKey } from "@/lib/itemType";
 import { useToast } from "@/lib/toast-context";
 import { areFreezingDurationsValid, DEFAULT_ITEM_TYPE, type ItemType } from "@/types/item";
@@ -240,7 +242,7 @@ export const CategoriesPage = () => {
             maxLength={40}
             disabled={createCategory.isPending || isError}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void handleCreate();
+              if (e.key === "Enter" && !isImeKeyEvent(e)) void handleCreate();
             }}
           />
           <Button
@@ -332,7 +334,7 @@ export const CategoriesPage = () => {
                       maxLength={40}
                       disabled={updateCategory.isPending}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") void handleUpdate();
+                        if (e.key === "Enter" && !isImeKeyEvent(e)) void handleUpdate();
                       }}
                     />
                     <Button
@@ -383,18 +385,11 @@ export const CategoriesPage = () => {
                         </p>
                       ) : (
                         editKindImpactCount !== null && (
-                          <p
+                          <CategoryKindImpact
                             id={`edit-category-kind-impact-${c.id}`}
-                            role="status"
-                            className="text-xs text-amber-600 dark:text-amber-500"
-                          >
-                            {t(
-                              editKind === "daily_goods"
-                                ? "categoryKindImpactToDailyGoods"
-                                : "categoryKindImpactToFood",
-                              { count: editKindImpactCount },
-                            )}
-                          </p>
+                            kind={editKind}
+                            count={editKindImpactCount}
+                          />
                         )
                       ))}
                   </div>

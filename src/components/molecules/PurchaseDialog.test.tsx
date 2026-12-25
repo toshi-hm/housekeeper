@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, mock, spyOn } from "bun:test";
 import { type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
@@ -303,6 +304,49 @@ describe("PurchaseDialog", () => {
         days_use_after_opening: 30,
         reorder_lead_days: 5,
       });
+
+      catSpy.mockRestore();
+      locSpy.mockRestore();
+      lotsSpy.mockRestore();
+    });
+
+    it("ロットの読み込みが終わっても入力中の値を消さず、未入力の購入店だけを補う (#1462)", async () => {
+      const user = userEvent.setup();
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const catSpy = spyOn(useMasterDataModule, "useCategories").mockReturnValue({
+        data: [],
+      } as ReturnType<typeof useMasterDataModule.useCategories>);
+      const locSpy = spyOn(useMasterDataModule, "useStorageLocations").mockReturnValue({
+        data: [],
+      } as ReturnType<typeof useMasterDataModule.useStorageLocations>);
+      const lotsSpy = spyOn(useItemLotsModule, "useItemLots").mockReturnValue({
+        isSuccess: false,
+        data: undefined,
+      } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
+      const renderDialog = () => (
+        <PurchaseDialog
+          open={true}
+          itemName="牛乳"
+          existingItem={existingItem}
+          onSubmit={() => {}}
+          onClose={() => {}}
+        />
+      );
+      const { container, rerender } = render(renderDialog(), { wrapper: makeWrapper(qc) });
+      const field = (id: string) => container.querySelector<HTMLInputElement>(id)!;
+      await user.clear(field("#units"));
+      await user.type(field("#units"), "3");
+      await user.type(field("#expiry_date"), "2027-01-05");
+
+      lotsSpy.mockReturnValue({
+        isSuccess: true,
+        data: [{ id: "lot-1", store_name: "駅前スーパー" }],
+      } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
+      rerender(renderDialog());
+
+      expect(field("#units").value).toBe("3");
+      expect(field("#expiry_date").value).toBe("2027-01-05");
+      expect(field("#store_name").value).toBe("駅前スーパー");
 
       catSpy.mockRestore();
       locSpy.mockRestore();

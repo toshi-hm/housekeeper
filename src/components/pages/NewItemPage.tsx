@@ -18,6 +18,7 @@ import { LOTS_KEY, useConsumeLot, useItemLots } from "@/hooks/useItemLots";
 import {
   countRecentExpiredWaste,
   findActiveItemByBarcode,
+  findStackTargetByBarcode,
   REPEAT_WASTE_ALERT_THRESHOLD,
   useCreateItem,
   useItem,
@@ -35,6 +36,7 @@ import {
   isAlreadyInStock,
   type Item,
   type ItemFormValues,
+  losesInputWhenStacked,
   pickFefoConsumableLot,
   targetsExistingItem,
 } from "@/types/item";
@@ -72,11 +74,13 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const { data: tags = [] } = useTags();
   const createTag = useCreateTag();
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const [showStackDialog, setShowStackDialog] = useState(false);
+  // スタック確認ダイアログの対象の既存アイテム（null なら閉じている）
+  const [stackTarget, setStackTarget] = useState<Item | null>(null);
+  const closeStackDialog = () => setStackTarget(null);
   const stackDialogTitleId = useId();
   const stackDialogContainerRef = useDialogA11y<HTMLDivElement>({
-    open: showStackDialog,
-    onClose: () => setShowStackDialog(false),
+    open: stackTarget !== null,
+    onClose: closeStackDialog,
   });
 
   const { data: cloneSource, isLoading: isCloneLoading } = useItem(cloneFrom ?? "");
@@ -290,23 +294,38 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
     }
   };
 
-  const handleSubmit = (values: ItemFormValues) => {
-    if (existingItem) {
+  const handleSubmit = async (values: ItemFormValues) => {
+    let target = existingItem;
+    if (!target && values.barcode) {
+      // 複製・使い切り・アーカイブ済みのアイテムも、同じバーコードならまとめられる。
+      // 変えた内容が失われる場合だけ確認する（#1468）。
+      setIsSubmitting(true);
+      try {
+        const found = await findStackTargetByBarcode(values.barcode);
+        if (found && losesInputWhenStacked(found, values)) target = found;
+      } catch {
+        toast(navigator.onLine ? tc("unknownError") : tc("offlineError"), "error");
+        return;
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
+    if (target) {
       setPendingValues(values);
-      setShowStackDialog(true);
+      setStackTarget(target);
       return;
     }
-    void submitItem(values, false);
+    await submitItem(values, false);
   };
 
   const handleDialogStack = () => {
-    setShowStackDialog(false);
+    closeStackDialog();
     if (pendingValues) void submitItem(pendingValues, false);
     setPendingValues(null);
   };
 
   const handleDialogCreateNew = () => {
-    setShowStackDialog(false);
+    closeStackDialog();
     if (pendingValues) void submitItem(pendingValues, true);
     setPendingValues(null);
   };
@@ -389,7 +408,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
       />
 
       <ItemForm
-        onSubmit={handleSubmit}
+        onSubmit={(values) => void handleSubmit(values)}
         isSubmitting={isSubmitting}
         onPendingFileChange={(file) => {
           pendingFileRef.current = file;
@@ -435,10 +454,10 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
       />
 
       {/* Stacking confirmation dialog */}
-      {showStackDialog && existingItem && (
+      {stackTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setShowStackDialog(false)}
+          onClick={closeStackDialog}
         >
           <div
             ref={stackDialogContainerRef}
@@ -454,7 +473,13 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
                 {t("stackDialogTitle")}
               </h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                {t("stackDialogBody", { name: existingItem.name, units: existingItem.units })}
+                {pendingValues && losesInputWhenStacked(stackTarget, pendingValues)
+                  ? t("stackDialogBodyDifferent", {
+                      name: stackTarget.name,
+                      amount: stackTarget.content_amount,
+                      unit: stackTarget.content_unit,
+                    })
+                  : t("stackDialogBody", { name: stackTarget.name, units: stackTarget.units })}
               </p>
             </div>
             <div className="flex flex-col gap-2">
@@ -464,7 +489,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
               <Button variant="outline" onClick={handleDialogCreateNew} className="w-full">
                 {t("stackDialogCreateNew")}
               </Button>
-              <Button variant="ghost" onClick={() => setShowStackDialog(false)} className="w-full">
+              <Button variant="ghost" onClick={closeStackDialog} className="w-full">
                 {t("common:cancel")}
               </Button>
             </div>

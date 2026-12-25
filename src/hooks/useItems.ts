@@ -6,6 +6,7 @@ import { createLot, LOTS_KEY, reviveSoftDeletedItem, syncItemAggregate } from "@
 import { maybeAutoReorder } from "@/lib/autoReorder";
 import { barcodeVariants } from "@/lib/barcode";
 import { upsertItemInListCache } from "@/lib/itemCache";
+import { matchesItemSearch } from "@/lib/itemSearch";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { isSchemaMismatchError } from "@/lib/supabaseErrors";
@@ -20,6 +21,9 @@ import {
 } from "@/types/item";
 
 export type { ItemFilters, ItemSortKey };
+
+/** サーバーへ送る絞り込み。検索語は `useItems` が手元で適用する。 */
+type ItemQueryFilters = Omit<ItemFilters, "search">;
 
 const ITEMS_KEY = ["items"] as const;
 
@@ -57,30 +61,11 @@ const classifyMutationError = (error: unknown): MutationErrorKind => {
   return "unknown";
 };
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-const likePatternToRegExp = (value: string) => {
-  const escaped = escapeRegExp(value);
-  const pattern = escaped.replaceAll("%", ".*").replaceAll("_", ".");
-  return new RegExp(pattern, "i");
-};
-
-const matchesSearch = (value: string | null | undefined, search: string): boolean => {
-  return likePatternToRegExp(`%${search}%`).test(value ?? "");
-};
-
-const matchesItemFilters = (item: Item, filters: ItemFilters): boolean => {
+const matchesItemFilters = (item: Item, filters: ItemQueryFilters): boolean => {
   if (item.deleted_at) return false;
   if (filters.categoryId && item.category_id !== filters.categoryId) return false;
   if (filters.storageLocationId && item.storage_location_id !== filters.storageLocationId)
     return false;
-  if (
-    filters.search &&
-    !matchesSearch(item.name, filters.search) &&
-    !matchesSearch(item.barcode, filters.search)
-  ) {
-    return false;
-  }
   return true;
 };
 
@@ -92,11 +77,6 @@ const matchesItemFilters = (item: Item, filters: ItemFilters): boolean => {
 export const escapeOrFilterValue = (value: string) =>
   value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
-export const buildNameOrBarcodeSearchFilter = (search: string): string => {
-  const escaped = escapeOrFilterValue(search);
-  return `name.ilike."%${escaped}%",barcode.ilike."%${escaped}%"`;
-};
-
 /**
  * ILIKE パターン言語のワイルドカード（`%` `_`）と、そのエスケープ文字自身（`\`）を
  * リテラル文字として扱えるようにエスケープする。ワイルドカードで囲まない
@@ -107,7 +87,7 @@ export const escapeIlikeWildcards = (value: string) =>
   value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 
 export const fetchItems = async (
-  filters: ItemFilters = {},
+  filters: ItemQueryFilters = {},
   sort: ItemSortKey = "created_at",
 ): Promise<Item[]> => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -116,9 +96,6 @@ export const fetchItems = async (
   const buildQuery = () => {
     let query = supabase.from("items").select("*").is("deleted_at", null);
 
-    if (filters.search) {
-      query = query.or(buildNameOrBarcodeSearchFilter(filters.search));
-    }
     if (filters.categoryId) {
       query = query.eq("category_id", filters.categoryId);
     }
@@ -271,6 +248,19 @@ export const normalizeUpdateValues = (values: Partial<ItemFormValues>) => {
 };
 
 /**
+ * 既存アイテムへロットだけを追加する経路でも、入力された保証期限は保存する (#1465)。
+ * 未入力なら既存の値を残す。
+ */
+const saveEnteredWarranty = async (itemId: string, values: ItemFormValues): Promise<void> => {
+  if (!values.warranty_until) return;
+  const { error } = await supabase
+    .from("items")
+    .update({ warranty_until: values.warranty_until })
+    .eq("id", itemId);
+  if (error) throw error;
+};
+
+/**
  * バーコードが一致するアクティブなアイテムを探す。
  * 見つかった場合は新規ロットを追加してそのアイテムを返す。なければ null。
  */
@@ -279,17 +269,9 @@ export const tryStackToActiveItem = async (
   values: ItemFormValues,
   userId: string,
 ): Promise<Item | null> => {
-  const { data, error: findError } = await supabase
-    .from("items")
-    .select("*")
-    .in("barcode", barcodeVariants(barcode))
-    .is("deleted_at", null)
-    .limit(1)
-    .maybeSingle();
-  if (findError) throw findError;
-  if (!data) return null;
+  const item = await findActiveItemByBarcode(barcode);
+  if (!item) return null;
 
-  const item = data as Item;
   await createLot(userId, item.id, {
     units: values.units ?? 1,
     opened_remaining: values.opened_remaining ?? null,
@@ -298,6 +280,7 @@ export const tryStackToActiveItem = async (
     expiry_date: values.expiry_date || null,
     store_name: values.store_name ?? null,
   });
+  await saveEnteredWarranty(item.id, values);
   await syncItemAggregate(item.id);
 
   const { data: updated, error } = await supabase
@@ -318,18 +301,9 @@ const tryReviveItem = async (
   values: ItemFormValues,
   userId: string,
 ): Promise<Item | null> => {
-  const { data, error: findError } = await supabase
-    .from("items")
-    .select("*")
-    .in("barcode", barcodeVariants(barcode))
-    .not("deleted_at", "is", null)
-    .or("deletion_reason.is.null,deletion_reason.neq.expired_waste")
-    .limit(1)
-    .maybeSingle();
-  if (findError) throw findError;
-  if (!data) return null;
+  const item = await findRevivableItemByBarcode(barcode);
+  if (!item) return null;
 
-  const item = data as Item;
   const revived = await reviveSoftDeletedItem(item.id);
 
   await createLot(userId, item.id, {
@@ -340,9 +314,10 @@ const tryReviveItem = async (
     expiry_date: values.expiry_date || null,
     store_name: values.store_name ?? null,
   });
+  await saveEnteredWarranty(item.id, values);
   await syncItemAggregate(item.id);
 
-  return revived;
+  return values.warranty_until ? { ...revived, warranty_until: values.warranty_until } : revived;
 };
 
 interface CreateItemInput {
@@ -457,11 +432,35 @@ export const findActiveItemByBarcode = async (barcode: string): Promise<Item | n
     .select("*")
     .in("barcode", barcodeVariants(barcode))
     .is("deleted_at", null)
+    // 同じバーコードが複数あれば、フォームへ自動入力した商品（useBarcodeLookup）に揃える
+    .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (error) throw error;
   return data ? (data as Item) : null;
 };
+
+/** バーコードが一致する、復活できる（廃棄記録ではない）アーカイブ済みアイテムを検索する */
+const findRevivableItemByBarcode = async (barcode: string): Promise<Item | null> => {
+  const { data, error } = await supabase
+    .from("items")
+    .select("*")
+    .in("barcode", barcodeVariants(barcode))
+    .not("deleted_at", "is", null)
+    .or("deletion_reason.is.null,deletion_reason.neq.expired_waste")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? (data as Item) : null;
+};
+
+/**
+ * 登録するとまとめ先になる既存アイテム（在庫なし・アーカイブ済みを含む）。
+ * `createItem` と同じ順で探す（#1468）。
+ */
+export const findStackTargetByBarcode = async (barcode: string): Promise<Item | null> =>
+  (await findActiveItemByBarcode(barcode)) ?? (await findRevivableItemByBarcode(barcode));
 
 /** #735: リピート廃棄アラートの検知窓（直近この日数以内の expired_waste 削除を対象にする） */
 const RECENT_EXPIRED_WASTE_WINDOW_DAYS = 90;
@@ -559,8 +558,8 @@ export const applyItemToListCaches = (qc: QueryClient, item: Item) => {
 
     const filters =
       rawFilters && typeof rawFilters === "object"
-        ? (rawFilters as ItemFilters)
-        : ({} as ItemFilters);
+        ? (rawFilters as ItemQueryFilters)
+        : ({} as ItemQueryFilters);
 
     if (matchesItemFilters(item, filters)) {
       qc.setQueryData(queryKey, upsertItemInListCache(cachedItems, item, sort));
@@ -573,14 +572,21 @@ export const applyItemToListCaches = (qc: QueryClient, item: Item) => {
   }
 };
 
+/**
+ * 検索語はサーバーへ送らず、読み込んだ一覧を手元で絞り込む。ILIKE ではかなの種類や
+ * 漢字の読みを吸収できないため。入力のたびの通信もなくなる。
+ */
 export const useItems = (
-  filters: ItemFilters = {},
+  { search, ...filters }: ItemFilters = {},
   sort: ItemSortKey = "created_at",
   options?: { enabled?: boolean },
 ) =>
   useQuery({
     queryKey: [...ITEMS_KEY, filters, sort],
     queryFn: () => fetchItems(filters, sort),
+    select: search
+      ? (items: Item[]) => items.filter((item) => matchesItemSearch(item, search))
+      : undefined,
     staleTime: 30_000,
     enabled: options?.enabled,
   });

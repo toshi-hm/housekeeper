@@ -43,6 +43,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useCreateCustomUnit, useCustomUnits, useDeleteCustomUnit } from "@/hooks/useCustomUnits";
 import { useUpdateUserSettings, useUserSettings } from "@/hooks/useUserSettings";
+import { isImeKeyEvent } from "@/lib/ime";
 import { OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
 import {
@@ -527,7 +528,7 @@ export const SettingsPage = () => {
                   maxLength={40}
                   disabled={createCustomUnit.isPending}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") void handleCreateCustomUnit();
+                    if (e.key === "Enter" && !isImeKeyEvent(e)) void handleCreateCustomUnit();
                   }}
                 />
                 <Button

@@ -109,7 +109,7 @@ interface SearchInputProps {
 }
 
 /**
- * キー入力ごとのURL遷移/Supabase再クエリを避けるため、ローカルstateで入力を受けてからデバウンスする。
+ * キー入力ごとのURL遷移を避けるため、ローカルstateで入力を受けてからデバウンスする。
  *
  * 以前は親で `key={value}` を指定して外部変化(戻る/進む等)に再マウントで追従していたが、
  * デバウンス確定 → URL更新 → key変化 で入力中にコンポーネントが毎回作り直され、
@@ -942,7 +942,7 @@ export const DashboardPage = () => {
                 aria-pressed={expiryFilter === "expiring-soon"}
                 className={`rounded-full border px-4 py-2 text-xs font-medium transition-colors ${
                   expiryFilter === "expiring-soon"
-                    ? "border-yellow-600 bg-yellow-500 text-white"
+                    ? "border-yellow-600 bg-yellow-500 text-black"
                     : "border-yellow-400/50 bg-yellow-50 text-yellow-700 hover:bg-yellow-100"
                 }`}
               >

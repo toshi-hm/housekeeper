@@ -1,10 +1,9 @@
-import "@/lib/i18n";
-
 import { fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 import type { FreezingEvent } from "@/hooks/useLotFreezing";
+import i18n from "@/lib/i18n";
 import { expectNoA11yViolations } from "@/test/a11y";
 import type { Item, ItemLot } from "@/types/item";
 
@@ -64,7 +63,13 @@ describe("LotFreezingControls", () => {
     await userEvent.clear(fields[0]!);
     await userEvent.type(fields[0]!, "7");
     fireEvent.click(getByRole("button"));
-    expect(mutate).toHaveBeenCalledWith({ lot, action: "frozen", freezeDays: 7, thawDays: 1 });
+    expect(mutate).toHaveBeenCalledWith({
+      lot,
+      action: "frozen",
+      freezeDays: 7,
+      thawDays: 1,
+      units: 1,
+    });
   });
   test("uses category estimates that load after the lot, but keeps edited values", async () => {
     const category = {
@@ -107,7 +112,32 @@ describe("LotFreezingControls", () => {
       action: "thawed",
       freezeDays: 14,
       thawDays: 2,
+      units: 1,
     });
+  });
+  test("selects all units by default and lets the user choose fewer", async () => {
+    const pack = { ...lot, units: 5, opened_remaining: 0.5 };
+    const { getAllByRole, getByRole, container } = render(
+      <LotFreezingControls item={item} lot={pack} />,
+    );
+    const units = getAllByRole("spinbutton")[0] as HTMLInputElement;
+    expect(units.value).toBe("5");
+    expect(container.textContent).toContain(i18n.t("items:freezingUnitsOpened"));
+    await userEvent.clear(units);
+    await userEvent.type(units, "6");
+    expect((getByRole("button") as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.clear(units);
+    await userEvent.type(units, "2");
+    expect(container.textContent).toContain(i18n.t("items:freezingUnitsRest", { rest: 3 }));
+    fireEvent.click(getByRole("button"));
+    expect(mutate).toHaveBeenCalledWith({
+      lot: pack,
+      action: "frozen",
+      freezeDays: 30,
+      thawDays: 2,
+      units: 2,
+    });
+    await expectNoA11yViolations(container);
   });
   test("blocks invalid input and pending actions", () => {
     isPending = true;
@@ -126,6 +156,7 @@ describe("LotFreezingControls", () => {
       {
         id: "e1",
         lot_id: lot.id,
+        origin_lot_id: null,
         household_id: "h1",
         item_name: item.name,
         action: "frozen",

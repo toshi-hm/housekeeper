@@ -127,6 +127,12 @@ jobs:
           tail -n 40 supabase-start.log
           exit 1
 
+      - name: Backup export/import database roundtrip
+        run: |
+          eval "$(bunx supabase status -o env)"
+          export API_URL ANON_KEY SERVICE_ROLE_KEY
+          bun run scripts/test-backup-roundtrip.ts
+
       # pg_prove イメージの pull がレート制限等で失敗した場合のみ再試行する（#1175）。
       # pgTAP 自体の失敗（not ok）は再試行しても結果が変わらないので即失敗させる。
       - name: Run pgTAP RLS tests

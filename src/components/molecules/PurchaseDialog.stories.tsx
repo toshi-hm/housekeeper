@@ -74,3 +74,8 @@ export const MergingIntoExistingItem: Story = {
     },
   },
 };
+
+// #1472: 紐づくアイテムを取得するまでは、空のフォームを出さない
+export const LoadingExistingItem: Story = {
+  args: { open: true, itemName: "牛乳", isLoadingExistingItem: true },
+};

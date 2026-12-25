@@ -130,6 +130,8 @@ describe("ShelfScanCamera", () => {
     // フォールバック経路のため）。
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(["dummy-image-bytes"], "shelf.jpg", { type: "image/jpeg" });
+    // capture があると、スマホでは写真を選べずカメラが開く（#1476）
+    expect(input.hasAttribute("capture")).toBe(false);
     fireEvent.change(input, { target: { files: [file] } });
 
     expect(onCapture).toHaveBeenCalledTimes(1);

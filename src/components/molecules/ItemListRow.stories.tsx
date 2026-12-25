@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import type { Decorator, Meta, StoryObj } from "@storybook/react";
 
 import { withRouter } from "../../../.storybook/routerDecorator";
 import { ItemListRow } from "./ItemListRow";
@@ -166,3 +166,13 @@ export const Swipeable: Story = {
     onQuickMemo: () => {},
   },
 };
+
+const DarkSurface: Decorator = (Story) => (
+  <div className="dark bg-background p-4 text-foreground">
+    <Story />
+  </div>
+);
+
+export const ExpiringSoonDark: Story = { ...ExpiringSoon, decorators: [DarkSurface] };
+export const ExpiredDark: Story = { ...Expired, decorators: [DarkSurface] };
+export const EmptyStockDark: Story = { ...EmptyStock, decorators: [DarkSurface] };

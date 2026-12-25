@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
+import { createFreshReadFetch } from "@/lib/freshReadFetch";
+import { queryClient } from "@/lib/queryClient";
 import type { Database } from "@/types/supabase";
 
 export type { Database } from "@/types/supabase";
@@ -14,6 +16,7 @@ if (!supabaseUrl || !supabasePublishableKey) {
 }
 
 export const supabase = createClient<Database>(supabaseUrl, supabasePublishableKey, {
+  global: { fetch: createFreshReadFetch({ isUpdating: () => queryClient.isMutating() > 0 }) },
   auth: {
     // 再設定メールのリンク（type=recovery）で通常のセッションを作らせない（#1438）。
     // params は検索パラメーターが優先され、一覧画面の ?type=all に上書きされるためフラグメントを見る。

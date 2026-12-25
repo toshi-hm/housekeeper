@@ -4,6 +4,7 @@ import { useState } from "react";
 import { TagBadge } from "@/components/atoms/TagBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isImeKeyEvent } from "@/lib/ime";
 import type { Tag } from "@/types/item";
 
 interface MultiTagSelectProps {
@@ -85,8 +86,9 @@ export const MultiTagSelect = ({
               onClick={() => toggle(tag.id)}
               aria-pressed={false}
               aria-label={`${labels.addLabel}: ${tag.name}`}
-              className="opacity-60 transition-opacity hover:opacity-100"
+              className="inline-flex items-center gap-1 rounded-full text-muted-foreground hover:text-foreground"
             >
+              <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
               <TagBadge name={tag.name} color={tag.color} />
             </button>
           ))}
@@ -101,7 +103,7 @@ export const MultiTagSelect = ({
             placeholder={labels.placeholder}
             disabled={isCreating}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !isImeKeyEvent(e)) {
                 e.preventDefault();
                 void handleCreate();
               }

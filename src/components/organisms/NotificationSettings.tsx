@@ -2,6 +2,7 @@ import { Bell, Loader2, Mail, Recycle, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Skeleton } from "@/components/atoms/Skeleton";
 import { NotificationFailureHistory } from "@/components/organisms/NotificationFailureHistory";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { useNotificationFailures } from "@/hooks/useNotificationFailures";
 import {
   subscribePush,
   unsubscribePush,
+  useDevicePushSubscribed,
   useNotificationPreferences,
   useTestNotification,
   useUpdateNotificationPreferences,
@@ -18,6 +20,7 @@ import {
 import { OfflineError } from "@/lib/requireOnline";
 import { listAvailableTimezones } from "@/lib/timezone";
 import { useToast } from "@/lib/toast-context";
+import type { NotificationPreferences } from "@/types/user";
 
 /**
  * notify_at の表示を "HH:00" に丸める。
@@ -30,9 +33,41 @@ const toHourOnly = (value: string): string => {
   return `${hour.toString().padStart(2, "0")}:00`;
 };
 
+/**
+ * 保存済みの設定を読み込むまでフォームを出さない。先に出すと既定値が下書きに残り、
+ * 欄を離れただけで保存済みの値を上書きしてしまう (#1458)。
+ */
 export const NotificationSettings = () => {
   const { t } = useTranslation("notifications");
-  const { data: prefs } = useNotificationPreferences();
+  const { data: prefs, isError, fetchStatus, refetch } = useNotificationPreferences();
+
+  if (prefs !== undefined) return <NotificationSettingsForm prefs={prefs} />;
+  if (isError || fetchStatus === "paused") {
+    return (
+      <div role="alert" className="space-y-4 py-6 text-center">
+        <p className="text-sm text-destructive">{t("settingsLoadError")}</p>
+        <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
+          {t("common:retry")}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-6" role="status" aria-label={t("common:loading")}>
+      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-24 w-full" />
+    </div>
+  );
+};
+
+interface NotificationSettingsFormProps {
+  /** 一度も保存していなければ null */
+  prefs: NotificationPreferences | null;
+}
+
+const NotificationSettingsForm = ({ prefs }: NotificationSettingsFormProps) => {
+  const { t } = useTranslation("notifications");
   const failures = useNotificationFailures();
   const updatePrefs = useUpdateNotificationPreferences();
   const testNotification = useTestNotification();
@@ -51,6 +86,29 @@ export const NotificationSettings = () => {
     "Notification" in window &&
     "serviceWorker" in navigator &&
     "PushManager" in window;
+
+  const devicePush = useDevicePushSubscribed(isPushSupported && !!prefs?.push_enabled);
+
+  /** ログインし直した端末や 2 台目の端末を、設定を変えずに登録する（#1461） */
+  const handleRegisterDevice = async () => {
+    setIsPushLoading(true);
+    try {
+      if ((await Notification.requestPermission()) !== "granted") {
+        toast(t("pushPermissionDenied"), "error");
+        return;
+      }
+      await subscribePush();
+      await devicePush.refetch();
+      toast(t("pushDeviceRegistered"), "success");
+    } catch (err) {
+      toast(
+        err instanceof OfflineError ? t("common:offlineError") : t("common:unknownError"),
+        "error",
+      );
+    } finally {
+      setIsPushLoading(false);
+    }
+  };
 
   const handlePushToggle = async () => {
     if (!isPushSupported) return;
@@ -99,6 +157,7 @@ export const NotificationSettings = () => {
       }
       // OfflineError is handled by useUpdateNotificationPreferences onError
     } finally {
+      void devicePush.refetch();
       setIsPushLoading(false);
     }
   };
@@ -122,6 +181,7 @@ export const NotificationSettings = () => {
       return;
     }
     setEmailAddressError("");
+    if (trimmed === (prefs?.email_address ?? "")) return;
     try {
       await updatePrefs.mutateAsync({ email_address: trimmed || null });
     } catch (error) {
@@ -140,6 +200,7 @@ export const NotificationSettings = () => {
       return;
     }
     setThresholdDaysError("");
+    if (days === prefs?.threshold_days) return;
     try {
       await updatePrefs.mutateAsync({ threshold_days: days });
     } catch (error) {
@@ -162,6 +223,7 @@ export const NotificationSettings = () => {
     // UIも時単位に丸めて実態と一致させる (#708)
     const normalized = `${hour.toString().padStart(2, "0")}:00`;
     setNotifyAtDraft(normalized);
+    if (prefs && normalized === toHourOnly(prefs.notify_at)) return;
     try {
       await updatePrefs.mutateAsync({ notify_at: normalized });
     } catch (error) {
@@ -203,10 +265,8 @@ export const NotificationSettings = () => {
 
   const timezones = useMemo(() => listAvailableTimezones(), []);
 
-  // key forces re-mount when prefs load, re-initializing both the
-  // uncontrolled timezone select and the draft state above from prefs
   return (
-    <div className="space-y-6" key={prefs?.user_id ?? "loading"}>
+    <div className="space-y-6">
       {/* Push */}
       <div className="rounded-lg border p-4 space-y-4">
         <div className="flex items-center justify-between">
@@ -225,6 +285,19 @@ export const NotificationSettings = () => {
         </div>
         {!isPushSupported && (
           <p className="text-xs text-muted-foreground">{t("pushNotSupported")}</p>
+        )}
+        {isPushSupported && prefs?.push_enabled && devicePush.data === false && (
+          <div className="space-y-2">
+            <p className="text-xs text-destructive">{t("pushDeviceNotRegistered")}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleRegisterDevice()}
+              disabled={isPushLoading}
+            >
+              {t("pushRegisterDevice")}
+            </Button>
+          </div>
         )}
       </div>
 

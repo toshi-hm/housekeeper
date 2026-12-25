@@ -714,3 +714,75 @@ describe("NewItemPage - quick consume sheet on barcode match (#924)", () => {
     expect(getByTestId("disable-content-amount").textContent).toBe("true");
   });
 });
+
+describe("NewItemPage - 同じバーコードのアイテムがあるときの確認 (#1468)", () => {
+  const stored = {
+    id: "item-1",
+    name: "牛乳",
+    units: 0,
+    content_amount: 1000,
+    content_unit: "mL",
+    storage_location_id: null,
+  } as Item;
+  const submitted = { name: "牛乳", units: 1, barcode: "4901234567894", content_unit: "mL" };
+  const createItem = mock((_: { values: ItemFormValues; forceNew: boolean }) =>
+    Promise.resolve({ id: "item-1" } as Item),
+  );
+  let spies: { mockRestore: () => void }[] = [];
+
+  const submit = (content_amount: number, find: () => Promise<Item | null>) => {
+    itemFormSpy.mockImplementation((({ onSubmit }: { onSubmit: (v: ItemFormValues) => void }) => (
+      <button onClick={() => onSubmit({ ...submitted, content_amount })}>submit</button>
+    )) as unknown as typeof ItemFormModule.ItemForm);
+    spies = [
+      spyOn(useItemsModule, "useItem").mockReturnValue({
+        data: undefined,
+        isLoading: false,
+      } as ReturnType<typeof useItemsModule.useItem>),
+      spyOn(useUserSettingsModule, "useUserSettings").mockReturnValue({
+        data: undefined,
+        isLoading: false,
+      } as unknown as ReturnType<typeof useUserSettingsModule.useUserSettings>),
+      spyOn(useItemsModule, "useCreateItem").mockReturnValue({
+        mutateAsync: createItem,
+      } as unknown as ReturnType<typeof useItemsModule.useCreateItem>),
+      spyOn(useItemsModule, "findStackTargetByBarcode").mockImplementation(find),
+    ];
+    const view = render(<NewItemPage />, { wrapper: WrapperWithI18n });
+    fireEvent.click(view.getByRole("button", { name: "submit" }));
+    return view;
+  };
+
+  beforeEach(() => createItem.mockClear());
+  afterEach(() => {
+    cleanup();
+    for (const spy of spies) spy.mockRestore();
+  });
+
+  it("内容量を変えていたら確認し、新規アイテムとして登録できる", async () => {
+    const view = submit(500, () => Promise.resolve(stored));
+    const dialog = await view.findByRole("dialog");
+    expect(dialog.textContent).toContain("1000");
+    expect(createItem).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole("button", { name: i18n.t("items:stackDialogCreateNew") }));
+    await waitFor(() => expect(createItem).toHaveBeenCalledTimes(1));
+    expect(createItem.mock.calls[0]![0]).toMatchObject({
+      forceNew: true,
+      values: { content_amount: 500 },
+    });
+  });
+
+  it("内容が同じなら確認せずにまとめる", async () => {
+    submit(1000, () => Promise.resolve(stored));
+    await waitFor(() => expect(createItem).toHaveBeenCalledTimes(1));
+    expect(createItem.mock.calls[0]![0].forceNew).toBe(false);
+  });
+
+  it("既存アイテムを確かめられなければ登録しない", async () => {
+    const find = mock(() => Promise.reject(new Error("network")));
+    submit(500, find);
+    await waitFor(() => expect(find).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(createItem).not.toHaveBeenCalled();
+  });
+});

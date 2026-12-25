@@ -180,6 +180,7 @@ export const ReceiptReviewPanel = ({
             categories={categories}
             locations={locations}
             status={rowStatus[draft.id] ?? "pending"}
+            disabled={isSubmitting}
             priceAlert={computeReceiptPriceIncreaseAlert(
               priceHistory,
               draft.name,

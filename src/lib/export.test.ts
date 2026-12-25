@@ -194,6 +194,11 @@ describe("itemsToJSON", () => {
         expiry_date: item.expiry_date,
         store_name: null,
         opened_at: null,
+        frozen_at: null,
+        thawed_at: null,
+        freeze_days: null,
+        thaw_days: null,
+        origin_lot_id: null,
       },
     ]);
   });
@@ -293,6 +298,99 @@ describe("itemsToJSON", () => {
 });
 
 describe("jsonToItems", () => {
+  test("round-trips fresh, frozen, thawed and refrozen cycles without derived expiry or audit history", () => {
+    const cycles = [
+      { frozen_at: null, thawed_at: null, freeze_days: null, thaw_days: null },
+      { frozen_at: "2026-12-18T00:00:00Z", thawed_at: null, freeze_days: 30, thaw_days: 2 },
+      {
+        frozen_at: "2026-12-18T00:00:00Z",
+        thawed_at: "2026-12-22T09:00:00+09:00",
+        freeze_days: 30,
+        thaw_days: 2,
+      },
+      { frozen_at: "2026-12-23T00:00:00Z", thawed_at: null, freeze_days: 14, thaw_days: 1 },
+    ];
+    const lots = cycles.map((cycle) => ({
+      units: 3,
+      purchased_units: 2,
+      opened_remaining: null,
+      unit_price: 100,
+      purchase_date: "2026-12-15",
+      expiry_date: "2026-12-20",
+      store_name: null,
+      opened_at: null,
+      ...cycle,
+    }));
+    const item = makeItem();
+    expect(jsonToItems(itemsToJSON([item], new Map([[item.id, lots]])))[0]?.lots).toEqual(lots);
+  });
+
+  test("keeps missing freezing and origin keys absent for old v1/v2 backups", () => {
+    for (const version of [1, 2]) {
+      const item = { name: "Bread", content_amount: 1, content_unit: "piece" };
+      const input = version === 1 ? { ...item, units: 1 } : { ...item, lots: [{ units: 1 }] };
+      const lot = jsonToItems(JSON.stringify({ exported_at: "today", version, items: [input] }))[0]
+        ?.lots[0];
+      for (const key of ["frozen_at", "thawed_at", "freeze_days", "thaw_days", "origin_lot_id"]) {
+        expect(lot).not.toHaveProperty(key);
+      }
+    }
+  });
+
+  test("rejects malformed freezing combinations and dates before importing any items", () => {
+    const frozen = { frozen_at: "2026-12-18T00:00:00Z", freeze_days: 30, thaw_days: 2 };
+    const badLots = [
+      { frozen_at: "2026-12-18T00:00:00Z" },
+      { thawed_at: "2026-12-19T00:00:00Z" },
+      { freeze_days: 30 },
+      { ...frozen, thawed_at: "2026-12-17T23:59:59Z" },
+      { ...frozen, freeze_days: 0 },
+      { ...frozen, freeze_days: 3651 },
+      { ...frozen, thaw_days: 1.5 },
+      { ...frozen, thaw_days: "2" },
+      { ...frozen, frozen_at: "2026-02-30T00:00:00Z" },
+      { ...frozen, frozen_at: "2026-12-18" },
+      { ...frozen, frozen_at: "infinity" },
+      { expiry_date: "2026-02-30" },
+      { purchase_date: "yesterday" },
+      { opened_at: "not a timestamp" },
+      { origin_lot_id: "not a uuid" },
+    ];
+    for (const badLot of badLots) {
+      const item = {
+        name: "Bread",
+        content_amount: 1,
+        content_unit: "piece",
+        lots: [{ units: 1 }],
+      };
+      expect(() =>
+        jsonToItems(
+          JSON.stringify({
+            exported_at: "today",
+            version: 2,
+            items: [item, { ...item, lots: [{ units: 1, ...badLot }] }],
+          }),
+        ),
+      ).toThrow(ImportParseError);
+    }
+    expect(
+      jsonToItems(
+        JSON.stringify({
+          exported_at: "today",
+          version: 2,
+          items: [
+            {
+              name: "Bread",
+              content_amount: 1,
+              content_unit: "piece",
+              lots: [{ units: 1, ...frozen, freeze_days: 3650, thaw_days: 1 }],
+            },
+          ],
+        }),
+      )[0]?.lots[0]?.freeze_days,
+    ).toBe(3650);
+  });
+
   test("round-trips a valid itemsToJSON (v2) payload, dropping category/location references", () => {
     const item = makeItem({
       barcode: "1234567890123",
@@ -747,6 +845,8 @@ describe("buildPurchaseHistoryRows", () => {
     const rows = buildPurchaseHistoryRows(
       [
         {
+          id: "lot-1",
+          origin_lot_id: null,
           item_id: "item-1",
           purchased_units: 3,
           purchase_date: "2026-07-05",
@@ -774,7 +874,16 @@ describe("buildPurchaseHistoryRows", () => {
 
   test("購入点数を内容量(content_unit)換算した数量にする (#1217)", () => {
     const rows = buildPurchaseHistoryRows(
-      [{ item_id: "item-1", purchased_units: 2, purchase_date: "2026-07-05", store_name: null }],
+      [
+        {
+          id: "lot-1",
+          origin_lot_id: null,
+          item_id: "item-1",
+          purchased_units: 2,
+          purchase_date: "2026-07-05",
+          store_name: null,
+        },
+      ],
       new Map([["item-1", { name: "牛乳", content_unit: "mL", content_amount: 500 }]]),
       new Map(),
     );
@@ -783,7 +892,16 @@ describe("buildPurchaseHistoryRows", () => {
 
   test("小数の内容量でも浮動小数点誤差が出ない (#1217)", () => {
     const rows = buildPurchaseHistoryRows(
-      [{ item_id: "item-1", purchased_units: 3, purchase_date: "2026-07-05", store_name: null }],
+      [
+        {
+          id: "lot-1",
+          origin_lot_id: null,
+          item_id: "item-1",
+          purchased_units: 3,
+          purchase_date: "2026-07-05",
+          store_name: null,
+        },
+      ],
       new Map([["item-1", { name: "油", content_unit: "L", content_amount: 0.1 }]]),
       new Map(),
     );
@@ -792,7 +910,16 @@ describe("buildPurchaseHistoryRows", () => {
 
   test("store_name が null のとき空文字にする", () => {
     const rows = buildPurchaseHistoryRows(
-      [{ item_id: "item-1", purchased_units: 1, purchase_date: "2026-07-05", store_name: null }],
+      [
+        {
+          id: "lot-1",
+          origin_lot_id: null,
+          item_id: "item-1",
+          purchased_units: 1,
+          purchase_date: "2026-07-05",
+          store_name: null,
+        },
+      ],
       new Map(),
       new Map(),
     );
@@ -801,11 +928,46 @@ describe("buildPurchaseHistoryRows", () => {
 
   test("excludes lots without a purchase_date", () => {
     const rows = buildPurchaseHistoryRows(
-      [{ item_id: "item-1", purchased_units: 1, purchase_date: null, store_name: null }],
+      [
+        {
+          id: "lot-1",
+          origin_lot_id: null,
+          item_id: "item-1",
+          purchased_units: 1,
+          purchase_date: null,
+          store_name: null,
+        },
+      ],
       new Map(),
       new Map(),
     );
     expect(rows).toEqual([]);
+  });
+
+  test("冷凍で分けたロットは1回の購入として1行にまとめ、編集で変わった分は残す (#1447)", () => {
+    const lot = {
+      id: "a",
+      origin_lot_id: null,
+      item_id: "item-1",
+      purchased_units: 3,
+      purchase_date: "2026-07-05",
+      store_name: "A",
+    };
+    const rows = buildPurchaseHistoryRows(
+      [
+        lot,
+        { ...lot, id: "b", origin_lot_id: "a", purchased_units: 2 },
+        { ...lot, id: "c", origin_lot_id: "a", purchased_units: 1, store_name: "B" },
+        { ...lot, id: "d", purchased_units: 4 },
+      ],
+      new Map(),
+      new Map(),
+    );
+    expect(rows.map((row) => [row.storeName, row.amount])).toEqual([
+      ["A", 5],
+      ["B", 1],
+      ["A", 4],
+    ]);
   });
 });
 

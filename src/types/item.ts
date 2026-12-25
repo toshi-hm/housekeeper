@@ -199,6 +199,8 @@ export const itemLotSchema = z.object({
   freeze_days: freezingDurationSchema.nullable().optional(),
   thaw_days: freezingDurationSchema.nullable().optional(),
   effective_expiry_date: z.string().nullable().optional(),
+  /** 冷凍・解凍でロットを分けたときの、元の購入ロットのID。null = 分けていない（#1447）。 */
+  origin_lot_id: z.string().uuid().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -295,6 +297,17 @@ export const STOCKTAKE_NEW_ITEM_GRACE_DAYS = 30;
  *  使い切り済み（units=0 かつ opened_remaining が 0 または未設定）は除外する。 */
 export const isAlreadyInStock = (item: Pick<Item, "units" | "opened_remaining">): boolean =>
   item.units > 0 || (item.opened_remaining ?? 0) > 0;
+
+/** 既存アイテムにまとめると失われる入力があるか（#1468）。まとめるときはロットだけを追加し、
+ *  名前・内容量・単位・保管場所は既存アイテムの値のままになる。 */
+export const losesInputWhenStacked = (
+  item: Pick<Item, "name" | "content_amount" | "content_unit" | "storage_location_id">,
+  values: ItemFormValues,
+): boolean =>
+  values.name.trim() !== item.name.trim() ||
+  (values.content_amount ?? 1) !== item.content_amount ||
+  (values.content_unit ?? "個") !== item.content_unit ||
+  (!!values.storage_location_id && values.storage_location_id !== item.storage_location_id);
 
 /** #650: createItem / purchaseShoppingItem の結果が「新規作成」ではなく、既存アイテムを
  *  スタック（在庫加算）またはソフトデリートから復活させたものかどうか。true の場合、

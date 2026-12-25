@@ -3,7 +3,7 @@
 -- created by the caller.
 begin;
 
-select plan(9);
+select plan(11);
 
 insert into auth.users (id, email)
 values
@@ -85,6 +85,30 @@ select is(
   (select deleted_at is not null from items where id = 'c1c1c1c1-0000-0000-0000-000000000004'),
   true,
   'the other member item is soft-deleted'
+);
+
+insert into items (id, user_id, name, units, expiry_date)
+values
+  ('d2d2d2d2-0000-0000-0000-000000000005', 'd2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2', 'Partly frozen', 4, current_date - 30),
+  ('d2d2d2d2-0000-0000-0000-000000000006', 'd2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2', 'All lots expired', 1, current_date - 30);
+insert into item_lots (user_id, item_id, units, expiry_date)
+values
+  ('d2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2', 'd2d2d2d2-0000-0000-0000-000000000005', 1, current_date - 30),
+  ('d2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2', 'd2d2d2d2-0000-0000-0000-000000000005', 3, current_date + 30),
+  ('d2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2', 'd2d2d2d2-0000-0000-0000-000000000006', 1, current_date - 30),
+  ('d2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2', 'd2d2d2d2-0000-0000-0000-000000000006', 0, current_date + 30);
+select count(*) from public.auto_archive_expired_items();
+
+select is(
+  (select deleted_at is null from items where id = 'd2d2d2d2-0000-0000-0000-000000000005'),
+  true,
+  'an item keeps its place while one of its lots is still good (#1466)'
+);
+
+select is(
+  (select deleted_at is not null from items where id = 'd2d2d2d2-0000-0000-0000-000000000006'),
+  true,
+  'a used-up lot with a later date does not hold back the archive (#1466)'
 );
 
 select is(

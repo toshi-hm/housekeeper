@@ -9,6 +9,14 @@ describe("TagBadge (#806)", () => {
     expect(getByText("牛乳")).toBeTruthy();
   });
 
+  it("利用者が選んだ色は文字色に使わず、点に残す（#1452）", () => {
+    const { getByText } = render(<TagBadge name="牛乳" color="#eab308" />);
+    const badge = getByText("牛乳");
+    expect(badge.style.color).toBe("");
+    expect(badge.className).toContain("text-foreground");
+    expect((badge.firstElementChild as HTMLElement).style.backgroundColor).toBe("#eab308");
+  });
+
   it("onRemoveが無ければ削除ボタンを表示しない", () => {
     const { queryByRole } = render(<TagBadge name="牛乳" />);
     expect(queryByRole("button")).toBeNull();

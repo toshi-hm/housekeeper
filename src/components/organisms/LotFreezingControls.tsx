@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FrozenBadge } from "@/components/atoms/FrozenBadge";
 import { FreezingDurationFields } from "@/components/molecules/FreezingDurationFields";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useFreezingEvents, useSetLotFreezing } from "@/hooks/useLotFreezing";
 import { cn } from "@/lib/utils";
 import {
@@ -44,6 +45,12 @@ export const LotFreezingControls = ({
     freezeDays: String(lot.freeze_days ?? category?.freeze_days ?? 30),
     thawDays: String(lot.thaw_days ?? category?.thaw_days ?? 2),
   };
+  // 1点だけのロットは選ぶ余地がないため、入力欄を出さず常に全体を対象にする。
+  const unitsId = useId();
+  const [unitsText, setUnitsText] = useState(String(lot.units));
+  const canSplit = lot.units > 1;
+  const units = canSplit ? Number(unitsText) : lot.units;
+  const unitsValid = !canSplit || (Number.isInteger(units) && units >= 1 && units <= lot.units);
   const expiry = getLotEffectiveExpiry(lot);
   const hasStock =
     getLotRemainingAmount(lot.units, item.content_amount, lot.opened_remaining ?? null) > 0;
@@ -74,6 +81,38 @@ export const LotFreezingControls = ({
       )}
       {hasStock && (
         <>
+          {canSplit && (
+            <div className="space-y-2">
+              <label htmlFor={unitsId} className="text-sm">
+                {frozen ? t("thawUnits", { max: lot.units }) : t("freezeUnits", { max: lot.units })}
+              </label>
+              <Input
+                id={unitsId}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={lot.units}
+                step={1}
+                className="w-28"
+                value={unitsText}
+                disabled={mutation.isPending}
+                aria-invalid={!unitsValid}
+                aria-describedby={`${unitsId}-help`}
+                onChange={(event) => setUnitsText(event.target.value)}
+              />
+              <div id={`${unitsId}-help`} className="space-y-1 text-xs text-muted-foreground">
+                {!unitsValid && (
+                  <p className="text-sm text-destructive">
+                    {t("freezingUnitsInvalid", { max: lot.units })}
+                  </p>
+                )}
+                {unitsValid && units < lot.units && (
+                  <p>{t("freezingUnitsRest", { rest: lot.units - units })}</p>
+                )}
+                {(lot.opened_remaining ?? null) !== null && <p>{t("freezingUnitsOpened")}</p>}
+              </div>
+            </div>
+          )}
           <FreezingDurationFields
             values={values}
             onChange={setEdited}
@@ -83,13 +122,14 @@ export const LotFreezingControls = ({
           <Button
             type="button"
             variant="outline"
-            disabled={mutation.isPending || !areFreezingDurationsValid(values)}
+            disabled={mutation.isPending || !unitsValid || !areFreezingDurationsValid(values)}
             onClick={() =>
               mutation.mutate({
                 lot,
                 action: frozen ? "thawed" : "frozen",
                 freezeDays: Number(values.freezeDays),
                 thawDays: Number(values.thawDays),
+                units,
               })
             }
           >
