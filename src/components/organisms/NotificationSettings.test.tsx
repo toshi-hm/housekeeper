@@ -26,6 +26,8 @@ describe("NotificationSettings", () => {
   let updateSpy: ReturnType<typeof spyOn>;
   let testNotificationSpy: ReturnType<typeof spyOn>;
   let failuresSpy: ReturnType<typeof spyOn>;
+  let deviceSpy: ReturnType<typeof spyOn>;
+  const refetchDevice = mock(() => Promise.resolve());
   const mutateAsync = mock(() => Promise.resolve());
   const testNotificationMutate = mock(() => {});
 
@@ -61,6 +63,12 @@ describe("NotificationSettings", () => {
 
     prefsSpy = spyOn(useNotificationPreferencesModule, "useNotificationPreferences");
     setPrefs();
+
+    refetchDevice.mockClear();
+    deviceSpy = spyOn(useNotificationPreferencesModule, "useDevicePushSubscribed").mockReturnValue({
+      data: true,
+      refetch: refetchDevice,
+    } as unknown as ReturnType<typeof useNotificationPreferencesModule.useDevicePushSubscribed>);
 
     updateSpy = spyOn(
       useNotificationPreferencesModule,
@@ -98,6 +106,7 @@ describe("NotificationSettings", () => {
     updateSpy.mockRestore();
     testNotificationSpy.mockRestore();
     failuresSpy.mockRestore();
+    deviceSpy.mockRestore();
   });
 
   it("読み込み中は既定値の入力欄を出さず、読み込み後に保存済みの値を表示する (#1458)", () => {
@@ -468,6 +477,48 @@ describe("NotificationSettings", () => {
 
       subscribeSpy.mockRestore();
       unsubscribeSpy.mockRestore();
+    });
+
+    const registerName = () => i18n.t("notifications:pushRegisterDevice");
+    const setDevice = (data: boolean | undefined) =>
+      deviceSpy.mockReturnValue({ data, refetch: refetchDevice } as unknown as ReturnType<
+        typeof useNotificationPreferencesModule.useDevicePushSubscribed
+      >);
+
+    it("有効でもこの端末が未登録なら知らせ、設定を変えずに登録できる (#1461)", async () => {
+      setPrefs({ push_enabled: true });
+      setDevice(false);
+      const subscribeSpy = spyOn(
+        useNotificationPreferencesModule,
+        "subscribePush",
+      ).mockResolvedValue(undefined);
+      const { getByRole, getByText } = render(<NotificationSettings />, { wrapper });
+      expect(getByText(i18n.t("notifications:pushDeviceNotRegistered"))).toBeTruthy();
+      fireEvent.click(getByRole("button", { name: registerName() }));
+      await waitFor(() =>
+        expect(toastMock).toHaveBeenCalledWith(
+          i18n.t("notifications:pushDeviceRegistered"),
+          "success",
+        ),
+      );
+      expect(subscribeSpy).toHaveBeenCalledTimes(1);
+      expect(refetchDevice).toHaveBeenCalled();
+      expect(mutateAsync).not.toHaveBeenCalled();
+      subscribeSpy.mockRestore();
+    });
+
+    it("登録済み・確認中・プッシュ無効のときは、未登録の案内を出さない (#1461)", () => {
+      for (const [enabled, subscribed] of [
+        [true, true],
+        [true, undefined],
+        [false, false],
+      ] as const) {
+        setPrefs({ push_enabled: enabled });
+        setDevice(subscribed);
+        const { queryByRole, unmount } = render(<NotificationSettings />, { wrapper });
+        expect(queryByRole("button", { name: registerName() })).toBeNull();
+        unmount();
+      }
     });
   });
 

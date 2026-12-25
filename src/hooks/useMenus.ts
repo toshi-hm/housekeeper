@@ -317,20 +317,53 @@ export const toExecutableRecipe = (
 });
 
 export interface CookMenuRecipeResult extends ExecuteRecipeResult {
-  /** 在庫は減らしたが cooked_at の記録に失敗した（再実行で二重に減らさないよう警告だけ出す） */
-  cookedAtFailed: boolean;
   /** 在庫に紐づいているが consume_amount が無いため減らさなかった食材の ID */
   unconsumedIngredientIds: string[];
   /** 紐づけた在庫が削除済みのため減らさなかった食材の ID（#1334） */
   missingItemIngredientIds: string[];
 }
 
+/** 画面を開いた後に、ほかの端末で「作った」記録が変わっていた（#1463）。在庫は減らしていない。 */
+export class MenuCookConflictError extends Error {
+  /** 現在の記録。取り消し・削除されていれば null */
+  readonly cookedAt: string | null;
+  constructor(cookedAt: string | null) {
+    super("The recipe was cooked by another request");
+    this.cookedAt = cookedAt;
+  }
+}
+
 /**
- * 「作った」操作。紐づいた食材の消費量を既存 `executeRecipe` で在庫から減らし、
- * `status === "executed"` なら `cooked_at` を記録する。紐づいた食材が 0 件でも
- * executed になり、作った記録だけ付く。消費対象があったのに 1 件も減らせず失敗だけ
- * だった場合は記録しない。在庫を減らした後の記録失敗では throw しない（キャッシュ更新と
- * 二重消費の防止のため、`cookedAtFailed` で知らせる）。
+ * `cooked_at` が `expected` のままのときだけ `next` に変える。変えられたら true。
+ */
+const replaceCookedAt = async (
+  recipeId: string,
+  expected: string | null,
+  next: string | null,
+): Promise<boolean> => {
+  const query = supabase.from("menu_recipes").update({ cooked_at: next }).eq("id", recipeId);
+  const { data, error } = await (
+    expected === null ? query.is("cooked_at", null) : query.eq("cooked_at", expected)
+  ).select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+};
+
+const fetchCookedAt = async (recipeId: string): Promise<string | null> => {
+  const { data, error } = await supabase
+    .from("menu_recipes")
+    .select("cooked_at")
+    .eq("id", recipeId);
+  if (error) throw new Error(error.message);
+  return data?.[0]?.cooked_at ?? null;
+};
+
+/**
+ * 「作った」操作。在庫の確認を通ったら先に `cooked_at` を記録し、それから紐づいた食材の消費量を
+ * 既存 `executeRecipe` で在庫から減らす。記録は画面の値から変わっていないときだけ成功するため、
+ * 世帯の 2 人が同じ献立で押しても在庫は一度しか減らない（変わっていれば `MenuCookConflictError`、
+ * #1463）。紐づいた食材が 0 件でも executed になり、作った記録だけ付く。消費対象があったのに
+ * 1 件も減らせず失敗だけだった場合は、記録を元に戻す。
  */
 export const cookMenuRecipe = async ({
   recipe,
@@ -339,7 +372,16 @@ export const cookMenuRecipe = async ({
 }: CookMenuRecipeParams): Promise<CookMenuRecipeResult> => {
   requireOnline();
   const executable = toExecutableRecipe(recipe, itemsById);
-  const result = await executeRecipe({ recipe: executable, itemsById, force });
+  const cookedAt = new Date().toISOString();
+  const result = await executeRecipe({
+    recipe: executable,
+    itemsById,
+    force,
+    beforeConsume: async () => {
+      if (await replaceCookedAt(recipe.id, recipe.cooked_at, cookedAt)) return;
+      throw new MenuCookConflictError(await fetchCookedAt(recipe.id));
+    },
+  });
   const missingItemIngredientIds = findMissingLinkedIngredientIds(recipe, itemsById);
   const missing = new Set(missingItemIngredientIds);
   const unconsumedIngredientIds = recipe.ingredients
@@ -349,22 +391,11 @@ export const cookMenuRecipe = async ({
     executable.items.length > 0 &&
     result.consumedItemIds.length === 0 &&
     result.failedItemIds.length > 0;
-  if (result.status !== "executed" || allFailed) {
-    return { ...result, cookedAtFailed: false, unconsumedIngredientIds, missingItemIngredientIds };
+  if (result.status === "executed" && allFailed) {
+    // 戻せなくても、在庫を減らせなかったことは failedItemIds で伝わる
+    await replaceCookedAt(recipe.id, cookedAt, recipe.cooked_at).catch(() => false);
   }
-
-  let cookedAtFailed = false;
-  try {
-    requireOnline();
-    const { error } = await supabase
-      .from("menu_recipes")
-      .update({ cooked_at: new Date().toISOString() })
-      .eq("id", recipe.id);
-    if (error) cookedAtFailed = true;
-  } catch {
-    cookedAtFailed = true;
-  }
-  return { ...result, cookedAtFailed, unconsumedIngredientIds, missingItemIngredientIds };
+  return { ...result, unconsumedIngredientIds, missingItemIngredientIds };
 };
 
 /** 「作った」とその取り消しの後に、献立と（在庫を動かしたなら）在庫まわりのキャッシュを更新する */
@@ -393,7 +424,7 @@ export const useCookMenuRecipe = () => {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t } = useTranslation("common");
-  const onError = useMenuMutationErrorToast();
+  const showErrorToast = useMenuMutationErrorToast();
   return useMutation({
     mutationFn: cookMenuRecipe,
     onSuccess: async (result) => {
@@ -401,7 +432,14 @@ export const useCookMenuRecipe = () => {
       await invalidateAfterMenuCook(qc, result.consumedItemIds);
       if (result.logInsertFailed) toast(t("consumptionLogFailed"), "warning");
     },
-    onError,
+    onError: async (error) => {
+      // 競合は画面側が確認ダイアログで伝える。表示中の古い記録だけ取り直す
+      if (error instanceof MenuCookConflictError) {
+        await qc.invalidateQueries({ queryKey: MENUS_KEY });
+        return;
+      }
+      showErrorToast(error);
+    },
   });
 };
 

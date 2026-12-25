@@ -265,6 +265,7 @@
   "sortByExpiry": "期限が近い順",
   "sortByPurchaseDate": "購入日が新しい順",
   "stackDialogBody": "「{{name}}」（現在{{units}}点）が既に在庫にあります。追加購入としてスタックしますか？",
+  "stackDialogBodyDifferent": "「{{name}}」（{{amount}}{{unit}}）として登録済みです。まとめると在庫だけが増え、名前・内容量・保管場所などは登録済みの内容のままになります。",
   "stackDialogCreateNew": "新規アイテムとして登録",
   "stackDialogStack": "既存アイテムにスタック",
   "stackDialogTitle": "同一バーコードの商品が見つかりました",

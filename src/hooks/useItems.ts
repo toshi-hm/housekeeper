@@ -269,17 +269,9 @@ export const tryStackToActiveItem = async (
   values: ItemFormValues,
   userId: string,
 ): Promise<Item | null> => {
-  const { data, error: findError } = await supabase
-    .from("items")
-    .select("*")
-    .in("barcode", barcodeVariants(barcode))
-    .is("deleted_at", null)
-    .limit(1)
-    .maybeSingle();
-  if (findError) throw findError;
-  if (!data) return null;
+  const item = await findActiveItemByBarcode(barcode);
+  if (!item) return null;
 
-  const item = data as Item;
   await createLot(userId, item.id, {
     units: values.units ?? 1,
     opened_remaining: values.opened_remaining ?? null,
@@ -309,18 +301,9 @@ const tryReviveItem = async (
   values: ItemFormValues,
   userId: string,
 ): Promise<Item | null> => {
-  const { data, error: findError } = await supabase
-    .from("items")
-    .select("*")
-    .in("barcode", barcodeVariants(barcode))
-    .not("deleted_at", "is", null)
-    .or("deletion_reason.is.null,deletion_reason.neq.expired_waste")
-    .limit(1)
-    .maybeSingle();
-  if (findError) throw findError;
-  if (!data) return null;
+  const item = await findRevivableItemByBarcode(barcode);
+  if (!item) return null;
 
-  const item = data as Item;
   const revived = await reviveSoftDeletedItem(item.id);
 
   await createLot(userId, item.id, {
@@ -449,11 +432,35 @@ export const findActiveItemByBarcode = async (barcode: string): Promise<Item | n
     .select("*")
     .in("barcode", barcodeVariants(barcode))
     .is("deleted_at", null)
+    // 同じバーコードが複数あれば、フォームへ自動入力した商品（useBarcodeLookup）に揃える
+    .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (error) throw error;
   return data ? (data as Item) : null;
 };
+
+/** バーコードが一致する、復活できる（廃棄記録ではない）アーカイブ済みアイテムを検索する */
+const findRevivableItemByBarcode = async (barcode: string): Promise<Item | null> => {
+  const { data, error } = await supabase
+    .from("items")
+    .select("*")
+    .in("barcode", barcodeVariants(barcode))
+    .not("deleted_at", "is", null)
+    .or("deletion_reason.is.null,deletion_reason.neq.expired_waste")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? (data as Item) : null;
+};
+
+/**
+ * 登録するとまとめ先になる既存アイテム（在庫なし・アーカイブ済みを含む）。
+ * `createItem` と同じ順で探す（#1468）。
+ */
+export const findStackTargetByBarcode = async (barcode: string): Promise<Item | null> =>
+  (await findActiveItemByBarcode(barcode)) ?? (await findRevivableItemByBarcode(barcode));
 
 /** #735: リピート廃棄アラートの検知窓（直近この日数以内の expired_waste 削除を対象にする） */
 const RECENT_EXPIRED_WASTE_WINDOW_DAYS = 90;

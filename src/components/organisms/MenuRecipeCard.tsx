@@ -23,6 +23,7 @@ import {
 } from "@/hooks/useMenuRecipeImage";
 import {
   invalidateAfterMenuCook,
+  MenuCookConflictError,
   menuFefoLotsQueryKey,
   undoCookMenuRecipe,
   type UpdateMenuIngredientInput,
@@ -66,7 +67,8 @@ const COOK_UNDO_DURATION_MS = 8000;
 type PendingDialog =
   | { kind: "delete" }
   | { kind: "deleteImage" }
-  | { kind: "recook" }
+  /** cookedAt は、ほかの端末の記録が画面に反映される前に確認を出すときだけ渡す（#1463） */
+  | { kind: "recook"; cookedAt?: string }
   | { kind: "shortage"; shortages: RecipeShortage[] };
 
 /**
@@ -273,22 +275,21 @@ export const MenuRecipeCard = ({
             "warning",
           );
         }
-      } else if (!result.cookedAtFailed) {
-        // 在庫も作った記録も揃って保存できたときだけ取り消しを出す
+      } else {
         cookUndo.start(crypto.randomUUID(), {
           consumeUndos: result.consumeUndos,
           consumedItemIds: result.consumedItemIds,
           previousCookedAt: recipe.cooked_at,
         });
-      } else {
-        toast(t("cookSuccess"), "success");
       }
-      // 在庫は減ったが作った記録の保存に失敗した（再タップで二重に減らさないよう知らせる）
-      if (result.cookedAtFailed) {
-        toast(t("cookedAtFailed"), "warning");
+    } catch (error) {
+      // ほかの端末で先に「作った」が押されていた。在庫はまだ減らしていない（#1463）
+      if (error instanceof MenuCookConflictError) {
+        toast(t("cookConflict"), "warning");
+        setDialog(error.cookedAt ? { kind: "recook", cookedAt: error.cookedAt } : null);
+        return;
       }
-    } catch {
-      // エラー toast は useCookMenuRecipe.onError が出す
+      // ほかのエラー toast は useCookMenuRecipe.onError が出す
       setDialog(null);
     } finally {
       setIsCooking(false);
@@ -382,7 +383,11 @@ export const MenuRecipeCard = ({
       case "recook":
         return {
           title: t("cookAgainTitle"),
-          message: t("cookAgainMessage", { date: cookedAtLabel ?? "" }),
+          message: t("cookAgainMessage", {
+            date: dialog.cookedAt
+              ? formatMenuDateTime(dialog.cookedAt, i18n.language)
+              : (cookedAtLabel ?? ""),
+          }),
           confirmLabel: t("cookAgainConfirm"),
           variant: "default" as const,
           isConfirming: isCooking,

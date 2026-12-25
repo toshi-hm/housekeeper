@@ -57,6 +57,7 @@ import { ITEM_TAGS_KEY, setItemTags } from "@/hooks/useTags";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import { parseLocalDate } from "@/lib/dateUtils";
+import { isImeKeyEvent } from "@/lib/ime";
 import {
   type OfflineQueuedAction,
   queuedAddAlertLinkedItemIds,
@@ -121,6 +122,7 @@ export const ShoppingPage = () => {
   // 購入ダイアログ内の ItemForm で選択された画像。購入成功後にアップロードする (#453)
   const pendingPurchaseFileRef = useRef<File | null>(null);
   const pendingPurchaseImageUrlRef = useRef<string | null>(null);
+  const scanSeqRef = useRef(0);
   const [tab, setTab] = useState<ShoppingTab>("planned");
   const { tablistProps: shoppingTablistProps, getTabProps: getShoppingTabProps } = useRovingTabs(
     SHOPPING_TABS,
@@ -535,11 +537,15 @@ export const ShoppingPage = () => {
 
   // バーコードスキャン → 在庫一致 or バーコードAPIで商品名を解決し、確認ダイアログを開く
   const handleScan = async (barcode: string) => {
+    // 照合中に閉じた・次のスキャンを始めたときは、古い照合結果を捨てる（#1475）
+    const seq = ++scanSeqRef.current;
+    const isStale = () => seq !== scanSeqRef.current;
     setShowScanner(false);
     setIsLooking(true);
     setScanDraft({ barcode, defaultName: "", matchedExisting: false, linkedItemId: null });
     try {
       const existing = await findActiveItemByBarcode(barcode);
+      if (isStale()) return;
       if (existing) {
         setScanDraft({
           barcode,
@@ -550,6 +556,7 @@ export const ShoppingPage = () => {
         return;
       }
       const result = await lookup(barcode);
+      if (isStale()) return;
       setScanDraft({
         barcode,
         defaultName: result.product?.name ?? "",
@@ -557,9 +564,10 @@ export const ShoppingPage = () => {
         linkedItemId: null,
       });
     } catch {
+      if (isStale()) return;
       setScanDraft({ barcode, defaultName: "", matchedExisting: false, linkedItemId: null });
     } finally {
-      setIsLooking(false);
+      if (!isStale()) setIsLooking(false);
     }
   };
 
@@ -787,6 +795,9 @@ export const ShoppingPage = () => {
           open={!!pendingPurchaseId}
           itemName={pendingPurchaseShoppingItem?.name}
           existingItem={pendingPurchaseExistingItem}
+          isLoadingExistingItem={
+            !!pendingPurchaseShoppingItem?.linked_item_id && inventoryItemsLoading
+          }
           // #1415: 数量の初期値を、買い物リストの行の希望数にする。
           defaultUnits={pendingPurchaseShoppingItem?.desired_units}
           onSubmit={(values, tagIds) => {
@@ -907,7 +918,11 @@ export const ShoppingPage = () => {
         onConfirm={(name) => {
           void handleScanConfirm(name);
         }}
-        onClose={() => setScanDraft(null)}
+        onClose={() => {
+          scanSeqRef.current += 1;
+          setIsLooking(false);
+          setScanDraft(null);
+        }}
       />
 
       {/* Add form */}
@@ -923,7 +938,7 @@ export const ShoppingPage = () => {
                 suggestions={nameSuggestions}
                 placeholder={t("itemNamePlaceholder")}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void handleAdd();
+                  if (e.key === "Enter" && !isImeKeyEvent(e)) void handleAdd();
                 }}
                 autoFocus
               />

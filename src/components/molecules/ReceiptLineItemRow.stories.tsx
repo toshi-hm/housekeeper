@@ -67,3 +67,8 @@ export const PriceIncreaseAlert: Story = {
     priceAlert: { baselinePrice: 200, currentPrice: 248, increasePercent: 24 },
   },
 };
+
+// #1473: 一括登録中は、順番待ちの行も操作できない
+export const WaitingInBulkRegistration: Story = {
+  args: { draft: baseDraft, disabled: true },
+};

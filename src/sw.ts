@@ -50,18 +50,33 @@ registerRoute(new NavigationRoute(createHandlerBoundToURL("index.html")));
 // TanStack Query fires right after a mutation, so the UI would keep showing
 // pre-update values. NetworkFirst always returns fresh data while online and
 // falls back to the cache only when the network is unavailable (offline read).
+const isSupabaseRest = (url: URL): boolean =>
+  url.hostname.endsWith(".supabase.co") && url.pathname.startsWith("/rest/v1/");
+
+const restCacheExpiration = new ExpirationPlugin({
+  maxEntries: 100,
+  maxAgeSeconds: 60 * 60, // 1 hour
+});
+
+// #1460: reads made while saving are marked `cache: "no-store"` (see
+// src/lib/freshReadFetch.ts). Falling back to a cached response there would
+// let an update compute stock from stale data and save it, so these fail when
+// the network does. Successful responses still refresh the shared cache.
 registerRoute(
-  ({ url }: { url: URL }) =>
-    url.hostname.endsWith(".supabase.co") && url.pathname.startsWith("/rest/v1/"),
+  ({ request, url }) => isSupabaseRest(url) && request.cache === "no-store",
+  new NetworkFirst({
+    cacheName: SUPABASE_REST_CACHE_NAME,
+    plugins: [{ cachedResponseWillBeUsed: () => Promise.resolve(null) }, restCacheExpiration],
+  }),
+  "GET",
+);
+
+registerRoute(
+  ({ url }) => isSupabaseRest(url),
   new NetworkFirst({
     cacheName: SUPABASE_REST_CACHE_NAME,
     networkTimeoutSeconds: 5,
-    plugins: [
-      new ExpirationPlugin({
-        maxEntries: 100,
-        maxAgeSeconds: 60 * 60, // 1 hour
-      }),
-    ],
+    plugins: [restCacheExpiration],
   }),
   "GET",
 );

@@ -6,6 +6,7 @@ import { Spinner } from "@/components/atoms/Spinner";
 import { SwipeableRow } from "@/components/molecules/SwipeableRow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isImeKeyEvent } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 
 export interface CheapestStoreHint {
@@ -123,7 +124,7 @@ export const ShoppingRow = ({
           disabled={isSaving}
           aria-invalid={nameError}
           onKeyDown={(e) => {
-            if (e.key === "Enter") handleSave();
+            if (e.key === "Enter" && !isImeKeyEvent(e)) handleSave();
             if (e.key === "Escape") handleCancel();
           }}
         />

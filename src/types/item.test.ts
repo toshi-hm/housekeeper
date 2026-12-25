@@ -20,6 +20,7 @@ import {
   itemFormSchema,
   type ItemLot,
   itemLotSchema,
+  losesInputWhenStacked,
   pickFefoConsumableLot,
   resolveItemType,
   resolveOpenedAlertThresholdDays,
@@ -754,6 +755,34 @@ describe("isAlreadyInStock", () => {
 
   test("units = 0 and opened_remaining undefined => treated as used up", () => {
     expect(isAlreadyInStock({ units: 0, opened_remaining: undefined })).toBe(false);
+  });
+});
+
+// --- losesInputWhenStacked (#1468) ---
+
+describe("losesInputWhenStacked", () => {
+  const stored = {
+    name: "牛乳",
+    content_amount: 1000,
+    content_unit: "mL",
+    storage_location_id: "loc-1",
+  };
+  const values = { ...stored, units: 1 };
+
+  test("名前・内容量・単位・保管場所が同じ、または場所が未入力なら false", () => {
+    expect(losesInputWhenStacked(stored, values)).toBe(false);
+    expect(losesInputWhenStacked(stored, { ...values, storage_location_id: null })).toBe(false);
+  });
+
+  test("いずれかを変えたら true", () => {
+    for (const change of [
+      { name: "低脂肪乳" },
+      { content_amount: 500 },
+      { content_unit: "L" },
+      { storage_location_id: "loc-2" },
+    ]) {
+      expect(losesInputWhenStacked(stored, { ...values, ...change })).toBe(true);
+    }
   });
 });
 

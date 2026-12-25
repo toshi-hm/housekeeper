@@ -2,6 +2,7 @@ import { type ComponentProps, type KeyboardEvent, useId, useState } from "react"
 
 import { Input } from "@/components/ui/input";
 import { filterSuggestions } from "@/lib/autocomplete";
+import { isImeKeyEvent } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 
 interface AutocompleteInputProps extends Omit<
@@ -52,7 +53,8 @@ export const AutocompleteInput = ({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (expanded) {
+    // 変換中の矢印・Enter は IME の候補操作なので、サジェストの操作にしない（#1474）
+    if (expanded && !isImeKeyEvent(e)) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setActiveIndex((i) => (i + 1) % matches.length);

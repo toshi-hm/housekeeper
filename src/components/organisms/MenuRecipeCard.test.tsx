@@ -10,6 +10,7 @@ import type { CookMenuRecipeResult } from "@/hooks/useMenus";
 import * as useMenusModule from "@/hooks/useMenus";
 import * as useRecipesModule from "@/hooks/useRecipes";
 import * as useShoppingListModule from "@/hooks/useShoppingList";
+import { formatMenuDateTime } from "@/lib/menuFormat";
 import { ConcurrentUpdateError } from "@/lib/requireOnline";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 import type { RecipeFefoLot } from "@/types/recipe";
@@ -35,7 +36,6 @@ const executed: CookMenuRecipeResult = {
   shortages: [],
   logInsertFailed: false,
   consumeUndos: [],
-  cookedAtFailed: false,
   unconsumedIngredientIds: [],
   missingItemIngredientIds: [],
 };
@@ -48,7 +48,6 @@ const blocked: CookMenuRecipeResult = {
   shortages: [{ item_id: "item-salmon", item_name: "鮭", required: 2, available: 1, unit: "切れ" }],
   logInsertFailed: false,
   consumeUndos: [],
-  cookedAtFailed: false,
   unconsumedIngredientIds: [],
   missingItemIngredientIds: [],
 };
@@ -292,20 +291,6 @@ describe("MenuRecipeCard", () => {
     );
     const retryParams = undoCookMock.mock.calls[1]![0] as { consumeUndos: unknown[] };
     expect(retryParams.consumeUndos).toEqual([consumeUndo]);
-  });
-
-  it("作った記録の保存に失敗したときは取り消しを出さない (#1342)", async () => {
-    cookMutateAsync.mockImplementation(async () => ({ ...executed, cookedAtFailed: true }));
-    const recipe = { ...salmonRecipe, ingredients: [ingredientWithItem] };
-    const { getByRole } = render(
-      <MenuRecipeCard recipe={recipe} items={menuFixtureItems} defaultExpanded />,
-      { wrapper: Wrapper },
-    );
-    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
-    await waitFor(() =>
-      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookedAtFailed"), "warning"),
-    );
-    expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookSuccess"), "success");
   });
 
   it("減らす量が未設定で減らさなかった食材があれば、件数を toast で伝える", async () => {
@@ -608,16 +593,38 @@ describe("MenuRecipeCard", () => {
     expect(getByRole("button", { name: i18n.t("menu:cook") }).hasAttribute("disabled")).toBe(true);
   });
 
-  it("作った記録の保存に失敗したら（cookedAtFailed）警告 toast を出す", async () => {
-    cookMutateAsync.mockImplementationOnce(async () => ({ ...executed, cookedAtFailed: true }));
-    const { getByRole } = render(
+  it("ほかの端末で先に「作った」が押されていたら、その日時で確認を出す (#1463)", async () => {
+    cookMutateAsync.mockImplementationOnce(async () => {
+      throw new useMenusModule.MenuCookConflictError("2026-12-24T09:00:00Z");
+    });
+    const { getByRole, findByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    const dialog = await findByRole("alertdialog");
+    expect(dialog.textContent).toContain(
+      i18n.t("menu:cookAgainMessage", {
+        date: formatMenuDateTime("2026-12-24T09:00:00Z", i18n.language),
+      }),
+    );
+    expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookConflict"), "warning");
+    expect(cookMutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("記録が取り消されていた競合では、確認を出さず知らせるだけにする (#1463)", async () => {
+    cookMutateAsync.mockImplementationOnce(async () => {
+      throw new useMenusModule.MenuCookConflictError(null);
+    });
+    const { getByRole, queryByRole } = render(
       <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
       { wrapper: Wrapper },
     );
     fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
     await waitFor(() =>
-      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookedAtFailed"), "warning"),
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookConflict"), "warning"),
     );
+    expect(queryByRole("alertdialog")).toBeNull();
   });
 
   it("量が減らす量と同じで単位が在庫と同じなら、量の変更で減らす量も変える", async () => {

@@ -33,6 +33,7 @@ export const ImageUploader = ({
   const { t } = useTranslation("items");
   const { t: tCommon } = useTranslation("common");
   const inputRef = useRef<HTMLInputElement>(null);
+  const captureInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState("");
   const errorId = useId();
@@ -157,7 +158,7 @@ export const ImageUploader = ({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => inputRef.current?.click()}
+            onClick={() => captureInputRef.current?.click()}
             aria-describedby={error ? errorId : undefined}
           >
             <Camera className="mr-2 h-4 w-4" />
@@ -169,9 +170,18 @@ export const ImageUploader = ({
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        capture="environment"
         className="hidden"
         aria-label={t("imageDrop")}
+        onChange={handleInputChange}
+      />
+      {/* capture 付きの入力はスマホでカメラを直接開くため、写真の選択とは分ける（#1476） */}
+      <input
+        ref={captureInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        className="hidden"
+        aria-label={t("imageCapture")}
         onChange={handleInputChange}
       />
       {error && (

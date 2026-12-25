@@ -12,6 +12,7 @@ import { useNotificationFailures } from "@/hooks/useNotificationFailures";
 import {
   subscribePush,
   unsubscribePush,
+  useDevicePushSubscribed,
   useNotificationPreferences,
   useTestNotification,
   useUpdateNotificationPreferences,
@@ -86,6 +87,29 @@ const NotificationSettingsForm = ({ prefs }: NotificationSettingsFormProps) => {
     "serviceWorker" in navigator &&
     "PushManager" in window;
 
+  const devicePush = useDevicePushSubscribed(isPushSupported && !!prefs?.push_enabled);
+
+  /** ログインし直した端末や 2 台目の端末を、設定を変えずに登録する（#1461） */
+  const handleRegisterDevice = async () => {
+    setIsPushLoading(true);
+    try {
+      if ((await Notification.requestPermission()) !== "granted") {
+        toast(t("pushPermissionDenied"), "error");
+        return;
+      }
+      await subscribePush();
+      await devicePush.refetch();
+      toast(t("pushDeviceRegistered"), "success");
+    } catch (err) {
+      toast(
+        err instanceof OfflineError ? t("common:offlineError") : t("common:unknownError"),
+        "error",
+      );
+    } finally {
+      setIsPushLoading(false);
+    }
+  };
+
   const handlePushToggle = async () => {
     if (!isPushSupported) return;
     setIsPushLoading(true);
@@ -133,6 +157,7 @@ const NotificationSettingsForm = ({ prefs }: NotificationSettingsFormProps) => {
       }
       // OfflineError is handled by useUpdateNotificationPreferences onError
     } finally {
+      void devicePush.refetch();
       setIsPushLoading(false);
     }
   };
@@ -260,6 +285,19 @@ const NotificationSettingsForm = ({ prefs }: NotificationSettingsFormProps) => {
         </div>
         {!isPushSupported && (
           <p className="text-xs text-muted-foreground">{t("pushNotSupported")}</p>
+        )}
+        {isPushSupported && prefs?.push_enabled && devicePush.data === false && (
+          <div className="space-y-2">
+            <p className="text-xs text-destructive">{t("pushDeviceNotRegistered")}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleRegisterDevice()}
+              disabled={isPushLoading}
+            >
+              {t("pushRegisterDevice")}
+            </Button>
+          </div>
         )}
       </div>
 
