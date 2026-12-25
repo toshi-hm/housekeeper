@@ -62,4 +62,6 @@ export const PushNotRegisteredOnThisDevice: Story = {
       timezone: "Asia/Tokyo",
     }),
   ],
+  // 中央寄せだと、文字幅のわずかな環境差で枠全体がずれて VRT が失敗する
+  parameters: { layout: "padded" },
 };
