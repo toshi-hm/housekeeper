@@ -51,6 +51,8 @@ const NEVER_PERSISTED_QUERY_KEYS = new Set([
   "location-photo",
   // 献立画像の署名 URL も 50 分で失効する（#1370）
   "menu-image",
+  // 端末の現在の登録状態なので、前回の値は使わない（#1461）
+  "device-push-subscription",
 ]);
 
 export const shouldDehydrateQuery = (query: Query): boolean =>

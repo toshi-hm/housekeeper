@@ -25,6 +25,7 @@ import {
   useReorderCategories,
   useUpdateCategory,
 } from "@/hooks/useMasterData";
+import { isImeKeyEvent } from "@/lib/ime";
 import { itemTypeLabelKey } from "@/lib/itemType";
 import { useToast } from "@/lib/toast-context";
 import { areFreezingDurationsValid, DEFAULT_ITEM_TYPE, type ItemType } from "@/types/item";
@@ -241,7 +242,7 @@ export const CategoriesPage = () => {
             maxLength={40}
             disabled={createCategory.isPending || isError}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void handleCreate();
+              if (e.key === "Enter" && !isImeKeyEvent(e)) void handleCreate();
             }}
           />
           <Button
@@ -333,7 +334,7 @@ export const CategoriesPage = () => {
                       maxLength={40}
                       disabled={updateCategory.isPending}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") void handleUpdate();
+                        if (e.key === "Enter" && !isImeKeyEvent(e)) void handleUpdate();
                       }}
                     />
                     <Button

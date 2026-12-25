@@ -16,6 +16,8 @@ interface ReceiptLineItemRowProps {
   categories: Pick<Category, "id" | "name">[];
   locations: Pick<StorageLocation, "id" | "name">[];
   status?: ReceiptRowStatus;
+  /** 一括登録中。順番待ちの行を変えても登録内容に反映されないため、操作させない（#1473） */
+  disabled?: boolean;
   /** 商品名（完全一致）×店舗名での値上がり判定結果。無し/未判定ならnull/undefined
    *  で、その場合バッジは何も表示しない（#941）。 */
   priceAlert?: ReceiptPriceIncreaseAlert | null;
@@ -30,13 +32,14 @@ export const ReceiptLineItemRow = ({
   categories,
   locations,
   status = "pending",
+  disabled = false,
   priceAlert,
   onChange,
   onRemove,
 }: ReceiptLineItemRowProps) => {
   const { t } = useTranslation("receiptScan");
   const { t: ti } = useTranslation("items");
-  const isBusy = status === "registering" || status === "success";
+  const isBusy = disabled || status === "registering" || status === "success";
   const idPrefix = useId();
   // #1222: 入力中は文字列で保持し、空欄や途中の値を許容する。確定は blur 時に行う。
   const [quantityText, setQuantityText] = useState<string | null>(null);
@@ -85,8 +88,9 @@ export const ReceiptLineItemRow = ({
           <button
             type="button"
             onClick={onRemove}
+            disabled={disabled}
             aria-label={t("removeRow")}
-            className="shrink-0 text-muted-foreground hover:text-destructive"
+            className="shrink-0 text-muted-foreground hover:text-destructive disabled:pointer-events-none disabled:opacity-50"
           >
             <Trash2 className="h-4 w-4" />
           </button>

@@ -7,6 +7,7 @@ import { useToast } from "@/lib/toast-context";
 import type { NotificationPreferences, UpdatePrefs } from "@/types/user";
 
 const PREFS_KEY = ["notification-preferences"] as const;
+const DEVICE_PUSH_KEY = ["device-push-subscription"] as const;
 
 const fetchPreferences = async (): Promise<NotificationPreferences | null> => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -97,6 +98,22 @@ export const unsubscribePushOnSignOut = async (): Promise<void> => {
     // 非致命: 上記の通りログアウト処理は継続させる
   }
 };
+
+/** この端末（ブラウザ）がプッシュ通知に登録済みか。`push_enabled` はユーザー単位の設定で、端末ごとの登録とは別（#1461）。 */
+const fetchDevicePushSubscribed = async (): Promise<boolean> => {
+  const registration = await navigator.serviceWorker.ready;
+  return (await registration.pushManager.getSubscription()) !== null;
+};
+
+export const useDevicePushSubscribed = (enabled: boolean) =>
+  useQuery({
+    queryKey: DEVICE_PUSH_KEY,
+    queryFn: fetchDevicePushSubscribed,
+    enabled,
+    staleTime: 0,
+    // 端末の中だけを見るので、オフラインでも確かめられる
+    networkMode: "always",
+  });
 
 const sendTestNotification = async (): Promise<void> => {
   requireOnline();

@@ -25,6 +25,7 @@ import {
   useStorageLocationUsageCounts,
   useUpdateStorageLocation,
 } from "@/hooks/useMasterData";
+import { isImeKeyEvent } from "@/lib/ime";
 import { useToast } from "@/lib/toast-context";
 import type { StorageLocation } from "@/types/item";
 
@@ -189,7 +190,7 @@ export const LocationsPage = () => {
           maxLength={40}
           disabled={createLocation.isPending || isError}
           onKeyDown={(e) => {
-            if (e.key === "Enter") void handleCreate();
+            if (e.key === "Enter" && !isImeKeyEvent(e)) void handleCreate();
           }}
         />
         <Button
@@ -237,7 +238,7 @@ export const LocationsPage = () => {
                       maxLength={40}
                       disabled={updateLocation.isPending}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") void handleUpdate();
+                        if (e.key === "Enter" && !isImeKeyEvent(e)) void handleUpdate();
                       }}
                     />
                     <Button

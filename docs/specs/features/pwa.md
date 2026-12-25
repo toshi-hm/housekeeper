@@ -27,6 +27,7 @@
    - PostgREST GET（items / categories / locations / settings）: `network-first`（timeout 5s でキャッシュへフォールバック）、TTL 1h、最大 100
      - ※ 当初は `stale-while-revalidate` だったが、mutation 直後の TanStack Query refetch に
        古いキャッシュが返り、更新結果が画面に反映されないバグがあったため network-first に変更
+   - 更新処理の中の読み取り（mutation の実行中と、書き込みから 30 秒間）は、キャッシュへフォールバックしない（#1460）。`src/lib/freshReadFetch.ts` が `cache: "no-store"` を付け、`src/sw.ts` が判別する
    - 画像（signed URL は短命なので image_path 単位でキャッシュキーを正規化する手法を検討、当面はネットワーク優先）
 6. mutation の抑止: `useOnlineStatus()` で `navigator.onLine` を監視、オフライン時は mutation hook 全体で早期 return + トースト
 

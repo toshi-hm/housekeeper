@@ -283,6 +283,7 @@
   "sortByExpiry": "Expiry (soonest)",
   "sortByPurchaseDate": "Purchase date (newest)",
   "stackDialogBody": "\"{{name}}\" ({{units}} in stock) already exists. Stack as additional purchase?",
+  "stackDialogBodyDifferent": "This barcode is already registered as '{{name}}' ({{amount}} {{unit}}). Combining only adds stock; the name, size, location and other details stay as registered.",
   "stackDialogCreateNew": "Register as new item",
   "stackDialogStack": "Stack to existing item",
   "stackDialogTitle": "Matching item found",

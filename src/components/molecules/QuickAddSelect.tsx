@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { MasterDataIcon } from "@/components/atoms/MasterDataIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isImeKeyEvent } from "@/lib/ime";
 
 interface QuickAddOption {
   value: string;
@@ -140,7 +141,7 @@ export const QuickAddSelect = ({
   };
 
   const handleInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !isImeKeyEvent(e)) {
       e.preventDefault();
       void handleConfirmAdd();
     } else if (e.key === "Escape") {

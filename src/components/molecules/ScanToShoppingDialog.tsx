@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { BarcodeLookupErrorType } from "@/hooks/useBarcodeLookup";
 import { useDialogA11y } from "@/hooks/useDialogA11y";
+import { isImeKeyEvent } from "@/lib/ime";
 
 interface ScanToShoppingDialogProps {
   open: boolean;
@@ -116,7 +117,7 @@ export const ScanToShoppingDialog = ({
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t("itemNamePlaceholder")}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") handleConfirm();
+                  if (e.key === "Enter" && !isImeKeyEvent(e)) handleConfirm();
                 }}
                 autoFocus
               />
