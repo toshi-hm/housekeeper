@@ -20,34 +20,10 @@ import {
   signupSchema,
   translateAuthError,
 } from "@/lib/auth";
-import {
-  isMfaChallengeRequired,
-  selectVerifiedTotpFactor,
-  totpCodeSchema,
-  translateMfaError,
-} from "@/lib/mfa";
+import { resolvePendingTotpFactorId, totpCodeSchema, translateMfaError } from "@/lib/mfa";
 import { OfflineError } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast-context";
-
-/**
- * 現在のセッションがaal2への昇格（=MFAコード入力）待ちの場合、
- * チャレンジ対象のverified TOTP factorIdを返す。未完了でなければnull。
- */
-const resolvePendingTotpFactorId = async (): Promise<string | null> => {
-  const { data: aal, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aalError) throw aalError;
-  if (!isMfaChallengeRequired(aal)) return null;
-
-  const { data: factorsData, error } = await supabase.auth.mfa.listFactors();
-  if (error) throw error;
-
-  const factor = selectVerifiedTotpFactor(
-    factorsData.totp.map((f) => ({ id: f.id, factorType: f.factor_type, status: f.status })),
-  );
-  if (!factor) throw new Error("Verified MFA factor not found");
-  return factor.id;
-};
 
 export const LoginPage = ({ returnTo }: { returnTo?: string }) => {
   const { t } = useTranslation("auth");
@@ -96,7 +72,7 @@ export const LoginPage = ({ returnTo }: { returnTo?: string }) => {
   // （リロード等）、パスワード入力を飛ばしてコード入力ステップを表示する（#366）。
   useEffect(() => {
     let cancelled = false;
-    void resolvePendingTotpFactorId()
+    void resolvePendingTotpFactorId(supabase.auth)
       .then((factorId) => {
         if (!cancelled && factorId) {
           setMfaFactorId(factorId);
@@ -135,7 +111,7 @@ export const LoginPage = ({ returnTo }: { returnTo?: string }) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw new Error(t(translateAuthError(error.message)));
 
-    const factorId = await resolvePendingTotpFactorId();
+    const factorId = await resolvePendingTotpFactorId(supabase.auth);
     if (factorId) {
       setMfaFactorId(factorId);
       setMfaCode("");

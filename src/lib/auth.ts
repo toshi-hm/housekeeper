@@ -105,6 +105,9 @@ export const sha256hex = async (text: string): Promise<string> => {
     .join("");
 };
 
+/** サーバーへ届かなかった通信エラーかどうか（auth-js は応答が無いと status 0 を返す）。 */
+export const isAuthConnectionError = (error: { status?: number }): boolean => error.status === 0;
+
 /**
  * SupabaseのAuthエラーメッセージを、表示用のi18nキー（auth namespace）へ変換する。
  * 呼び出し側で t() に通してから表示すること（#620）。
