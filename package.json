@@ -64,7 +64,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
-    "@happy-dom/global-registrator": "^20.10.6",
+    "@happy-dom/global-registrator": "^21.0.4",
     "@playwright/test": "^1.61.1",
     "@storybook/addon-a11y": "^10.6.11",
     "@storybook/react": "^10.6.11",
