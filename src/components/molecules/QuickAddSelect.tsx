@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { MasterDataIcon } from "@/components/atoms/MasterDataIcon";
+import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isImeKeyEvent } from "@/lib/ime";
@@ -60,6 +61,7 @@ export const QuickAddSelect = ({
   const [isEditing, setIsEditing] = useState(false);
   const [inputValue, setInputValue] = useState("");
   const [isAdding, setIsAdding] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState<QuickAddOption | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -145,6 +147,8 @@ export const QuickAddSelect = ({
       e.preventDefault();
       void handleConfirmAdd();
     } else if (e.key === "Escape") {
+      // 候補の一覧だけを閉じ、外側のダイアログ（購入など）は閉じない
+      e.stopPropagation();
       handleCancelAdd();
     }
   };
@@ -158,6 +162,7 @@ export const QuickAddSelect = ({
       openDropdown(isOpen ? undefined : allOptions.length - 1);
     } else if (e.key === "Escape" && isOpen) {
       e.preventDefault();
+      e.stopPropagation();
       closeDropdown();
     } else if (e.key === " ") {
       // prevent page scroll; click event fires naturally
@@ -178,6 +183,7 @@ export const QuickAddSelect = ({
       else optionRefs.current[index - 1]?.focus();
     } else if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation();
       closeDropdown();
     } else if (e.key === "Tab") {
       closeDropdown();
@@ -191,7 +197,7 @@ export const QuickAddSelect = ({
       const option = index >= optionIndexOffset ? allOptions[index] : undefined;
       if (option) {
         e.preventDefault();
-        void performDelete(option.value);
+        requestDelete(option.value);
       }
     }
   };
@@ -212,9 +218,15 @@ export const QuickAddSelect = ({
     }
   };
 
+  // 世帯の全員の選択肢から消えるため、1 タップでは削除しない（master-data.md「削除確認」）
+  const requestDelete = (optionValue: string) => {
+    if (deletingId) return;
+    setConfirmingDelete(options.find((o) => o.value === optionValue) ?? null);
+  };
+
   const handleDelete = (e: React.MouseEvent, optionValue: string) => {
     e.stopPropagation();
-    void performDelete(optionValue);
+    requestDelete(optionValue);
   };
 
   return (
@@ -299,8 +311,8 @@ export const QuickAddSelect = ({
                 {onDelete && (
                   <button
                     type="button"
-                    className="mr-2 shrink-0 rounded p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
-                    onClick={(e) => void handleDelete(e, option.value)}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
+                    onClick={(e) => handleDelete(e, option.value)}
                     disabled={!!deletingId}
                     aria-label={t("common:delete")}
                     tabIndex={-1}
@@ -377,6 +389,25 @@ export const QuickAddSelect = ({
           </div>
         </div>
       )}
+      <div
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          setConfirmingDelete(null);
+        }}
+      >
+        <ConfirmDialog
+          open={confirmingDelete !== null}
+          title={t("common:confirmDeleteTitle")}
+          message={t("common:confirmDeleteOption", { name: confirmingDelete?.label ?? "" })}
+          confirmLabel={t("common:delete")}
+          onConfirm={() => {
+            if (confirmingDelete) void performDelete(confirmingDelete.value);
+            setConfirmingDelete(null);
+          }}
+          onCancel={() => setConfirmingDelete(null)}
+        />
+      </div>
     </div>
   );
 };

@@ -679,3 +679,51 @@ describe("restoreItem (#1252)", () => {
     expect(update?.args[0]).toMatchObject({ deleted_at: null, deletion_reason: null });
   });
 });
+
+describe("createItem — 失敗後の再試行", () => {
+  const registrationId = "11111111-1111-4111-8111-111111111111";
+
+  test("登録の ID をアイテムに使い、作成済みなら続きから登録して二重に作らない", async () => {
+    responseQueues.items = [
+      { data: null, error: { code: "23505", message: "duplicate key" } }, // 前回の試行で作成済み
+      { data: null, error: null }, // 直した入力で更新
+      { data: { content_amount: 1 }, error: null }, // syncItemAggregate
+      { data: null, error: null },
+      { data: makeItem({ id: registrationId }), error: null }, // fetchItem
+    ];
+    responseQueues.item_lots = [
+      { data: { id: "lot-1" }, error: null },
+      { data: null, error: null },
+      { data: [], error: null },
+    ];
+
+    const result = await createItem({
+      values: { name: "牛乳", units: 3 },
+      forceNew: true,
+      registrationId,
+    });
+
+    expect(result.id).toBe(registrationId);
+    const inserts = (table: string) =>
+      callLog.filter((c) => c.table === table && c.method === "insert").map((c) => c.args[0]);
+    expect(inserts("items")).toEqual([expect.objectContaining({ id: registrationId })]);
+    expect(inserts("item_lots")).toEqual([
+      expect.objectContaining({ item_id: registrationId, units: 3 }),
+    ]);
+    // 同じ登録なら、ロットの ID も毎回同じになる
+    const lotId = (inserts("item_lots")[0] as { id: string }).id;
+    callLog = [];
+    responseQueues.items = [{ data: makeItem({ id: registrationId }), error: null }];
+    responseQueues.item_lots = [{ data: { id: lotId }, error: null }];
+    await createItem({ values: { name: "牛乳", units: 3 }, forceNew: true, registrationId });
+    expect(inserts("item_lots")).toEqual([expect.objectContaining({ id: lotId })]);
+  });
+
+  test("重複以外の失敗では、続きとして扱わない", async () => {
+    responseQueues.items = [{ data: null, error: { code: "23514", message: "check" } }];
+    await expect(
+      createItem({ values: { name: "牛乳", units: 1 }, forceNew: true, registrationId }),
+    ).rejects.toMatchObject({ code: "23514" });
+    expect(callLog.some((c) => c.table === "item_lots")).toBe(false);
+  });
+});

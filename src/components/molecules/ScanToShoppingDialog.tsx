@@ -53,9 +53,18 @@ export const ScanToShoppingDialog = ({
     setName(defaultName);
   }
 
+  // 続けて未登録の商品を読み取ると defaultName はどちらも空で変わらないため、
+  // 開き直したときにも、前の商品で入力した名前を消す
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setName(defaultName);
+  }
+
   if (!open) return null;
 
   const handleConfirm = () => {
+    if (isSubmitting) return;
     const trimmed = name.trim();
     if (trimmed) onConfirm(trimmed);
   };

@@ -211,4 +211,23 @@ describe("ShelfScanCamera", () => {
       expect(capturedFile.name).toBe("shelf-scan.jpg");
     });
   });
+
+  test("起動中は切替できず、カメラが止まらずに残ることを防ぐ", async () => {
+    // @ts-expect-error assigning a partial mock for test purposes
+    navigator.mediaDevices = {
+      enumerateDevices: mock(() =>
+        Promise.resolve([fakeVideoDevice("cam-1", "Front"), fakeVideoDevice("cam-2", "Back")]),
+      ),
+      getUserMedia: mock(() => new Promise(() => {})),
+    };
+    const { getByRole } = render(
+      <I18nextProvider i18n={i18n}>
+        <ShelfScanCamera onCapture={() => undefined} onClose={() => undefined} />
+      </I18nextProvider>,
+    );
+    const button = await waitFor(() =>
+      getByRole("button", { name: i18n.t("switchCamera", { ns: "shelfScan" }) }),
+    );
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
 });

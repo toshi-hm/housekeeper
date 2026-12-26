@@ -195,7 +195,7 @@ describe("consumeLot", () => {
     responseQueues.consumption_logs = [{ data: null, error: null }];
     responseQueues.shopping_list_items = [
       { data: null, error: null }, // dedup check: no existing planned row
-      { data: null, error: null }, // insert
+      { data: { id: "shopping-new", updated_at: "2026-01-02T00:00:00Z" }, error: null }, // insert
     ];
 
     await consumeLot({ lot: { ...baseLot, units: 1 }, item, deltaAmount: 1 });
@@ -1136,5 +1136,42 @@ describe("syncItemAggregate", () => {
       opened_remaining: null,
       expiry_date: null,
     });
+  });
+});
+
+describe("consumeLot - 開封日", () => {
+  const lot = {
+    id: "lot-1",
+    user_id: "user-1",
+    item_id: "item-1",
+    units: 2,
+    opened_remaining: 100,
+    opened_at: "2026-01-01T00:00:00Z",
+    unit_price: null,
+    purchase_date: null,
+    expiry_date: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+  const milk = { content_amount: 1000, content_unit: "mL" } as Parameters<
+    typeof consumeLot
+  >[0]["item"];
+  const updatePayload = async (deltaAmount: number) => {
+    responseQueues.item_lots = [{ data: lot, error: null }];
+    responseQueues.items = [{ data: { content_amount: 1000 }, error: null }];
+    await consumeLot({ lot, item: milk, deltaAmount });
+    return callLog.find((c) => c.table === "item_lots" && c.method === "update")?.args[0] as {
+      opened_at?: string;
+    };
+  };
+
+  test("開封中のパックを使い切って次を開けたら、開封日を今にする", async () => {
+    const payload = await updatePayload(200);
+    expect(payload).toMatchObject({ units: 1, opened_remaining: 900 });
+    expect(Date.now() - Date.parse(payload.opened_at!)).toBeLessThan(10_000);
+  });
+
+  test("同じパックを使い続ける間は、開封日を変えない", async () => {
+    expect(await updatePayload(50)).not.toHaveProperty("opened_at");
   });
 });

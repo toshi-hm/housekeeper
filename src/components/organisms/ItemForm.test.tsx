@@ -119,6 +119,25 @@ describe("ItemForm — aria-describedby / aria-invalid (#621)", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("ロットを切り替えると、ロットの項目だけを読み直し、名前などの入力は残す", async () => {
+    const form = (lotKey: string, units: number) => (
+      <ItemForm
+        lotKey={lotKey}
+        defaultValues={{ name: "牛乳", units, expiry_date: `2027-01-0${units}` }}
+        onSubmit={() => {}}
+      />
+    );
+    const { container, rerender } = render(form("lot-1", 1), { wrapper });
+    const value = (id: string) => container.querySelector<HTMLInputElement>(`#${id}`)?.value;
+    await userEvent.type(container.querySelector("#name")!, "（低脂肪）");
+
+    rerender(form("lot-2", 5));
+
+    expect(value("name")).toBe("牛乳（低脂肪）");
+    expect(value("units")).toBe("5");
+    expect(value("expiry_date")).toBe("2027-01-05");
+  });
+
   it("自動補充 OFF なら、非表示の補充欄の不正値で送信を止めず、値は null にして渡す", () => {
     const onSubmit = mock<(values: unknown) => void>(() => {});
     const { container } = render(

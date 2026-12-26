@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, mock } from "bun:test";
 import { I18nextProvider } from "react-i18next";
 
@@ -27,12 +27,18 @@ const renderSelect = (props: Partial<React.ComponentProps<typeof QuickAddSelect>
   return { ...result, onChange, onDelete };
 };
 
+const confirmDelete = (getByRole: ReturnType<typeof render>["getByRole"]) =>
+  fireEvent.click(
+    within(getByRole("alertdialog")).getByRole("button", { name: i18n.t("common:delete") }),
+  );
+
 describe("QuickAddSelect deletion", () => {
   it("clears a selected master-data reference by default", async () => {
     const { getByRole, getAllByRole, onChange, onDelete } = renderSelect();
     fireEvent.click(getByRole("button", { name: /Custom/i }));
     fireEvent.click(getAllByRole("button", { name: i18n.t("common:delete") })[1]!);
 
+    confirmDelete(getByRole);
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith("custom"));
     expect(onChange).toHaveBeenCalledWith("");
   });
@@ -45,6 +51,7 @@ describe("QuickAddSelect deletion", () => {
     fireEvent.click(getByRole("button", { name: /Custom/i }));
     fireEvent.click(getAllByRole("button", { name: i18n.t("common:delete") })[1]!);
 
+    confirmDelete(getByRole);
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith("custom"));
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -56,6 +63,7 @@ describe("QuickAddSelect deletion", () => {
     const presetOption = getAllByRole("option", { name: /Preset/i })[0]!;
     fireEvent.keyDown(presetOption, { key: "Delete" });
 
+    confirmDelete(getByRole);
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith("preset"));
   });
 
@@ -66,6 +74,7 @@ describe("QuickAddSelect deletion", () => {
     const customOption = getAllByRole("option", { name: /Custom/i })[0]!;
     fireEvent.keyDown(customOption, { key: "Backspace" });
 
+    confirmDelete(getByRole);
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith("custom"));
   });
 
@@ -77,5 +86,52 @@ describe("QuickAddSelect deletion", () => {
     fireEvent.keyDown(clearOption, { key: "Delete" });
 
     expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("asks before deleting, and cancelling keeps the option", () => {
+    const { getByRole, getAllByRole, queryByRole, onDelete } = renderSelect();
+    fireEvent.click(getByRole("button", { name: /Custom/i }));
+    fireEvent.click(getAllByRole("button", { name: i18n.t("common:delete") })[0]!);
+
+    const dialog = getByRole("alertdialog");
+    expect(dialog.textContent).toContain("Preset");
+    expect(onDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: i18n.t("common:cancel") }));
+    expect(queryByRole("alertdialog")).toBeNull();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("confirming inside a form does not submit it", () => {
+    const onSubmit = mock((e: React.FormEvent) => e.preventDefault());
+    const { getByRole, getAllByRole } = render(
+      <I18nextProvider i18n={i18n}>
+        <form onSubmit={onSubmit}>
+          <QuickAddSelect
+            value=""
+            onChange={() => {}}
+            options={[{ value: "a", label: "Alpha" }]}
+            onAdd={() => Promise.resolve()}
+            onDelete={() => Promise.resolve()}
+          />
+        </form>
+      </I18nextProvider>,
+    );
+    fireEvent.click(getAllByRole("button")[0]!);
+    fireEvent.click(getAllByRole("button", { name: i18n.t("common:delete") })[0]!);
+    confirmDelete(getByRole);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("Escape closes only the list, not a surrounding dialog", () => {
+    const onDocumentKey = mock(() => {});
+    document.addEventListener("keydown", onDocumentKey);
+    const { getByRole, getAllByRole, queryByRole } = renderSelect();
+    fireEvent.click(getByRole("button", { name: /Custom/i }));
+    fireEvent.keyDown(getAllByRole("option")[1]!, { key: "Escape" });
+    document.removeEventListener("keydown", onDocumentKey);
+
+    expect(queryByRole("listbox")).toBeNull();
+    expect(onDocumentKey).not.toHaveBeenCalled();
   });
 });

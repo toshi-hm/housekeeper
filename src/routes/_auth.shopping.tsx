@@ -216,7 +216,10 @@ export const ShoppingPage = () => {
   const deleteItem = useDeleteShoppingItem();
   const purchase = usePurchaseShoppingItem();
   const queuedPurchase = usePurchaseShoppingItem({ suppressQueueableErrorToast: true });
-  const queuedUpsert = useUpsertShoppingItem({ suppressQueueableErrorToast: true });
+  const queuedUpsert = useUpsertShoppingItem({
+    suppressQueueableErrorToast: true,
+    fromAlert: true,
+  });
   const isPurchasePending = purchase.isPending || queuedPurchase.isPending;
   const { data: currentHouseholdId } = useCurrentHouseholdId();
   const clearPurchased = useDeleteAllPurchasedItems();
@@ -277,9 +280,12 @@ export const ShoppingPage = () => {
     },
   });
 
+  const isAddingRef = useRef(false);
   const handleAdd = async () => {
     const name = addName.trim();
-    if (!name) return;
+    // Enter の連打で同じ商品を二重に足さない（isPending は再描画まで変わらないため ref で見る）
+    if (!name || isAddingRef.current) return;
+    isAddingRef.current = true;
     try {
       await upsert.mutateAsync({ name, note: addNote || null });
       toast(t("addSuccess"), "success");
@@ -290,6 +296,8 @@ export const ShoppingPage = () => {
       setCooccurrenceFor(name);
     } catch {
       // Error toast is handled by useUpsertShoppingItem.onError
+    } finally {
+      isAddingRef.current = false;
     }
   };
 

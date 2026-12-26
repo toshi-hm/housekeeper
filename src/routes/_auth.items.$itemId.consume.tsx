@@ -18,6 +18,7 @@ import { LOTS_KEY, restoreLotConsumption, useConsumeLot, useItemLots } from "@/h
 import { useItem } from "@/hooks/useItems";
 import { useSpeechInput } from "@/hooks/useSpeechInput";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
+import type { AutoReorderChange } from "@/lib/autoReorder";
 import { parseConsumeSpeech } from "@/lib/consumeSpeechParse";
 import { parseLocalDate } from "@/lib/dateUtils";
 import { OfflineError } from "@/lib/requireOnline";
@@ -62,6 +63,7 @@ interface ConsumeLotUndoPayload {
   unitsAfter: number;
   openedRemainingAfter: number | null;
   logId: string | null;
+  autoReorder: AutoReorderChange | null;
 }
 
 export const ItemConsumePage = () => {
@@ -102,12 +104,14 @@ export const ItemConsumePage = () => {
           unitsAfter: payload.unitsAfter,
           openedRemainingAfter: payload.openedRemainingAfter,
           logId: payload.logId,
+          autoReorder: payload.autoReorder,
         });
         await Promise.all([
           qc.invalidateQueries({ queryKey: ["items"] }),
           qc.invalidateQueries({ queryKey: [...LOTS_KEY, payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs", payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs-all"] }),
+          qc.invalidateQueries({ queryKey: ["shopping"] }),
         ]);
         toast(tc("undoSuccess"), "success");
       } catch (err) {
@@ -249,6 +253,7 @@ export const ItemConsumePage = () => {
         unitsAfter: result.units,
         openedRemainingAfter: result.opened_remaining ?? null,
         logId: result._logId ?? null,
+        autoReorder: result._autoReorder ?? null,
       });
       void navigate({ to: "/items/$itemId", params: { itemId } });
     } catch {
@@ -275,6 +280,7 @@ export const ItemConsumePage = () => {
         unitsAfter: result.units,
         openedRemainingAfter: result.opened_remaining ?? null,
         logId: result._logId ?? null,
+        autoReorder: result._autoReorder ?? null,
       });
       void navigate({ to: "/items/$itemId", params: { itemId } });
     } catch {

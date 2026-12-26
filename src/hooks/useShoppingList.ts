@@ -195,6 +195,26 @@ export const upsertShoppingItem = async (input: UpsertShoppingItemInput) => {
   return data;
 };
 
+/**
+ * 在庫アラートからの追加。同じ在庫に紐づく予定の行がすでにあれば何もしない。
+ * 応答だけが失われてキューから再送されたとき、希望数を二重に足さないため。
+ */
+export const addAlertToShoppingList = async (input: UpsertShoppingItemInput) => {
+  if (input.linked_item_id) {
+    requireOnline();
+    const { data, error } = await supabase
+      .from("shopping_list_items")
+      .select("*")
+      .eq("status", "planned")
+      .eq("linked_item_id", input.linked_item_id)
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (data) return data;
+  }
+  return upsertShoppingItem(input);
+};
+
 export interface ShoppingMutationOptions {
   /**
    * #1402: オフラインキュー（`useOfflineActionQueue`）経由で呼ぶ mutation 用。
@@ -211,12 +231,16 @@ export const isQueueableShoppingError = (error: unknown): boolean =>
 
 export const useUpsertShoppingItem = ({
   suppressQueueableErrorToast = false,
-}: ShoppingMutationOptions = {}) => {
+  fromAlert = false,
+}: ShoppingMutationOptions & {
+  /** 在庫アラートからの追加（{@link addAlertToShoppingList}）。 */
+  fromAlert?: boolean;
+} = {}) => {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t } = useTranslation("common");
   return useMutation({
-    mutationFn: upsertShoppingItem,
+    mutationFn: fromAlert ? addAlertToShoppingList : upsertShoppingItem,
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: [QUERY_KEY] });
     },

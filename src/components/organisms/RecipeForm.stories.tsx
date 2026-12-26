@@ -51,3 +51,12 @@ export const InvalidAmount: Story = {
     },
   },
 };
+
+export const DeletedItem: Story = {
+  args: {
+    defaultValues: {
+      name: "朝のコーヒー",
+      items: [{ item_id: "deleted-item", amount: 15 }],
+    },
+  },
+};

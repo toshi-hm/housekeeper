@@ -110,6 +110,7 @@ export const ReceiptReviewPanel = ({
         await createItem.mutateAsync({
           values: draftItemToFormValues(draft, storeName),
           forceNew: true,
+          registrationId: draft.id,
         });
         succeededIds.add(draft.id);
         totalSucceededRef.current += 1;

@@ -585,6 +585,15 @@ export const formatRemaining = (
 // Round to avoid floating-point noise (DB stores numeric(12,2))
 export const roundFloat = (n: number) => Math.round(n * 1e10) / 1e10;
 
+/** 開封中のパックを使い切り、次のパックを開けた消費か（開封日を新しくする必要がある）。 */
+export const opensNextPack = (
+  before: { units: number; opened_remaining?: number | null },
+  after: { units_after: number; opened_remaining_after: number | null },
+): boolean =>
+  (before.opened_remaining ?? null) !== null &&
+  after.opened_remaining_after !== null &&
+  after.units_after < before.units;
+
 export const computeConsumption = (
   item: Pick<Item, "units" | "content_amount" | "content_unit" | "opened_remaining">,
   delta: number,

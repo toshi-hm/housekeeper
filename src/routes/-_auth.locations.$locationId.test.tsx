@@ -370,4 +370,33 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
     fireEvent.click(getByRole("button", { name: /^retry$|Retry|再試行/ }));
     expect(refetch).toHaveBeenCalled();
   });
+
+  it("ほかの保管場所のアイテムも、間取りでは名前で表示する", () => {
+    const elsewhere = {
+      ...baseItem,
+      id: "item-2",
+      name: "別の棚の缶詰",
+      storage_location_id: "loc-2",
+    };
+    itemsspy.mockImplementation(
+      (filters?: { storageLocationId?: string }) =>
+        ({
+          data: filters?.storageLocationId ? [baseItem] : [baseItem, elsewhere],
+          isLoading: false,
+          isError: false,
+        }) as ReturnType<typeof useItemsModule.useItems>,
+    );
+    placementsSpy.mockReturnValue({
+      data: [{ id: "p1", floor_plan_id: floorPlan.id, item_id: "item-2", x: 1, y: 1 }],
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useFloorPlansModule.useFloorPlanPlacements>);
+
+    const { getByRole, getAllByText } = render(<LocationMapPage />, {
+      wrapper: FallbackWrapper as React.ComponentType,
+    });
+    fireEvent.click(getByRole("tab", { name: /^mapFloorPlan$|2D floor plan|2D間取り/ }));
+
+    expect(getAllByText(/別の棚の缶詰/).length).toBeGreaterThan(0);
+  });
 });

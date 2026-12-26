@@ -191,6 +191,8 @@ export const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
                 variant="ghost"
                 size="icon"
                 onClick={handleSwitchCamera}
+                // 起動中に切り替えると、先に頼んだカメラが止まらずに残る
+                disabled={isStarting}
                 className="text-white hover:bg-white/20"
                 title={t("scannerSwitchCamera")}
                 aria-label={t("scannerSwitchCamera")}

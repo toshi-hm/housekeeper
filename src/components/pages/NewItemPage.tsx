@@ -63,6 +63,8 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const pendingFileRef = useRef<File | null>(null);
   const pendingImageUrlRef = useRef<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // 登録に失敗して押し直しても同じ登録として続け、アイテムを二重に作らない
+  const [registrationId] = useState(() => crypto.randomUUID());
   const [existingItem, setExistingItem] = useState<Item | null>(null);
   // #924: バーコードスキャンが在庫ありの既存アイテムに一致したときに表示する
   // クイック消費シート（QuickConsumeSheet）。existingItem とは独立に持つ:
@@ -113,6 +115,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
           qc.invalidateQueries({ queryKey: [...LOTS_KEY, payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs", payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs-all"] }),
+          qc.invalidateQueries({ queryKey: ["shopping"] }),
         ]);
         toast(tc("undoSuccess"), "success");
       } catch (err) {
@@ -194,6 +197,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
           unitsAfter: result.units,
           openedRemainingAfter: result.opened_remaining ?? null,
           logId: result._logId ?? null,
+          autoReorder: result._autoReorder ?? null,
         };
       } else {
         const result = await consumeItemDirect.mutateAsync({
@@ -242,7 +246,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const submitItem = async (values: ItemFormValues, forceNew: boolean) => {
     setIsSubmitting(true);
     try {
-      const item = await createItem.mutateAsync({ values, forceNew });
+      const item = await createItem.mutateAsync({ values, forceNew, registrationId });
       const result = item as Item & { _stacked?: boolean; _revived?: boolean };
       // #650: スタック（既存アイテムへの在庫加算）・復活（ソフトデリート解除）の
       // いずれも既存アイテムが対象なので、選択した画像・タグで上書きしてはならない。
@@ -302,7 +306,8 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
       setIsSubmitting(true);
       try {
         const found = await findStackTargetByBarcode(values.barcode);
-        if (found && losesInputWhenStacked(found, values)) target = found;
+        if (found && found.id !== registrationId && losesInputWhenStacked(found, values))
+          target = found;
       } catch {
         toast(navigator.onLine ? tc("unknownError") : tc("offlineError"), "error");
         return;

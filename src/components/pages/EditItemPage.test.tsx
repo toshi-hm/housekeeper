@@ -249,6 +249,41 @@ describe("EditItemPage - backing a lot-less item's units increase with a real lo
     expect(updateLotMutateAsync.mock.calls[0]?.[0]).toMatchObject({ lotId: "lot-new" });
   });
 
+  const openWithLot = (lot: ItemLot) => {
+    itemSpy = spyOn(useItemsModule, "useItem").mockReturnValue({
+      data: baseItem,
+      isLoading: false,
+    } as ReturnType<typeof useItemsModule.useItem>);
+    lotsSpy = spyOn(useItemLotsModule, "useItemLots").mockReturnValue({
+      data: [lot],
+    } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
+    const page = render(<EditItemPage itemId="item-1" />, { wrapper: Wrapper });
+    // 編集中に、ほかの端末が 1 個使った
+    lotsSpy.mockReturnValue({
+      data: [{ ...lot, units: lot.units - 1 }],
+    } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
+    page.rerender(<EditItemPage itemId="item-1" />);
+    fireEvent.click(page.getByTestId("submit-form"));
+  };
+
+  it("数量を変えずに保存すると、編集中に別の端末で減った在庫を書き戻さない", async () => {
+    openWithLot({ ...baseLot, units: submittedFormValues.units });
+    await waitFor(() => expect(updateLotMutateAsync).toHaveBeenCalled());
+    const input = updateLotMutateAsync.mock.calls[0]?.[0];
+    expect(input.values).not.toHaveProperty("units");
+    expect(input.values).not.toHaveProperty("opened_remaining");
+    expect(input.expected).toBeUndefined();
+  });
+
+  it("数量を変えた場合は、再取得後の値ではなく画面に出した値と照合する", async () => {
+    openWithLot({ ...baseLot, units: 5 });
+    await waitFor(() => expect(updateLotMutateAsync).toHaveBeenCalled());
+    expect(updateLotMutateAsync.mock.calls[0]?.[0]).toMatchObject({
+      values: { units: 3 },
+      expected: { units: 5, opened_remaining: null },
+    });
+  });
+
   it("ロット取得中は編集フォームを表示せず、保存による重複ロット作成を防ぐ (#1229)", () => {
     itemSpy = spyOn(useItemsModule, "useItem").mockReturnValue({
       data: baseItem,

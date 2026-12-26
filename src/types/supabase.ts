@@ -703,6 +703,7 @@ export interface Database {
       };
       items: {
         Row: {
+          auto_archive_dismissed_expiry: string | null;
           auto_reorder: boolean;
           barcode: string | null;
           category_id: string | null;
@@ -740,6 +741,7 @@ export interface Database {
         };
         ComputedFields: never;
         Insert: {
+          auto_archive_dismissed_expiry?: string | null;
           auto_reorder?: boolean;
           barcode?: string | null;
           category_id?: string | null;
@@ -776,6 +778,7 @@ export interface Database {
           warranty_until?: string | null;
         };
         Update: {
+          auto_archive_dismissed_expiry?: string | null;
           auto_reorder?: boolean;
           barcode?: string | null;
           category_id?: string | null;

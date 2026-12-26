@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { maybeAutoReorder } from "@/lib/autoReorder";
+import { type AutoReorderChange, maybeAutoReorder, undoAutoReorder } from "@/lib/autoReorder";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { fetchAllPages } from "@/lib/supabasePagination";
@@ -13,6 +13,7 @@ import {
   getLotRemainingAmount,
   type Item,
   type ItemLot,
+  opensNextPack,
   roundFloat,
 } from "@/types/item";
 
@@ -121,7 +122,8 @@ const updateLot = async (
     expiry_date?: string | null;
     store_name?: string | null;
   },
-  expected: { units: number; opened_remaining: number | null },
+  /** 数量・残量を変えるときに渡す。省略時は照合しない（在庫は書き換えない）。 */
+  expected?: { units: number; opened_remaining: number | null },
 ): Promise<ItemLot> => {
   requireOnline();
   // Optimistic concurrency: only apply the update if the lot still has the
@@ -144,12 +146,14 @@ const updateLot = async (
         values.store_name === undefined ? undefined : normalizeStoreName(values.store_name),
       updated_at: new Date().toISOString(),
     })
-    .eq("id", lotId)
-    .eq("units", expected.units);
-  query =
-    expected.opened_remaining === null
-      ? query.is("opened_remaining", null)
-      : query.eq("opened_remaining", expected.opened_remaining);
+    .eq("id", lotId);
+  if (expected) {
+    query = query.eq("units", expected.units);
+    query =
+      expected.opened_remaining === null
+        ? query.is("opened_remaining", null)
+        : query.eq("opened_remaining", expected.opened_remaining);
+  }
 
   const { data, error } = await query.select().maybeSingle();
   if (error) throw error;
@@ -283,6 +287,8 @@ export interface ConsumeLotResult extends ItemLot {
    * entry on undo instead of guessing the most recent one (#478).
    */
   _logId?: string | null;
+  /** 自動追加が買い物リストに加えた変更。元に戻すときに取り消す (#1470)。 */
+  _autoReorder?: AutoReorderChange | null;
 }
 
 export const consumeLot = async ({
@@ -314,6 +320,9 @@ export const consumeLot = async ({
     .update({
       units: result.units_after,
       opened_remaining: result.opened_remaining_after,
+      // 開封中のパックを使い切って次を開けたら、開封日は今日になる。DB トリガーは
+      // null <-> 非 null の遷移しか見ないため、ここで明示する。
+      ...(opensNextPack(lot, result) ? { opened_at: new Date().toISOString() } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", lot.id)
@@ -350,12 +359,13 @@ export const consumeLot = async ({
   }
 
   await syncItemAggregate(lot.item_id);
-  await maybeAutoReorder(lot.item_id);
+  const autoReorder = await maybeAutoReorder(lot.item_id);
 
   return {
     ...(data as ItemLot),
     _logInsertFailed: !!logError,
     _logId: (logData as { id: string } | null)?.id ?? null,
+    _autoReorder: autoReorder,
   };
 };
 
@@ -378,6 +388,8 @@ export interface RestoreLotConsumptionParams {
   openedRemainingAfter: number | null;
   /** consumption_logs row id to delete, or null when none was recorded. */
   logId: string | null;
+  /** この消費による買い物リストへの自動追加。在庫を戻したあとに取り消す (#1470)。 */
+  autoReorder?: AutoReorderChange | null;
 }
 
 /**
@@ -406,6 +418,7 @@ export const restoreLotConsumption = async ({
   unitsAfter,
   openedRemainingAfter,
   logId,
+  autoReorder,
 }: RestoreLotConsumptionParams): Promise<void> => {
   requireOnline();
   let query = supabase
@@ -436,6 +449,7 @@ export const restoreLotConsumption = async ({
   }
 
   await syncItemAggregate(itemId);
+  await undoAutoReorder(itemId, autoReorder);
 };
 
 /** データエクスポート（#381）用: ユーザーの全ロットを軽量な列だけで取得する。
@@ -666,7 +680,7 @@ export const useUpdateLot = () => {
       };
       /** #825: the lot's units/opened_remaining as read when the edit form was
        *  opened, used as an optimistic-concurrency guard (see updateLot). */
-      expected: { units: number; opened_remaining: number | null };
+      expected?: { units: number; opened_remaining: number | null };
     }) => {
       const updated = await updateLot(lotId, values, expected);
       await syncItemAggregate(itemId);

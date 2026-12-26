@@ -59,10 +59,17 @@ export const ConfirmDialog = ({
           {message}
         </p>
         <div className="mt-6 flex justify-end gap-4">
-          <Button variant="outline" size="sm" onClick={onCancel} disabled={isConfirming}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onCancel}
+            disabled={isConfirming}
+          >
             {cancelLabel ?? t("cancel")}
           </Button>
           <Button
+            type="button"
             variant={variant === "destructive" ? "destructive" : "default"}
             size="sm"
             onClick={onConfirm}

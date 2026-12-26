@@ -5,6 +5,7 @@
   "cancel": "Cancel",
   "close": "Close",
   "confirm": "Confirm",
+  "confirmDeleteOption": "Delete \"{{name}}\"? It will be removed for everyone in your household.",
   "confirmDeleteTitle": "Confirm Delete",
   "consumptionLogFailed": "Consumption was recorded, but saving the history entry failed",
   "delete": "Delete",

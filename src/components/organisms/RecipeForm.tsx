@@ -51,7 +51,11 @@ export const RecipeForm = ({
   // #1127: 数量が0以下の行を無言で保存対象から除外すると、ユーザーが保存後に
   // なぜ材料が消えたか分からなくなる。無効な行がある間は保存自体をブロックし、
   // 該当行にエラー表示を出して気づけるようにする。
-  const isRowInvalid = (row: RecipeItemInput) => !row.item_id || row.amount <= 0;
+  // 削除・アーカイブ済みのアイテムは選択肢に無い。先頭のアイテムが選ばれているように見せず、
+  // 選び直すまで保存させない。
+  const isItemMissing = (row: RecipeItemInput) =>
+    !availableItems.some((item) => item.id === row.item_id);
+  const isRowInvalid = (row: RecipeItemInput) => isItemMissing(row) || row.amount <= 0;
   const hasInvalidRow = rows.some(isRowInvalid);
   const canSubmit = name.trim().length > 0 && !hasInvalidRow && !isSubmitting;
 
@@ -80,7 +84,7 @@ export const RecipeForm = ({
         ) : (
           <>
             {rows.map((row, index) => {
-              const itemInvalid = !row.item_id;
+              const itemInvalid = isItemMissing(row);
               const amountInvalid = row.amount <= 0;
               const itemErrorId = `recipe-item-error-${index}`;
               const amountErrorId = `recipe-amount-error-${index}`;
@@ -95,6 +99,11 @@ export const RecipeForm = ({
                       aria-invalid={itemInvalid}
                       aria-describedby={itemInvalid ? itemErrorId : undefined}
                     >
+                      {itemInvalid && (
+                        <option value={row.item_id} disabled>
+                          {row.item_id ? t("recipeItemDeleted") : t("recipeItemSelect")}
+                        </option>
+                      )}
                       {availableItems.map((item) => (
                         <option key={item.id} value={item.id}>
                           {item.name}

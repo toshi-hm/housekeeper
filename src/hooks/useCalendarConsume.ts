@@ -20,6 +20,7 @@ const invalidateCalendarQueries = async (qc: ReturnType<typeof useQueryClient>, 
     qc.invalidateQueries({ queryKey: LOTS_KEY }),
     qc.invalidateQueries({ queryKey: ["consumption-logs", itemId] }),
     qc.invalidateQueries({ queryKey: ["consumption-logs-all"] }),
+    qc.invalidateQueries({ queryKey: ["shopping"] }),
   ]);
 };
 
@@ -50,6 +51,7 @@ export const useCalendarConsume = () => {
           unitsAfter: 0,
           openedRemainingAfter: null,
           logId: pending.logId,
+          autoReorder: pending.autoReorder,
         });
         await invalidateCalendarQueries(qc, pending.itemId);
       } catch (err) {
@@ -147,9 +149,8 @@ export const useCalendarConsume = () => {
       // 他の消費経路(consumeLot/no-lotsフォールバック)と同様、閾値以下になった
       // 場合は買い物リストへ自動追加する (#895: カレンダー経由の消費だけ
       // maybeAutoReorder が呼ばれておらず auto_reorder が発火していなかった)。
-      await maybeAutoReorder(item.id);
+      const autoReorder = await maybeAutoReorder(item.id);
       await invalidateCalendarQueries(qc, item.id);
-      await qc.invalidateQueries({ queryKey: ["shopping"] });
 
       // Keyed by lotId (not itemId) so that checking multiple lots of the
       // same item in a row keeps every removal independently undo-able
@@ -162,6 +163,7 @@ export const useCalendarConsume = () => {
         openedRemaining: targetLot.opened_remaining,
         openedAt: targetLot.opened_at,
         logId: logData?.id ?? null,
+        autoReorder,
       });
       return true;
     } catch (err) {
