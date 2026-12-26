@@ -332,6 +332,9 @@ create policy "floor_plan_item_placements_owner_all"
 
 配置テーブルにも `authenticated` のCRUD権限を付与する。Realtime購読を利用する場合は、両テーブルを `supabase_realtime` publication に登録する。権限付与はRLSを置き換えず、行単位の所有者検証と併用する。
 
+`useRealtimeItems` が購読する `items`・`item_lots`・`shopping_list_items` も同じ publication に登録する（#1491）。
+購読するテーブルを増やすときは、登録のマイグレーションと `realtime_publication.test.sql` も更新する。
+
 初期版は配置の保存を1アイテム単位のmutationとする。複数図形・配置・履歴を1トランザクションで保存する要件が出た場合は、`save_floor_plan` RPC（`security invoker`、expected revision検証、`FOR UPDATE`）へ移行する。
 
 ## custom_units（v1.1）
