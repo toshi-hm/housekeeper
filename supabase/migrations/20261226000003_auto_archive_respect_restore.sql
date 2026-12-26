@@ -1,11 +1,4 @@
--- An item restored after auto-archiving was archived again the next time the dashboard opened,
--- because the RPC only looks at dates. Remember the expiry date the item had when it was restored
--- and leave it alone until that date changes.
-alter table public.items add column if not exists auto_archive_dismissed_expiry date;
-
-comment on column public.items.auto_archive_dismissed_expiry is
-  'expiry_date at the time the item was last restored; auto-archive skips the item while it is unchanged';
-
+-- #1481: uses the column added in 20261226000001.
 -- A trigger covers every way back: the archived list, the toast undo and undo_auto_archive().
 create or replace function public.remember_restored_item_expiry()
 returns trigger
@@ -22,8 +15,7 @@ $$;
 
 revoke execute on function public.remember_restored_item_expiry() from public, anon, authenticated;
 
-drop trigger if exists items_remember_restored_expiry on public.items;
-create trigger items_remember_restored_expiry
+create or replace trigger items_remember_restored_expiry
   before update of deleted_at on public.items
   for each row execute function public.remember_restored_item_expiry();
 
