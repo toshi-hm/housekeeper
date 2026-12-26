@@ -52,7 +52,8 @@ jobs:
 
       - name: Publish to Chromatic
         if: steps.guard.outputs.enabled == 'true'
-        uses: chromaui/action@latest
+        # v19.0.3: identical to the current latest tag; avoid unreviewed tag changes.
+        uses: chromaui/action@b89b03bdfe16d94ac5117dde8d322d02d278d9ff
         with:
           projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
           # 差分があってもビルドは失敗させず、Chromatic 上のレビューで承認する運用
