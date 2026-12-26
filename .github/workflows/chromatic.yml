@@ -40,6 +40,12 @@ jobs:
           # Chromatic は TurboSnap / baseline 判定に履歴を使うため全履歴を取得する
           fetch-depth: 0
 
+      - uses: actions/setup-node@v7
+        if: steps.guard.outputs.enabled == 'true'
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
       - name: Setup bun
         if: steps.guard.outputs.enabled == 'true'
         uses: oven-sh/setup-bun@v2
