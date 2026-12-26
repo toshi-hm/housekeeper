@@ -147,8 +147,13 @@ describe("WeeklyMenuShopping (#1350)", () => {
     expect(
       getByRole("dialog", { name: i18n.t("menu:shoppingWeekSheetTitle", range()) }),
     ).toBeDefined();
+    const firstRecipe = `${label(START)} 鮭の塩焼き`;
+    const nextRecipe = `${label("2026-12-18")} 鮭おにぎり`;
     expect(
-      getByText(new RegExp(`${label(START)} 鮭の塩焼き.*${label("2026-12-18")} 鮭おにぎり`)),
+      getByText(
+        (text) =>
+          text.includes(firstRecipe) && text.indexOf(nextRecipe) > text.indexOf(firstRecipe),
+      ),
     ).toBeDefined();
     expect((getByRole("checkbox", { name: /^鮭 / }) as HTMLInputElement).checked).toBe(true);
     await expectNoA11yViolations(baseElement);
