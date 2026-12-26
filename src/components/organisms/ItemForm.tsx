@@ -55,6 +55,11 @@ interface ItemFormProps {
    * ほかの入力には触れない (#1462)。
    */
   lateStoreName?: string | null;
+  /**
+   * 編集中のロットの ID。変わったら数量・日付・価格などロットの項目だけを defaultValues から
+   * 読み直し、名前・メモ・選んだ写真などアイテムの入力は残す。
+   */
+  lotKey?: string;
   onSubmit: (values: ItemFormValues) => void;
   isSubmitting?: boolean;
   submitLabel?: string;
@@ -119,6 +124,7 @@ const VALIDATED_FIELD_ORDER = [
 export const ItemForm = ({
   defaultValues,
   lateStoreName,
+  lotKey,
   onSubmit,
   isSubmitting,
   submitLabel,
@@ -198,6 +204,23 @@ export const ItemForm = ({
   const [expiryDateError, setExpiryDateError] = useState("");
   // 送信を試みた後だけ、送信ボタン直上に不備のある項目の一覧を出す。
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [shownLotKey, setShownLotKey] = useState(lotKey);
+  if (lotKey !== shownLotKey) {
+    setShownLotKey(lotKey);
+    setValues({
+      ...values,
+      units: defaultValues?.units ?? 1,
+      opened_remaining: defaultValues?.opened_remaining ?? null,
+      unit_price: defaultValues?.unit_price ?? null,
+      store_name: defaultValues?.store_name ?? null,
+      purchase_date: defaultValues?.purchase_date ?? "",
+      expiry_date: defaultValues?.expiry_date ?? "",
+    });
+    setUnitsRaw(String(defaultValues?.units ?? 1));
+    setUnitsError("");
+    setUnitPriceError("");
+    setExpiryDateError("");
+  }
   const formRef = useRef<HTMLFormElement>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [barcodeImageUrl, setBarcodeImageUrl] = useState<string | null>(null);

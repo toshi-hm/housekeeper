@@ -5,6 +5,7 @@ import { removeItemImageFile } from "@/hooks/useItemImage";
 import { createLot, LOTS_KEY, reviveSoftDeletedItem, syncItemAggregate } from "@/hooks/useItemLots";
 import { maybeAutoReorder } from "@/lib/autoReorder";
 import { barcodeVariants } from "@/lib/barcode";
+import { purchaseLotIdFor } from "@/lib/deterministicId";
 import { upsertItemInListCache } from "@/lib/itemCache";
 import { matchesItemSearch } from "@/lib/itemSearch";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
@@ -268,18 +269,25 @@ export const tryStackToActiveItem = async (
   barcode: string,
   values: ItemFormValues,
   userId: string,
+  registrationId?: string,
 ): Promise<Item | null> => {
   const item = await findActiveItemByBarcode(barcode);
-  if (!item) return null;
+  // 前回の試行で作った自分自身には、まとめずに登録の続きをする
+  if (!item || item.id === registrationId) return null;
 
-  await createLot(userId, item.id, {
-    units: values.units ?? 1,
-    opened_remaining: values.opened_remaining ?? null,
-    unit_price: values.unit_price ?? null,
-    purchase_date: values.purchase_date || null,
-    expiry_date: values.expiry_date || null,
-    store_name: values.store_name ?? null,
-  });
+  await createLot(
+    userId,
+    item.id,
+    {
+      units: values.units ?? 1,
+      opened_remaining: values.opened_remaining ?? null,
+      unit_price: values.unit_price ?? null,
+      purchase_date: values.purchase_date || null,
+      expiry_date: values.expiry_date || null,
+      store_name: values.store_name ?? null,
+    },
+    registrationId && (await purchaseLotIdFor(registrationId, item.id)),
+  );
   await saveEnteredWarranty(item.id, values);
   await syncItemAggregate(item.id);
 
@@ -300,20 +308,26 @@ const tryReviveItem = async (
   barcode: string,
   values: ItemFormValues,
   userId: string,
+  registrationId?: string,
 ): Promise<Item | null> => {
   const item = await findRevivableItemByBarcode(barcode);
   if (!item) return null;
 
   const revived = await reviveSoftDeletedItem(item.id);
 
-  await createLot(userId, item.id, {
-    units: values.units ?? 1,
-    opened_remaining: values.opened_remaining ?? null,
-    unit_price: values.unit_price ?? null,
-    purchase_date: values.purchase_date || null,
-    expiry_date: values.expiry_date || null,
-    store_name: values.store_name ?? null,
-  });
+  await createLot(
+    userId,
+    item.id,
+    {
+      units: values.units ?? 1,
+      opened_remaining: values.opened_remaining ?? null,
+      unit_price: values.unit_price ?? null,
+      purchase_date: values.purchase_date || null,
+      expiry_date: values.expiry_date || null,
+      store_name: values.store_name ?? null,
+    },
+    registrationId && (await purchaseLotIdFor(registrationId, item.id)),
+  );
   await saveEnteredWarranty(item.id, values);
   await syncItemAggregate(item.id);
 
@@ -323,11 +337,17 @@ const tryReviveItem = async (
 interface CreateItemInput {
   values: ItemFormValues;
   forceNew?: boolean;
+  /**
+   * 登録 1 回ごとの UUID。失敗後の再試行でも同じ値を渡すと、アイテムとロットを二重に作らず
+   * 前回の続きから登録する。新しいアイテムの ID にもなる。
+   */
+  registrationId?: string;
 }
 
 export const createItem = async ({
   values,
   forceNew = false,
+  registrationId,
 }: CreateItemInput): Promise<Item & { _revived?: boolean; _stacked?: boolean }> => {
   requireOnline();
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -335,10 +355,15 @@ export const createItem = async ({
 
   if (values.barcode) {
     if (!forceNew) {
-      const stacked = await tryStackToActiveItem(values.barcode, values, userData.user.id);
+      const stacked = await tryStackToActiveItem(
+        values.barcode,
+        values,
+        userData.user.id,
+        registrationId,
+      );
       if (stacked) return { ...stacked, _stacked: true };
 
-      const revived = await tryReviveItem(values.barcode, values, userData.user.id);
+      const revived = await tryReviveItem(values.barcode, values, userData.user.id, registrationId);
       if (revived) return { ...revived, _revived: true };
     }
   }
@@ -348,6 +373,7 @@ export const createItem = async ({
     .from("items")
     .insert({
       ...normalized,
+      ...(registrationId ? { id: registrationId } : {}),
       user_id: userData.user.id,
       // #752: mirrors the item_lots_set_opened_at DB trigger, which stamps
       // opened_at on INSERT when the lot is created already-open. This is a
@@ -359,19 +385,38 @@ export const createItem = async ({
     })
     .select()
     .single();
-  if (error) throw error;
+  // 前回の試行でアイテムは作成済み（ロットの作成に失敗した、応答だけ失われた等）。
+  const resuming = !!registrationId && error?.code === "23505";
+  if (error && !resuming) throw error;
 
-  const item = data as Item;
-  await createLot(userData.user.id, item.id, {
+  const itemId = resuming ? registrationId : (data as Item).id;
+  const lotValues = {
     units: values.units ?? 1,
     opened_remaining: values.opened_remaining ?? null,
     unit_price: values.unit_price ?? null,
     purchase_date: values.purchase_date || null,
     expiry_date: values.expiry_date || null,
     store_name: values.store_name ?? null,
-  });
+  };
+  const lot = await createLot(
+    userData.user.id,
+    itemId,
+    lotValues,
+    registrationId && (await purchaseLotIdFor(registrationId, itemId)),
+  );
+  if (!resuming) return data as Item;
 
-  return item;
+  // 再試行の前に入力を直していても、最後の入力で保存する。
+  const { error: lotError } = await supabase
+    .from("item_lots")
+    .update({ ...lotValues, purchased_units: lotValues.units })
+    .eq("id", lot.id);
+  if (lotError) throw lotError;
+  const { units: _units, opened_remaining: _opened, expiry_date: _expiry, ...fields } = normalized;
+  const { error: itemError } = await supabase.from("items").update(fields).eq("id", itemId);
+  if (itemError) throw itemError;
+  await syncItemAggregate(itemId);
+  return fetchItem(itemId);
 };
 
 const updateItem = async (id: string, values: Partial<ItemFormValues>): Promise<Item> => {

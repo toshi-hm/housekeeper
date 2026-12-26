@@ -89,6 +89,7 @@ create table items (
   auto_reorder boolean not null default false,   -- 定期購入フラグ（#353）
   reorder_threshold int check (reorder_threshold is null or reorder_threshold >= 0), -- 自動追加のしきい値。NULL = 0以下
   reorder_lead_days int check (reorder_lead_days is null or reorder_lead_days >= 0), -- 消費ペース予測に基づく自動追加のしきい値（日数）。NULL = 予測残日数による自動追加を使わない（#853）
+  auto_archive_dismissed_expiry date,    -- 最後にアーカイブから戻したときの expiry_date。同じ日付の間は自動アーカイブしない
   last_verified_at timestamptz,          -- 棚卸し（在庫確認）: 「在庫確認済み」ボタンで現在時刻に更新 (#375)
   deleted_at timestamptz,                -- ソフトデリート（null = 生存）
   deletion_reason text check (deletion_reason is null or deletion_reason in ('consumed', 'expired_waste', 'other')), -- 削除理由（フードロス集計用, #494）
@@ -330,6 +331,9 @@ create policy "floor_plan_item_placements_owner_all"
 ```
 
 配置テーブルにも `authenticated` のCRUD権限を付与する。Realtime購読を利用する場合は、両テーブルを `supabase_realtime` publication に登録する。権限付与はRLSを置き換えず、行単位の所有者検証と併用する。
+
+`useRealtimeItems` が購読する `items`・`item_lots`・`shopping_list_items` も同じ publication に登録する（#1491）。
+購読するテーブルを増やすときは、登録のマイグレーションと `realtime_publication.test.sql` も更新する。
 
 初期版は配置の保存を1アイテム単位のmutationとする。複数図形・配置・履歴を1トランザクションで保存する要件が出た場合は、`save_floor_plan` RPC（`security invoker`、expected revision検証、`FOR UPDATE`）へ移行する。
 

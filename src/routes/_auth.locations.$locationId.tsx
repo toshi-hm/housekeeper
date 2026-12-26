@@ -57,6 +57,8 @@ export const LocationMapPage = () => {
     isLoading: isLoadingItems,
     isError: isItemsError,
   } = useItems({ storageLocationId: locationId }, "created_at");
+  // 間取りにはほかの保管場所のアイテムも載るため、名前の表示には絞り込まない一覧を使う
+  const { data: allItems = [] } = useItems({}, "created_at");
   const { data: photoUrl } = useSignedLocationPhoto(location?.photo_path);
   // 写真マップは既存導線を最短で表示し、2D/3Dを選択した時だけ間取りを取得する。
   const {
@@ -211,7 +213,7 @@ export const LocationMapPage = () => {
                   })
                 }
                 placements={placements}
-                items={items}
+                items={allItems}
                 unplacedItems={unplacedFloorPlanItems}
                 pendingItemId={pendingItemId}
                 onSelectItemForPlacement={setPendingItemId}
@@ -247,7 +249,7 @@ export const LocationMapPage = () => {
                   storageLocationMarkers={storageLocationMarkers}
                   storageLocations={locations}
                   placements={placements}
-                  items={items}
+                  items={allItems}
                   onItemClick={(itemId) =>
                     void navigate({ to: "/items/$itemId", params: { itemId } })
                   }

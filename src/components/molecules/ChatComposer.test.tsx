@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, mock, test } from "bun:test";
 import { type ReactNode } from "react";
@@ -44,5 +44,17 @@ describe("ChatComposer", () => {
 
     expect(onSend).toHaveBeenCalledWith("milk?");
     expect(textarea.value).toBe("");
+  });
+
+  test("does not send on the Enter that confirms a Japanese conversion in Safari", () => {
+    const onSend = mock(() => {});
+    const { getByRole } = render(<ChatComposer onSend={onSend} />, { wrapper });
+    const textarea = getByRole("textbox");
+
+    fireEvent.change(textarea, { target: { value: "ぎゅうにゅう" } });
+    fireEvent.compositionEnd(textarea);
+    fireEvent.keyDown(textarea, { key: "Enter", keyCode: 229 });
+
+    expect(onSend).not.toHaveBeenCalled();
   });
 });

@@ -47,6 +47,9 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
   const pendingImageUrlRef = useRef<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedLotId, setSelectedLotId] = useState<string | null>(null);
+  // フォームに表示した時点のロット。ItemForm は初期値を最初の 1 回だけ読むため、編集中に
+  // 再取得した新しいロットと比べると、ほかの端末の消費を見落として在庫を戻してしまう。
+  const [shownLot, setShownLot] = useState<ItemLot | null>(null);
 
   const { data: tags = [] } = useTags();
   const createTag = useCreateTag();
@@ -67,6 +70,7 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
     setSelectedLotId((lots.find(hasStock) ?? lots[0]).id);
   }
   const selectedLot = lots.find((lot) => lot.id === selectedLotId) ?? lots[0] ?? null;
+  if (selectedLot && shownLot?.id !== selectedLot.id) setShownLot(selectedLot);
 
   const lotOptionLabel = (lot: ItemLot, index: number): string => {
     if (!hasStock(lot)) return t("lotOptionUsedUp", { index });
@@ -118,25 +122,33 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
       // #1250: タグのキャッシュキーは ["items"] の配下ではないため個別に無効化する
       await qc.invalidateQueries({ queryKey: ITEM_TAGS_KEY });
       if (selectedLot) {
+        // #825: while this form was open the lot may have been consumed (dashboard
+        // quick-consume, another device, ...). Compare against what the form showed, and leave
+        // the stock alone unless the user changed it here.
+        const shown = shownLot ?? selectedLot;
+        const shownStock = {
+          units: shown.units,
+          opened_remaining: shown.opened_remaining ?? null,
+        };
+        const stock = {
+          units: values.units,
+          opened_remaining: values.opened_remaining ?? null,
+        };
+        const stockChanged =
+          stock.units !== shownStock.units ||
+          stock.opened_remaining !== shownStock.opened_remaining;
         try {
           await updateLot.mutateAsync({
             lotId: selectedLot.id,
             itemId,
             values: {
-              units: values.units,
-              opened_remaining: values.opened_remaining ?? null,
+              ...(stockChanged ? stock : {}),
               unit_price: values.unit_price ?? null,
               purchase_date: values.purchase_date ?? null,
               expiry_date: values.expiry_date ?? null,
               store_name: values.store_name ?? null,
             },
-            // #825: guards against overwriting a concurrent consumption made
-            // while this form was open (dashboard quick-consume, another
-            // device, ...) with this stale pre-edit snapshot.
-            expected: {
-              units: selectedLot.units,
-              opened_remaining: selectedLot.opened_remaining ?? null,
-            },
+            expected: stockChanged ? shownStock : undefined,
           });
         } catch {
           // Item was updated but lot update failed — show warning and navigate
@@ -283,7 +295,8 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
         </div>
       )}
       <ItemForm
-        key={selectedLot?.id ?? item.id}
+        key={item.id}
+        lotKey={selectedLot?.id}
         defaultValues={{
           name: item.name,
           barcode: item.barcode ?? undefined,

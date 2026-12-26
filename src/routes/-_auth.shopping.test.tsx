@@ -919,4 +919,14 @@ describe("ShoppingPage - 一緒に買われることが多いもののサジェ�
     // チップは残ったまま再タップでリトライできる。
     expect(await page.findByRole("button", { name: /パン/ })).toBeTruthy();
   });
+
+  it("送信中に Enter を続けて押しても、追加は 1 回だけ", async () => {
+    upsertMutateAsync.mockImplementationOnce(() => new Promise(() => {}));
+    const { getByRole, getByLabelText } = renderPage();
+    const user = userEvent.setup();
+    await user.click(getByRole("button", { name: /^追加$|^add$/i }));
+    await user.type(getByLabelText(/商品名|item name/i), "牛乳{Enter}{Enter}");
+
+    expect(upsertMutateAsync).toHaveBeenCalledTimes(1);
+  });
 });

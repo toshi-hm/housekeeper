@@ -158,3 +158,9 @@ describe("draftItemToFormValues", () => {
     expect(values.purchase_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+test("小数の単価は整数に丸める（DB の単価は整数のため）", () => {
+  const draft = { ...createBlankDraftItem(), name: "牛乳", unitPrice: 98.5 };
+  expect(draftItemToFormValues(draft).unit_price).toBe(99);
+  expect(draftItemToFormValues({ ...draft, unitPrice: null }).unit_price).toBeNull();
+});

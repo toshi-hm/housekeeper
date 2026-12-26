@@ -98,8 +98,13 @@ mock.module("@/lib/requireOnline", () => ({
   requireOnline: () => undefined,
 }));
 
-const { purchaseShoppingItem, requireAuthenticatedUser, restoreShoppingItem, upsertShoppingItem } =
-  await import("@/hooks/useShoppingList");
+const {
+  addAlertToShoppingList,
+  purchaseShoppingItem,
+  requireAuthenticatedUser,
+  restoreShoppingItem,
+  upsertShoppingItem,
+} = await import("@/hooks/useShoppingList");
 const { ConcurrentUpdateError } = await import("@/lib/requireOnline");
 const { purchaseItemIdFor, purchaseLotIdFor } = await import("@/lib/deterministicId");
 
@@ -1177,5 +1182,17 @@ describe("requireAuthenticatedUser (#1398: 通信失敗をログイン切れと�
         itemValues: makeFormValues(),
       }),
     ).rejects.toBe(fetchError);
+  });
+});
+
+describe("addAlertToShoppingList", () => {
+  test("応答が失われて再送されても、追加済みの行の希望数を増やさない", async () => {
+    const row = { id: "s1", name: "牛乳", linked_item_id: "item-1", desired_units: 1 };
+    responseQueues.shopping_list_items = [{ data: row, error: null }];
+
+    const result = await addAlertToShoppingList({ name: "牛乳", linked_item_id: "item-1" });
+
+    expect(result).toEqual(row);
+    expect(callLog.some((c) => ["insert", "update"].includes(c.method))).toBe(false);
   });
 });

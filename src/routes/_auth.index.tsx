@@ -211,6 +211,7 @@ export const DashboardPage = () => {
           qc.invalidateQueries({ queryKey: [...LOTS_KEY, payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs", payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs-all"] }),
+          qc.invalidateQueries({ queryKey: ["shopping"] }),
         ]);
         toast(tc("undoSuccess"), "success");
       } catch (err) {

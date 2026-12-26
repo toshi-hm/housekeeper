@@ -1,10 +1,11 @@
 import { SendHorizonal } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, type Ref, useId, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type Ref, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Spinner } from "@/components/atoms/Spinner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { isImeKeyEvent } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 import { CHAT_MAX_MESSAGE_LENGTH } from "@/types/chat";
 
@@ -28,7 +29,6 @@ export const ChatComposer = ({
 }: ChatComposerProps) => {
   const { t } = useTranslation("chat");
   const [value, setValue] = useState("");
-  const isComposing = useRef(false);
   const charCountId = useId();
 
   const isOverLimit = value.length > CHAT_MAX_MESSAGE_LENGTH;
@@ -47,7 +47,7 @@ export const ChatComposer = ({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !isComposing.current) {
+    if (e.key === "Enter" && !e.shiftKey && !isImeKeyEvent(e)) {
       e.preventDefault();
       submit();
     }
@@ -61,8 +61,6 @@ export const ChatComposer = ({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={handleKeyDown}
-          onCompositionStart={() => (isComposing.current = true)}
-          onCompositionEnd={() => (isComposing.current = false)}
           placeholder={placeholder ?? t("placeholder")}
           rows={1}
           maxLength={CHAT_MAX_MESSAGE_LENGTH}

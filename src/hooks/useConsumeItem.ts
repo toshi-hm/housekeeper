@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { consumeLot as consumeLotFn, LOTS_KEY, restoreLotConsumption } from "@/hooks/useItemLots";
-import { maybeAutoReorder } from "@/lib/autoReorder";
+import { type AutoReorderChange, maybeAutoReorder, undoAutoReorder } from "@/lib/autoReorder";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast-context";
@@ -13,6 +13,7 @@ import {
   getQuickConsumeAmount,
   isLotDepleted,
   type Item,
+  opensNextPack,
 } from "@/types/item";
 
 /**
@@ -55,6 +56,7 @@ export type ConsumeItemUndo =
       unitsAfter: number;
       openedRemainingAfter: number | null;
       logId: string | null;
+      autoReorder?: AutoReorderChange | null;
     }
   | {
       kind: "direct";
@@ -66,6 +68,7 @@ export type ConsumeItemUndo =
       unitsAfter: number;
       openedRemainingAfter: number | null;
       logId: string | null;
+      autoReorder?: AutoReorderChange | null;
     };
 
 interface ConsumeItemResult extends Item {
@@ -129,17 +132,20 @@ export const consumeItem = async ({
       unitsAfter: lotResult.units,
       openedRemainingAfter: lotResult.opened_remaining ?? null,
       logId: lotResult._logId ?? null,
+      autoReorder: lotResult._autoReorder ?? null,
     };
   } else {
     // Fallback: no lots exist yet → update items table directly and create log
     const result = computeConsumption(item, deltaAmount);
     if (result.error) throw new Error(result.error);
 
-    const openedAtAfter = computeOpenedAtTransition(
-      item.opened_remaining ?? null,
-      result.opened_remaining_after,
-      item.opened_at ?? null,
-    );
+    const openedAtAfter = opensNextPack(item, result)
+      ? new Date().toISOString()
+      : computeOpenedAtTransition(
+          item.opened_remaining ?? null,
+          result.opened_remaining_after,
+          item.opened_at ?? null,
+        );
     // #911: optimistic concurrency, mirroring consumeLot/updateLot/
     // restoreLotConsumption in useItemLots.ts. Only apply the update if the
     // item still has the exact units/opened_remaining our computeConsumption
@@ -203,7 +209,7 @@ export const consumeItem = async ({
     // consumeLotFn (the other branch) already calls this internally; this
     // fallback path bypasses consumeLotFn entirely, so it must call it too
     // or auto_reorder never fires for lot-less items (#733).
-    await maybeAutoReorder(item.id);
+    undoInfo.autoReorder = await maybeAutoReorder(item.id);
   }
 
   const { data: updated, error } = await supabase
@@ -227,6 +233,7 @@ export const undoConsumeItem = async (undo: ConsumeItemUndo): Promise<void> => {
       unitsAfter: undo.unitsAfter,
       openedRemainingAfter: undo.openedRemainingAfter,
       logId: undo.logId,
+      autoReorder: undo.autoReorder,
     });
     return;
   }
@@ -259,6 +266,7 @@ export const undoConsumeItem = async (undo: ConsumeItemUndo): Promise<void> => {
       .eq("id", undo.logId);
     if (logDeleteError) throw logDeleteError;
   }
+  await undoAutoReorder(undo.itemId, undo.autoReorder);
 };
 
 export const useConsumeItem = () => {

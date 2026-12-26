@@ -1,5 +1,5 @@
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "bun:test";
+import { fireEvent, render } from "@testing-library/react";
+import { describe, expect, it, mock } from "bun:test";
 import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
@@ -90,5 +90,36 @@ describe("ScanToShoppingDialog (#851)", () => {
     );
     expect(getByText(i18n.t("shopping:scanLookingUp"))).toBeTruthy();
     expect(queryByText(i18n.t("items:productLookupServerError"))).toBeNull();
+  });
+});
+
+describe("ScanToShoppingDialog - 連続スキャンと二重送信", () => {
+  const dialog = (open: boolean, onConfirm = () => {}, isSubmitting = false) => (
+    <ScanToShoppingDialog
+      open={open}
+      isLooking={false}
+      defaultName=""
+      matchedExisting={false}
+      isSubmitting={isSubmitting}
+      onConfirm={onConfirm}
+      onClose={() => {}}
+    />
+  );
+
+  it("開き直すと、前の未登録商品で入力した名前は残らない", () => {
+    const { getByRole, rerender } = render(dialog(true), { wrapper });
+    fireEvent.change(getByRole("textbox"), { target: { value: "きのこ" } });
+    rerender(dialog(false));
+    rerender(dialog(true));
+    expect((getByRole("textbox") as HTMLInputElement).value).toBe("");
+  });
+
+  it("送信中の Enter では追加しない", () => {
+    const onConfirm = mock(() => {});
+    const { getByRole, rerender } = render(dialog(true, onConfirm), { wrapper });
+    fireEvent.change(getByRole("textbox"), { target: { value: "きのこ" } });
+    rerender(dialog(true, onConfirm, true));
+    fireEvent.keyDown(getByRole("textbox"), { key: "Enter" });
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

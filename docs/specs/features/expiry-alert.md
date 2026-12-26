@@ -68,6 +68,8 @@ export const getExpiryStatus = (
   - 対象アイテムを一括ソフトデリートした後、「N件のアイテムをアーカイブしました」トースト
     ＋「元に戻す」アクションを表示する（トーストは5秒で自動的に消える＝実質的な取り消し猶予）。
     Undo は同じ自動アーカイブ時刻の行だけを復元し、その後に行われた別の削除操作を取り消さない
+  - 戻したアイテムは、期限（`items.expiry_date`）が変わるまで再び自動アーカイブしない。戻した時点の期限を
+    トリガーが `items.auto_archive_dismissed_expiry` に記録する（「元に戻す」と設定画面からの復元のどちらも対象）
 - アーカイブ済み（ソフトデリート済み）アイテムは設定ページの「アーカイブ済みアイテム」
   （`/settings/archived-items`）から一覧・復元できる。既存の `items.deleted_at` ソフトデリート
   基盤（`useSoftDeleteItem` / バーコード再スキャンによる `tryReviveItem` 等）をそのまま流用し、
@@ -114,7 +116,9 @@ export const getExpiryStatus = (
   `opened_remaining` が最初に非nullになったタイミングで自動的にセットされる
   （DBトリガー `item_lots_set_opened_at`、`item_lots_set_opened_at()` 関数）。
   再び未開封相当（`opened_remaining = null`）に戻ると自動的にクリアされる。
-  アプリ側のコード（`consumeLot` / `restoreLotConsumption` / `updateLot` / カレンダーの
+  使いかけのパックを使い切って次のパックを開ける消費では、`consumeLot` が開封日を現在に更新する
+  （`opensNextPack`、#1482）。数量の手修正や冷凍ではロットの開封日を変えない。
+  それ以外では、アプリ側のコード（`restoreLotConsumption` / `updateLot` / カレンダーの
   ゼロ化操作など、すべて `item_lots` への直接 INSERT/UPDATE を経由する）は
   この列を明示的に書き込む必要がない。
 - `items.opened_at timestamptz null`: `item_lots` からの集計値。`syncItemAggregate`

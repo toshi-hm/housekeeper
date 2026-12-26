@@ -5,6 +5,7 @@
   "cancel": "キャンセル",
   "close": "閉じる",
   "confirm": "確認",
+  "confirmDeleteOption": "「{{name}}」を削除しますか？世帯の全員の選択肢から消えます。",
   "confirmDeleteTitle": "削除の確認",
   "consumptionLogFailed": "消費は記録されましたが、履歴の保存に失敗しました",
   "delete": "削除",
