@@ -114,7 +114,7 @@ jobs:
           #   - ci.yml / _changes.yml は全ジョブの起動可否を決めるため、変更時は全 CI を起動
           wfs() { echo "^\.github/workflows/($1|ci|_changes)\.yml$"; }
 
-          CONFIG='^(\.bun-version|index\.html|package\.json|bun\.lock|bunfig\.toml|vite\.config\.ts|tsconfig[^/]*\.json)$'
+          CONFIG='^(\.bun-version|\.node-version|index\.html|package\.json|bun\.lock|bunfig\.toml|vite\.config\.ts|tsconfig[^/]*\.json)$'
           TOOLING='^(\.stylelintrc\.json|knip\.json|i18next-parser\.config\.ts|playwright\.config\.ts|wrangler\.jsonc|\.lighthouserc\.json)$'
           # ビルド成果物に載らないファイル
           NON_BUNDLE='(\.test\.tsx?|\.stories\.tsx)$|^src/(test|mocks)/'
