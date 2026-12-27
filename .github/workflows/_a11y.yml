@@ -36,7 +36,11 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install Playwright browser (chromium)
-        run: bunx playwright install --with-deps chromium
+        # The test runner may resolve a different Playwright version than E2E.
+        # Install its locked Chromium revision to preserve the VRT browser.
+        run: |
+          playwright_package=$(node -p 'require.resolve("playwright/package.json", { paths: [require.resolve("@storybook/test-runner/package.json")] })')
+          node "$(dirname "$playwright_package")/cli.js" install --with-deps chromium
 
       - name: Download Storybook build
         uses: actions/download-artifact@v8

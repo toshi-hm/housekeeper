@@ -79,6 +79,8 @@
   "sortLabel": "Sort",
   "sortName": "By name",
   "sortPriority": "By quantity",
+  "statusPlanned": "Planned",
+  "statusPurchased": "Purchased",
   "templateAddRow": "Add item",
   "templateAllExisting": "All items are already on the list",
   "templateApplied": "Added {{added}} item(s) ({{skipped}} skipped as duplicates)",

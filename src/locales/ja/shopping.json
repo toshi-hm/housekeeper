@@ -75,6 +75,8 @@
   "sortLabel": "並び替え",
   "sortName": "名前順",
   "sortPriority": "数量が多い順",
+  "statusPlanned": "購入予定",
+  "statusPurchased": "購入済み",
   "templateAddRow": "アイテムを追加",
   "templateAllExisting": "すべて既にリストにあります",
   "templateApplied": "{{added}}件を追加しました（{{skipped}}件は既存のためスキップ）",
