@@ -464,7 +464,7 @@ const NotificationSettingsForm = ({ prefs }: NotificationSettingsFormProps) => {
         <div className="flex items-center justify-between">
           <span className="font-medium">{t("warrantyEnabled")}</span>
           <Button
-            aria-label={t("warrantyEnabled")}
+            aria-label={`${(prefs?.warranty_enabled ?? true) ? t("common:enabled") : t("common:disabled")} ${t("warrantyEnabled")}`}
             aria-pressed={prefs?.warranty_enabled ?? true}
             disabled={updatePrefs.isPending}
             variant={(prefs?.warranty_enabled ?? true) ? "default" : "outline"}

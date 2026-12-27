@@ -59,14 +59,14 @@ jobs:
 
       # VRT差分（意図しない見た目変更 or 意図的な変更のベースライン未更新）
       # が発生した場合、diff/actual画像をjest-image-snapshotがカレント
-      # ディレクトリ直下に書き出すので、レビュー用にアーティファクトとして
+      # .storybook/__image_snapshots__/__diff_output__/ に書き出すので、レビュー用にアーティファクトとして
       # 保存する（#807）。ベースライン更新方法は docs/specs/storybook.md 参照。
       - name: Upload visual regression diffs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: vrt-diffs
-          path: |
-            **/__diff_output__/**
+          path: .storybook/__image_snapshots__/__diff_output__/*-diff.png
+          include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore

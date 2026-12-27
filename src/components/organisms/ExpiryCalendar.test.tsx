@@ -14,6 +14,8 @@ import { ExpiryCalendar } from "./ExpiryCalendar";
 // にのみ再現し、このファイル単体では再現しない）。年月ピッカーのボタン名は
 // 実行順序に依存させず、実際のi18nインスタンス経由で解決する。
 const selectYearMonthLabel = i18n.t("selectYearMonth", { ns: "calendar" });
+const monthPickerName = () =>
+  `${new Date(2026, 4, 1).toLocaleDateString(i18n.language, { year: "numeric", month: "long" })} ${selectYearMonthLabel}`;
 
 const categories: Category[] = [
   {
@@ -149,7 +151,11 @@ describe("ExpiryCalendar", () => {
         <ExpiryCalendar items={[item]} categories={categories} labels={labels} />,
       );
 
-      fireEvent.click(getByRole("button", { name: selectYearMonthLabel }));
+      fireEvent.click(
+        getByRole("button", {
+          name: monthPickerName(),
+        }),
+      );
 
       const dialog = container.querySelector('[role="dialog"]');
       expect(dialog).not.toBeNull();
@@ -162,7 +168,11 @@ describe("ExpiryCalendar", () => {
         <ExpiryCalendar items={[item]} categories={categories} labels={labels} />,
       );
 
-      fireEvent.click(getByRole("button", { name: selectYearMonthLabel }));
+      fireEvent.click(
+        getByRole("button", {
+          name: monthPickerName(),
+        }),
+      );
       expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
       fireEvent.keyDown(document, { key: "Escape" });
@@ -176,7 +186,11 @@ describe("ExpiryCalendar", () => {
         <ExpiryCalendar items={[item]} categories={categories} labels={labels} />,
       );
 
-      fireEvent.click(getByRole("button", { name: selectYearMonthLabel }));
+      fireEvent.click(
+        getByRole("button", {
+          name: monthPickerName(),
+        }),
+      );
 
       const dialog = container.querySelector('[role="dialog"]');
       expect(dialog?.contains(document.activeElement)).toBe(true);
@@ -188,7 +202,9 @@ describe("ExpiryCalendar", () => {
         <ExpiryCalendar items={[item]} categories={categories} labels={labels} />,
       );
 
-      const trigger = getByRole("button", { name: selectYearMonthLabel });
+      const trigger = getByRole("button", {
+        name: monthPickerName(),
+      });
       trigger.focus();
       fireEvent.click(trigger);
 

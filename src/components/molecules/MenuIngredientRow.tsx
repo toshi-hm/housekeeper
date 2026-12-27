@@ -205,7 +205,15 @@ export const MenuIngredientRow = ({
           <button
             type="button"
             onClick={onOpenLinkPicker}
-            aria-label={t("changeLink", { name: ingredient.name })}
+            aria-label={[
+              isLinkedItemMissing
+                ? t("linkedItemMissing")
+                : t("linkedItem", { name: linkedItem?.name ?? "—" }),
+              status ? t(STOCK_STATUS_KEY[status]) : null,
+              t("changeLink", { name: ingredient.name }),
+            ]
+              .filter(Boolean)
+              .join(" ")}
             className="mt-0.5 inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           >
             <Link2 className="h-3 w-3" aria-hidden="true" />

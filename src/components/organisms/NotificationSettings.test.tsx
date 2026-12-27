@@ -97,7 +97,11 @@ describe("NotificationSettings", () => {
 
   it("can disable warranty notifications independently of channels", async () => {
     const { getByRole } = render(<NotificationSettings />, { wrapper });
-    fireEvent.click(getByRole("button", { name: i18n.t("notifications:warrantyEnabled") }));
+    fireEvent.click(
+      getByRole("button", {
+        name: `${i18n.t("common:enabled")} ${i18n.t("notifications:warrantyEnabled")}`,
+      }),
+    );
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ warranty_enabled: false }));
   });
 

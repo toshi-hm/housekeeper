@@ -107,7 +107,6 @@ export const ItemListRow = ({
       <div
         role="checkbox"
         aria-checked={isSelected}
-        aria-label={item.name}
         tabIndex={0}
         onClick={() => onToggleSelect?.(item)}
         onKeyDown={(e) => {
@@ -150,12 +149,7 @@ export const ItemListRow = ({
           : undefined
       }
     >
-      <Link
-        to="/items/$itemId"
-        params={{ itemId: item.id }}
-        aria-label={item.name}
-        className="block"
-      >
+      <Link to="/items/$itemId" params={{ itemId: item.id }} className="block">
         {rowInner}
       </Link>
     </SwipeableRow>
