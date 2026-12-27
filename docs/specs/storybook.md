@@ -102,7 +102,13 @@ Originating issue: [#497](https://github.com/toshi-hm/housekeeper/issues/497)。
   1. `bun run build-storybook`
   2. ビルド成果物（`storybook-static/`）を静的サーバで配信（例: `npx serve storybook-static -l 6006`）
   3. `bun run test-storybook -- --ci --url http://127.0.0.1:6006`
-- CIでは`bunx playwright install --with-deps chromium`でブラウザを取得してから同じ手順を実行する。
+- CIでは `.github/workflows/_a11y.yml` で `@storybook/test-runner` が解決する Playwright の
+  CLIからChromiumを取得してから同じ手順を実行する。ローカルでも同じバージョンを
+  インストールする場合（OS依存ライブラリは別途用意）:
+  ```bash
+  playwright_package=$(node -p 'require.resolve("playwright/package.json", { paths: [require.resolve("@storybook/test-runner/package.json")] })')
+  node "$(dirname "$playwright_package")/cli.js" install chromium
+  ```
 
 ### 段階導入方針（baseline）
 
@@ -170,8 +176,8 @@ Originating issue: [#807](https://github.com/toshi-hm/housekeeper/issues/807)。
 - このサンドボックス環境ではPlaywrightのブラウザキャッシュと`@storybook/test-runner`が
   要求するバージョンにずれがあり、baseline生成時のみローカルの
   `executablePath`上書き（一時的なeject configで対応、コミットには含めない）が必要
-  だった。GitHub Actions上の実CIでは`bunx playwright install --with-deps chromium`で
-  毎回バージョンが揃うため、この問題は発生しない想定（既存のa11yチェックと同じCI
-  ステップを共有しているため）。
+  だった。GitHub Actions上の実CIではtest-runner自身が解決するPlaywrightのCLIを用いる。
+  E2E向けPlaywrightとバージョンが異なっても、test-runnerが必要とするChromiumが
+  インストールされる（既存のa11yチェックと同じCIステップを共有）。
 - スクリーンショットは各Storyの初期表示状態のみを対象とする（`play`関数によるインタ
   ラクション後の状態や、ホバー/フォーカス状態のスクリーンショットは対象外）。

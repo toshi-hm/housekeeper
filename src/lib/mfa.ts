@@ -21,8 +21,8 @@ export interface MfaFactorSummary {
 }
 
 export interface AuthenticatorAssuranceLevel {
-  currentLevel: "aal1" | "aal2" | null;
-  nextLevel: "aal1" | "aal2" | null;
+  currentLevel: string | null;
+  nextLevel: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -48,6 +48,10 @@ export const isMfaChallengeRequired = (
   aal: AuthenticatorAssuranceLevel | null | undefined,
 ): boolean => {
   if (!aal) return true;
+  // 新しいSDKは将来追加されるAALも文字列で返し得る。未知の値は認証済みとみなさない。
+  const isKnownLevel = (level: string | null) =>
+    level === null || level === "aal1" || level === "aal2";
+  if (!isKnownLevel(aal.currentLevel) || !isKnownLevel(aal.nextLevel)) return true;
   return aal.nextLevel === "aal2" && aal.nextLevel !== aal.currentLevel;
 };
 

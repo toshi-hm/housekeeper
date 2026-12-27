@@ -684,7 +684,7 @@ describe("DashboardPage", () => {
     const user = userEvent.setup();
     const { getByPlaceholderText, getByRole, getAllByText } = await renderPage();
     await user.click(getByRole("button", { name: i18n.t("bulkSelect", { ns: "items" }) }));
-    await user.click(getByRole("checkbox", { name: "牛乳" }));
+    await user.click(getByRole("checkbox", { name: /牛乳/ }));
     expect(
       getAllByText(i18n.t("bulkSelectedCount", { ns: "items", count: 1 })).length,
     ).toBeGreaterThan(0);

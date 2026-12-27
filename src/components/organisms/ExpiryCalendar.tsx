@@ -133,7 +133,7 @@ export const ExpiryCalendar = ({ items, categories, warningDays, labels }: Expir
         <button
           className="rounded px-2 py-2 text-sm font-semibold hover:bg-muted"
           onClick={openPicker}
-          aria-label={t("selectYearMonth")}
+          aria-label={`${new Date(year, month, 1).toLocaleDateString(i18n.language, { year: "numeric", month: "long" })} ${t("selectYearMonth")}`}
         >
           {new Date(year, month, 1).toLocaleDateString(i18n.language, {
             year: "numeric",

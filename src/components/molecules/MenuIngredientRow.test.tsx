@@ -83,7 +83,13 @@ describe("MenuIngredientRow", () => {
     );
     expect(getByText(i18n.t("menu:linkedItemMissing"))).toBeDefined();
     expect(queryByText(i18n.t("menu:linkedItem", { name: "—" }))).toBeNull();
-    fireEvent.click(getByRole("button", { name: i18n.t("menu:changeLink", { name: "鮭" }) }));
+    fireEvent.click(
+      getByRole("button", {
+        name: (name) =>
+          name.startsWith(i18n.t("menu:linkedItemMissing")) &&
+          name.includes(i18n.t("menu:changeLink", { name: "鮭" })),
+      }),
+    );
     expect(onOpenLinkPicker).toHaveBeenCalledTimes(1);
     await expectNoA11yViolations(container);
   });
@@ -198,7 +204,13 @@ describe("MenuIngredientRow", () => {
       />,
       { wrapper },
     );
-    fireEvent.click(getByRole("button", { name: i18n.t("menu:changeLink", { name: "鮭" }) }));
+    fireEvent.click(
+      getByRole("button", {
+        name: (name) =>
+          name.startsWith(i18n.t("menu:linkedItem", { name: salmonItem.name })) &&
+          name.includes(i18n.t("menu:changeLink", { name: "鮭" })),
+      }),
+    );
     expect(onOpenLinkPicker).toHaveBeenCalledTimes(1);
   });
 
