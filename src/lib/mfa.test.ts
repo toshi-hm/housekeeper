@@ -107,6 +107,11 @@ describe("isMfaChallengeRequired", () => {
     expect(isMfaChallengeRequired({ currentLevel: "aal1", nextLevel: "aal1" })).toBe(false);
   });
 
+  test("SDKが未知のAALを返した場合は安全側でチャレンジを要求する", () => {
+    expect(isMfaChallengeRequired({ currentLevel: "aal1", nextLevel: "aal3" })).toBe(true);
+    expect(isMfaChallengeRequired({ currentLevel: "aal3", nextLevel: "aal1" })).toBe(true);
+  });
+
   test("nullが渡された場合は安全側に倒してtrue", () => {
     expect(isMfaChallengeRequired(null)).toBe(true);
   });
