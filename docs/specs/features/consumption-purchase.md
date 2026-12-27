@@ -119,8 +119,8 @@ end $$;
 
 理由プリセットの表示ラベルは CLAUDE.md の Key Map 規約に従い、
 `ConsumeReason`（`"cooking" | "expired" | "gift" | "other"`）→ i18n キーの
-`as const satisfies Record<...>` マップ経由で参照する（i18next-parser は動的キーを
-抽出できないため、対応する `items.json` のキーは手動管理）。
+`as const satisfies Record<...>` マップ経由で参照する（静的抽出が動的キーをすべて解決できるとは限らないため、
+対応する `items.json` のキーを確認する）。
 
 ## エクスポート（#66 / #358 / #381）
 

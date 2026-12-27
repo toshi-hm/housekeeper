@@ -726,7 +726,7 @@ export const purchaseShoppingItem = async ({
 
 /**
  * 購入確定（在庫に追加）失敗時のトーストメッセージ。CLAUDE.md「i18n キーの動的参照ルール」に
- * 従い Key Map 経由で参照する（i18next-parser は抽出できないため locales 側は手動管理）。
+ * 従い Key Map 経由で参照する（静的抽出で未検出のキーは locales 側で手動管理）。
  */
 const SAVE_ERROR_MESSAGE_KEY = {
   network: "networkError",

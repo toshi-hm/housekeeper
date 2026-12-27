@@ -56,7 +56,7 @@ import { type Item, itemSchema } from "@/types/item"; // 値と混在する場�
 ## 動的 i18n キーは Key Map 経由
 
 ```ts
-// NG（i18next-parser が抽出できず、型安全でもない）
+// NG（静的抽出がすべての値を解決できず、型安全でもない）
 t(`expiry.status.${status}`);
 
 // OK
@@ -70,7 +70,7 @@ const statusLabelKey = {
 t(statusLabelKey[status]);
 ```
 
-Key Map 経由のキーは i18next-parser に消されないよう手動管理（`keepRemoved: true` 前提）。
+Key Map 経由のキーも翻訳を確認し、未検出のキーは手動管理（i18next-cli の `removeUnusedKeys: false` 前提）。
 
 ## エラーハンドリング（Supabase + TanStack Query）
 

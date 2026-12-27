@@ -32,8 +32,8 @@ type MutationErrorKind = "offline" | "schemaMismatch" | "unknown";
 
 /**
  * ミューテーション失敗時のトーストメッセージ。CLAUDE.md「i18n キーの動的参照ルール」に
- * 従い、テンプレートリテラル連結ではなく Key Map 経由で参照する（i18next-parser は
- * このキーを抽出できないため、locales 側は手動管理）。
+ * 従い、テンプレートリテラル連結ではなく Key Map 経由で参照する（静的抽出で解決できないキーも
+ * あり得るため、locales 側を確認する）。
  */
 const MUTATION_ERROR_MESSAGE_KEY = {
   offline: "common:offlineError",
