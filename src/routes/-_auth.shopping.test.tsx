@@ -261,6 +261,25 @@ describe("ShoppingPage - クエリのエラー状態表示 (#1094)", () => {
     cleanup();
   });
 
+  it("通常モードのタブは日本語・英語とも翻訳された名前で表示する", async () => {
+    localStorage.removeItem("shopping.mode");
+    const originalLanguage = i18n.language;
+    try {
+      await i18n.changeLanguage("ja");
+      const view = renderPage();
+      expect(view.getByRole("tab", { name: "購入予定" })).toBeDefined();
+      expect(view.getByRole("tab", { name: "購入済み" })).toBeDefined();
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+      expect(view.getByRole("tab", { name: "Planned" })).toBeDefined();
+      expect(view.getByRole("tab", { name: "Purchased" })).toBeDefined();
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(originalLanguage);
+    }
+  });
+
   it("通常モードで買い物リストの取得に失敗した場合、空リストではなくエラーカードを表示する", () => {
     localStorage.removeItem("shopping.mode");
     shoppingListSpy.mockReturnValue({
