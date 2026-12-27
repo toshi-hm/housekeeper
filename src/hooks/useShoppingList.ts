@@ -2,7 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { createLot, LOTS_KEY, reviveSoftDeletedItem, syncItemAggregate } from "@/hooks/useItemLots";
-import { normalizeCreateValues, normalizeUpdateValues } from "@/hooks/useItems";
+import {
+  normalizeCreateValues,
+  normalizeUpdateValues,
+  saveEnteredWarranty,
+} from "@/hooks/useItems";
 import { PURCHASE_HISTORY_KEY } from "@/hooks/usePurchaseHistory";
 import { barcodeVariants } from "@/lib/barcode";
 import { purchaseItemIdFor, purchaseLotIdFor } from "@/lib/deterministicId";
@@ -614,6 +618,7 @@ export const purchaseShoppingItem = async ({
         reservedItemId,
         lotValuesFromForm(itemValues),
       );
+      if (!applyMergeFields) await saveEnteredWarranty(linkedActiveItem.id, itemValues);
       await syncItemAggregate(linkedActiveItem.id);
       await markShoppingItemPurchased(shoppingItemId, linkedActiveItem.id);
       // 既存アイテムへのスタック。呼び出し側が画像アップロードで既存画像を
@@ -632,7 +637,8 @@ export const purchaseShoppingItem = async ({
     if (linkedDeletedItem && linkedDeletedItem.deletion_reason !== "expired_waste") {
       // このパスはフォームがプリフィルされない（#879セルフレビュー、
       // PurchaseInput.applyMergeFields のコメント参照）ため、items 側の
-      // フィールドは復活(deleted_at解除)のみで、フォーム入力は反映しない。
+      // フィールドは復活(deleted_at解除)のみで、フォーム入力は反映しない
+      // （入力された保証期限だけは保存する。バーコード一致の経路も同じ、#1502）。
       const revivedLinked = await reviveSoftDeletedItem(linkedDeletedItem.id);
       await reserveAndCreateLot(
         shoppingItemId,
@@ -641,6 +647,7 @@ export const purchaseShoppingItem = async ({
         reservedItemId,
         lotValuesFromForm(itemValues),
       );
+      await saveEnteredWarranty(linkedDeletedItem.id, itemValues);
       await syncItemAggregate(linkedDeletedItem.id);
       await markShoppingItemPurchased(shoppingItemId, revivedLinked.id);
       // 既存アイテムの復活。呼び出し側が画像アップロードで既存画像を
@@ -674,6 +681,7 @@ export const purchaseShoppingItem = async ({
         reservedItemId,
         lotValuesFromForm(itemValues),
       );
+      await saveEnteredWarranty(activeItem.id, itemValues);
       await syncItemAggregate(activeItem.id);
       await markShoppingItemPurchased(shoppingItemId, activeItem.id);
       // 既存アイテムへのスタック。呼び出し側が画像アップロードで既存画像を
@@ -688,6 +696,8 @@ export const purchaseShoppingItem = async ({
       .in("barcode", barcodeVariants(itemValues.barcode))
       .not("deleted_at", "is", null)
       .or("deletion_reason.is.null,deletion_reason.neq.expired_waste")
+      // 新規登録（findRevivableItemByBarcode）と同じアイテムを選ぶ
+      .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (deletedItemError) throw deletedItemError;
@@ -704,6 +714,7 @@ export const purchaseShoppingItem = async ({
         reservedItemId,
         lotValuesFromForm(itemValues),
       );
+      await saveEnteredWarranty(deletedItem.id, itemValues);
       await syncItemAggregate(deletedItem.id);
       await markShoppingItemPurchased(shoppingItemId, revived.id);
       return { ...(revived as Item), _revived: true };

@@ -93,7 +93,7 @@ const fetchAllLotsForSpending = async (): Promise<SpendingLotRow[]> => {
 };
 
 /** 月次支出トレンド（#633）。単価または購入日未設定のロットは集計から除外される。 */
-export const useMonthlySpending = (months = 6) => {
+export const useMonthlySpending = (months = 6, options?: { enabled?: boolean }) => {
   const {
     data: lots = [],
     isLoading,
@@ -103,6 +103,7 @@ export const useMonthlySpending = (months = 6) => {
     queryKey: [...LOTS_KEY, "spending-all"],
     queryFn: fetchAllLotsForSpending,
     staleTime: 30_000,
+    enabled: options?.enabled,
   });
   return { data: computeMonthlySpending(lots, months), isLoading, isError, refetch };
 };
@@ -125,7 +126,7 @@ export const useBudgetStatus = () => {
     isLoading: spendingLoading,
     isError: spendingError,
     refetch: refetchSpending,
-  } = useMonthlySpending(1);
+  } = useMonthlySpending(1, { enabled: !!settings?.monthly_budget });
   const currentSpend = monthlySpending[0]?.total ?? 0;
   const status: BudgetStatus | null = computeBudgetStatus(currentSpend, settings?.monthly_budget);
   return {

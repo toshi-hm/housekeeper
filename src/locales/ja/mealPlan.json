@@ -7,6 +7,7 @@
   "emptySlot": "タップして献立を割り当て",
   "execute": "実行",
   "executeAnyway": "不足分を除いて実行",
+  "alreadyExecuted": "この献立はすでに実行済みです。在庫は減らしていません",
   "executedAt": "実行済み",
   "executedGuardMessage": "この枠はすでに実行済みで、在庫の消費実績（消費記録）に反映されています。ここで解除・変更しても消費実績は取り消されず、実行記録だけが失われます。",
   "executedGuardTitle": "実行済みの枠を変更しますか？",

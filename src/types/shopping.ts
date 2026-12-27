@@ -36,6 +36,11 @@ export interface PurchaseInput {
    * ——反映すると、ユーザーに見せていない既存値を空欄で上書きしてしまう。
    */
   applyMergeFields?: boolean;
+  /**
+   * 統合先アイテムに設定するタグ一式。購入の確定後に呼び出し側が保存する。オフラインの
+   * 送信待ちにも残すため、ここに含める（#1503）。
+   */
+  tagIds?: string[];
 }
 
 /** 「購入済みをクリア」時に shopping_list_archive へ保存される購入履歴行 (#365) */

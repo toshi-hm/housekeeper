@@ -413,6 +413,38 @@ describe("SettingsPage - default unit", () => {
     expect(select.value).toBe("本");
   });
 
+  it("offers custom units, and keeps showing a default unit that was deleted (#1506)", () => {
+    const unitsSpy = spyOn(useCustomUnitsModule, "useCustomUnits").mockReturnValue({
+      data: [{ id: "u1", user_id: "user-1", name: "缶", created_at: "" }],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useCustomUnitsModule.useCustomUnits>);
+    settingsSpy.mockReturnValue({
+      data: { expiry_warning_days: 3, language: "ja", default_unit: "パック" },
+      isLoading: false,
+    } as ReturnType<typeof useUserSettingsModule.useUserSettings>);
+    const { stub } = makeToastStub();
+    const { getAllByRole } = render(<SettingsPage />, { wrapper: Wrapper(stub) });
+
+    const select = findDefaultUnitSelect(getAllByRole("combobox"));
+    expect(Array.from(select.options, (option) => option.value)).toContain("缶");
+    expect(select.value).toBe("パック");
+    unitsSpy.mockRestore();
+  });
+
+  it("leaves the failure toast to the mutation, so it is not shown twice (#1507)", async () => {
+    updateSpy.mockReturnValue({
+      mutateAsync: mock(() => Promise.reject(new Error("failed"))),
+      isPending: false,
+    } as unknown as ReturnType<typeof useUserSettingsModule.useUpdateUserSettings>);
+    const { stub, toastFn } = makeToastStub();
+    const { getAllByRole } = render(<SettingsPage />, { wrapper: Wrapper(stub) });
+
+    fireEvent.change(findDefaultUnitSelect(getAllByRole("combobox")), { target: { value: "kg" } });
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(toastFn).not.toHaveBeenCalled();
+  });
+
   it("saves the newly selected default unit", async () => {
     const mutateAsync = mock(async () => {});
     updateSpy.mockReturnValue({

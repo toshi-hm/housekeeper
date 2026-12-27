@@ -1,5 +1,3 @@
-import "@/lib/i18n";
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
@@ -12,6 +10,8 @@ import * as useMasterDataModule from "@/hooks/useMasterData";
 import * as useShoppingListModule from "@/hooks/useShoppingList";
 import * as useTagsModule from "@/hooks/useTags";
 import * as useUserSettingsModule from "@/hooks/useUserSettings";
+import { parseLocalDate } from "@/lib/dateUtils";
+import i18n from "@/lib/i18n";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 
 // Import routerContext via relative path (not in public package exports) to provide
@@ -225,6 +225,51 @@ describe("ItemDetailPage — ロット/履歴の取得エラー表示 (#1231)", 
   afterEach(() => {
     spies.forEach((s) => s.mockRestore());
     cleanup();
+  });
+
+  const expired = parseLocalDate("2026-01-05").toLocaleDateString(i18n.language);
+  const withItem = (overrides: object) =>
+    spies.push(
+      spyOn(useItemsModule, "useItem").mockReturnValue({
+        data: { ...item, ...overrides },
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useItemsModule.useItem>),
+    );
+
+  it.each(["info", "lots"] as const)(
+    "日用品には、食料品のときに入れた期限を表示しない: %s (#1505)",
+    (tab) => {
+      const lot = {
+        id: "l1",
+        item_id: "item-1",
+        units: 1,
+        opened_remaining: null,
+        purchase_date: null,
+        frozen_at: null,
+        expiry_date: "2026-01-05",
+      };
+      setup(tab, { lots: { data: [lot] } });
+      withItem({ expiry_date: "2026-01-05", item_type: "food" });
+      const food = renderPage();
+      expect(food.container.textContent).toContain(expired);
+      expect(food.container.textContent).toContain(i18n.t("items:expiryStatus.expired"));
+      food.unmount();
+
+      withItem({ expiry_date: "2026-01-05", item_type: "daily_goods" });
+      const dailyGoods = renderPage();
+      expect(dailyGoods.container.textContent).not.toContain(expired);
+      expect(dailyGoods.container.textContent).not.toContain(i18n.t("items:expiryStatus.expired"));
+    },
+  );
+
+  it("メモの改行を残して表示する (#1510)", () => {
+    setup("info", {});
+    withItem({ notes: "1 行目\n2 行目" });
+    const { getByText } = renderPage();
+    const notes = getByText(/1 行目/);
+    expect(notes.textContent).toBe("1 行目\n2 行目");
+    expect(notes.className).toContain("whitespace-pre-line");
   });
 
   it("使い切ったロットは後ろに並べ、番号を保ち、期限を警告色にしない (#1469)", () => {

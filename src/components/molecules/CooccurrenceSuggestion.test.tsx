@@ -47,4 +47,14 @@ describe("CooccurrenceSuggestion", () => {
     fireEvent.click(getByRole("button", { name: i18n.t("common:close") }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  it("disables the chips while an item is being added (#1504)", () => {
+    const onAdd = mock(() => {});
+    const { getByRole } = render(
+      <CooccurrenceSuggestion suggestions={["パン"]} isAdding onAdd={onAdd} onDismiss={() => {}} />,
+      { wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: /パン/ }));
+    expect(onAdd).not.toHaveBeenCalled();
+  });
 });

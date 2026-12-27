@@ -879,7 +879,11 @@ describe("useOfflineActionQueue", () => {
       });
 
       expect(afterPurchaseReplayed).toHaveBeenCalledTimes(1);
-      expect(afterPurchaseReplayed).toHaveBeenCalledWith({ id: "created-item" }, queuedId);
+      expect(afterPurchaseReplayed).toHaveBeenCalledWith(
+        { id: "created-item" },
+        queuedId,
+        purchaseInput("s1"),
+      );
     });
 
     test("afterPurchaseReplayedが失敗しても、購入確定自体のリプレイ成功・キューからの除去は取り消されない", async () => {

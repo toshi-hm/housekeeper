@@ -47,7 +47,11 @@ export interface UseOfflineActionQueueOptions<TPurchaseResult, TAddAlertResult> 
    * （`_auth.shopping.tsx`）はここで `takePendingPurchaseImage` を使って画像を取り出し、
    * アップロードする。失敗しても購入確定自体のリプレイ成功は取り消さない。
    */
-  afterPurchaseReplayed?: (result: TPurchaseResult, actionId: string) => Promise<void> | void;
+  afterPurchaseReplayed?: (
+    result: TPurchaseResult,
+    actionId: string,
+    input: PurchaseInput,
+  ) => Promise<void> | void;
 }
 
 export interface UseOfflineActionQueueResult<TPurchaseResult, TAddAlertResult> {
@@ -207,7 +211,7 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
             // #1020: 画像アップロード等の後処理失敗は、購入確定自体のリプレイ成功を
             // 取り消さない（キューへ戻さない）。エラー通知は呼び出し元に委ねる。
             try {
-              await optionsRef.current.afterPurchaseReplayed?.(result, action.id);
+              await optionsRef.current.afterPurchaseReplayed?.(result, action.id, action.payload);
             } catch {
               // 後処理側で握り潰されなかった想定外の失敗も、ここで無視して継続する。
             }

@@ -12,6 +12,7 @@ import {
   Search,
   ShoppingCart,
   SlidersHorizontal,
+  Wallet,
   X,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -54,7 +55,7 @@ import {
 import { useCategories, useStorageLocations } from "@/hooks/useMasterData";
 import { useRecipeSuggestions } from "@/hooks/useRecipeSuggestions";
 import { useUpsertShoppingItem } from "@/hooks/useShoppingList";
-import { useForecastAlerts } from "@/hooks/useStats";
+import { useBudgetStatus, useForecastAlerts } from "@/hooks/useStats";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import { useViewMode } from "@/hooks/useViewMode";
@@ -190,7 +191,8 @@ export const DashboardPage = () => {
   const warningDays = userSettings?.expiry_warning_days;
   useAutoArchiveExpiredItems(userSettings?.auto_archive_after_days);
   const consumeItem = useConsumeItem();
-  const upsertShoppingItem = useUpsertShoppingItem();
+  // 期限の通知は使い切るまで残るため、追加済みのアイテムに押すたび希望数を足さない（#1508）
+  const upsertShoppingItem = useUpsertShoppingItem({ fromAlert: true });
   const { toast } = useToast();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -498,6 +500,10 @@ export const DashboardPage = () => {
   // userSettings 未取得の間（初回ロード中）は誤検知を避けるため出し分けない。
   const showBackupExportReminder = !!userSettings && isBackupExportOverdue(userSettings);
 
+  // 通知センターはチップが 0 件だと中のバナーごと隠れるため、予算の注意・超過もチップにする（#1500）。
+  const { status: budgetStatus } = useBudgetStatus();
+  const budgetAlert = budgetStatus && budgetStatus.tier !== "normal" ? budgetStatus : null;
+
   // 通知センター（#624）のサマリーチップ。0件の種別は含めない。
   const warrantyItems = allItems.filter((item) =>
     isWarrantyDue(item, item.category_id ? categoryById[item.category_id] : null),
@@ -507,6 +513,15 @@ export const DashboardPage = () => {
       key: "warranty",
       icon: <AlertTriangle className="h-4 w-4" />,
       text: t("warrantyAlert", { count: warrantyItems.length }),
+    },
+    budgetAlert !== null && {
+      key: "budget",
+      icon: (
+        <Wallet
+          className={`h-4 w-4 shrink-0 ${budgetAlert.tier === "over" ? "text-destructive" : "text-yellow-600"}`}
+        />
+      ),
+      text: t("stats:budgetBannerMessage", { percent: budgetAlert.percentUsed }),
     },
     urgentCount > 0 && {
       key: "urgent",
