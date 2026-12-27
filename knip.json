@@ -16,7 +16,6 @@
     "npm",
     "eslint-plugin-simple-import-sort",
     "tailwindcss",
-    "i18next-parser",
     "@stryker-mutator/command-runner",
     "changelogen"
   ],

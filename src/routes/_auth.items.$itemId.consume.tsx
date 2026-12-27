@@ -44,7 +44,7 @@ const consumptionErrorKey = {
 
 // Dynamic i18n key lookup for consumption reason chips — see CLAUDE.md's
 // "i18n キーの動的参照ルール" (Key Map instead of template-literal concatenation
-// so i18next-parser's static-literal extraction still covers every key, and
+// to make the set of keys explicit for static extraction, and
 // TS enforces exhaustiveness against ConsumeReason).
 const consumeReasonLabelKey = {
   cooking: "consumeReasonCooking",

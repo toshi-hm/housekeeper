@@ -71,7 +71,7 @@ jobs:
       - name: i18n key check
         if: ${{ inputs.run_code }}
         run: |
-          bunx i18next-parser --config i18next-parser.config.ts
+          bunx i18next-cli extract --ci
           git diff --exit-code src/locales/
 
       - name: Spec drift check (non-blocking)

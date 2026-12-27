@@ -23,7 +23,7 @@ const chatErrorMessageKey = {
 
 // Per-agent copy, keyed off the `ChatAgent` union rather than built by string
 // concatenation, per the i18n dynamic-key rule in CLAUDE.md. These keys are
-// not extractable by i18next-parser, so they are maintained by hand in
+// also checked manually when static extraction cannot resolve them, in
 // src/locales/*/chat.json.
 const AGENTS = ["inventory", "meal"] as const satisfies readonly ChatAgent[];
 
