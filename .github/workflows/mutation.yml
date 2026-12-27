@@ -87,7 +87,7 @@ jobs:
 
       - name: Post or update mutation report comment
         if: always() && inputs.pull_request_number != ''
-        uses: marocchino/sticky-pull-request-comment@v3
+        uses: marocchino/sticky-pull-request-comment@v4.0.2
         with:
           header: mutation-report
           number: ${{ inputs.pull_request_number }}
