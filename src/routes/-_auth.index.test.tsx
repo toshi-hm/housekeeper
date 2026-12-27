@@ -696,4 +696,37 @@ describe("DashboardPage", () => {
       ).toBeGreaterThan(0),
     );
   });
+
+  describe("予算のチップ (#1500)", () => {
+    const chipText = (percent: number) => i18n.t("stats:budgetBannerMessage", { percent });
+    const stubBudget = (percentUsed: number, tier: "normal" | "caution" | "over") =>
+      spyOn(useStatsModule, "useBudgetStatus").mockReturnValue({
+        status: { monthlyBudget: 100, currentSpend: percentUsed, percentUsed, tier },
+        isLoading: false,
+        isError: false,
+        refetch: () => {},
+      });
+
+    it.each([
+      ["caution", 85],
+      ["over", 120],
+    ] as const)("ほかの通知が無くても、%s なら表示する", async (tier, percent) => {
+      const budgetSpy = stubBudget(percent, tier);
+      const { getByText } = await renderPage();
+      expect(getByText(chipText(percent))).toBeTruthy();
+      budgetSpy.mockRestore();
+    });
+
+    it("80% 未満なら表示しない", async () => {
+      const budgetSpy = stubBudget(50, "normal");
+      const { queryByText } = await renderPage();
+      expect(queryByText(chipText(50))).toBeNull();
+      budgetSpy.mockRestore();
+    });
+  });
+
+  it("買い物リストへの一括追加は、追加済みのアイテムの希望数を増やさない経路を使う (#1508)", async () => {
+    await renderPage();
+    expect(upsertShoppingItemSpy.mock.calls).toContainEqual([{ fromAlert: true }]);
+  });
 });

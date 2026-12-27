@@ -142,11 +142,11 @@ create trigger meal_plans_set_updated_at before update on meal_plans
 
 ## API（hook: `src/hooks/useMealPlans.ts`）
 
-| hook                   | 機能                                                                                                                           |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `useMealPlans(range)`  | 向こう 7 日分の `meal_plans` を取得（`planned_date` が範囲内の行 + 該当レシピを join）                                         |
-| `useUpsertMealPlan()`  | 枠へのレシピ割当 / メモ入力 / 割当解除（`planned_date` に対して upsert、`onConflict` は `user_id,planned_date`）               |
-| `useExecuteMealPlan()` | 「実行」操作。内部で既存 `useExecuteRecipe`（`executeRecipe`）を呼び、成功後に `meal_plans.executed_at` を更新する薄いラッパー |
+| hook                   | 機能                                                                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `useMealPlans(range)`  | 向こう 7 日分の `meal_plans` を取得（`planned_date` が範囲内の行 + 該当レシピを join）                                                   |
+| `useUpsertMealPlan()`  | 枠へのレシピ割当 / メモ入力 / 割当解除（`planned_date` に対して upsert、`onConflict` は `user_id,planned_date`）                         |
+| `useExecuteMealPlan()` | 「実行」操作。内部で既存 `useExecuteRecipe`（`executeRecipe`）に消費を任せ、消費の直前に `meal_plans.executed_at` を記録する薄いラッパー |
 
 `useMealPlans` は `recipes` / `recipe_items` を `useRecipes()` から取得したデータと
 クライアント側で join する（`recipe_id` → `RecipeWithItems`）。専用の Postgres join

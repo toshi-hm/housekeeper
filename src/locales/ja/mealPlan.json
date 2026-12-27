@@ -2,6 +2,7 @@
   "addedToShoppingList_other": "{{count}}件を買い物リストに追加しました",
   "addMissingToShoppingList": "不足分を買い物リストに追加",
   "addToShoppingListPartialFailure": "{{succeeded}}件を追加しました（{{failed}}件は失敗）",
+  "alreadyExecuted": "この献立はすでに実行済みです。在庫は減らしていません",
   "assignRecipe": "レシピを選ぶ",
   "changeRecipe": "変更",
   "emptySlot": "タップして献立を割り当て",

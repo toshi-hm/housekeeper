@@ -27,6 +27,15 @@ export const OneSuggestion: Story = {
   },
 };
 
+export const Adding: Story = {
+  args: {
+    suggestions: ["パン", "卵"],
+    isAdding: true,
+    onAdd: () => {},
+    onDismiss: () => {},
+  },
+};
+
 export const Empty: Story = {
   args: {
     suggestions: [],

@@ -1169,6 +1169,26 @@ describe("ItemForm — アイテム種別（食料品 / 日用品）", () => {
     expect(onSubmit.mock.calls[1]?.[0]).toMatchObject({ warranty_until: undefined });
   });
 
+  it("個数を 0 にしたら、開封中の残量を空にして送る (#1501)", async () => {
+    const onSubmit = mock((_: ItemFormValues) => {});
+    const { container } = render(
+      <ItemForm
+        onSubmit={onSubmit}
+        defaultValues={{ name: "牛乳", units: 1, content_amount: 1000, opened_remaining: 300 }}
+      />,
+      { wrapper },
+    );
+    const form = container.querySelector("form")!;
+    fireEvent.submit(form);
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ units: 1, opened_remaining: 300 });
+
+    const units = container.querySelector("#units")!;
+    await userEvent.clear(units);
+    await userEvent.type(units, "0");
+    fireEvent.submit(form);
+    expect(onSubmit.mock.calls[1]?.[0]).toMatchObject({ units: 0, opened_remaining: null });
+  });
+
   it("既存アイテム編集時は defaultValues.item_type が反映される", () => {
     const { getByRole } = render(
       <ItemForm

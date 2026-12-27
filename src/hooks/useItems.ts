@@ -252,7 +252,10 @@ export const normalizeUpdateValues = (values: Partial<ItemFormValues>) => {
  * 既存アイテムへロットだけを追加する経路でも、入力された保証期限は保存する (#1465)。
  * 未入力なら既存の値を残す。
  */
-const saveEnteredWarranty = async (itemId: string, values: ItemFormValues): Promise<void> => {
+export const saveEnteredWarranty = async (
+  itemId: string,
+  values: ItemFormValues,
+): Promise<void> => {
   if (!values.warranty_until) return;
   const { error } = await supabase
     .from("items")

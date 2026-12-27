@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 interface CooccurrenceSuggestionProps {
   /** 一緒に買われることが多い商品名（頻度順、最大2件想定）。空配列なら何も描画しない。 */
   suggestions: string[];
+  /** 追加中。続けて押して同じ商品を二重に足さないよう、チップを押せなくする（#1504）。 */
+  isAdding?: boolean;
   onAdd: (name: string) => void;
   onDismiss: () => void;
 }
@@ -17,6 +19,7 @@ interface CooccurrenceSuggestionProps {
  */
 export const CooccurrenceSuggestion = ({
   suggestions,
+  isAdding = false,
   onAdd,
   onDismiss,
 }: CooccurrenceSuggestionProps) => {
@@ -31,7 +34,14 @@ export const CooccurrenceSuggestion = ({
     >
       <span className="text-muted-foreground">{t("cooccurrenceSuggestionLabel")}</span>
       {suggestions.map((name) => (
-        <Button key={name} type="button" variant="outline" size="sm" onClick={() => onAdd(name)}>
+        <Button
+          key={name}
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isAdding}
+          onClick={() => onAdd(name)}
+        >
           <Plus className="mr-2 h-3.5 w-3.5" />
           {name}
         </Button>

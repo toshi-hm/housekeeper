@@ -554,6 +554,9 @@ export const ItemForm = ({
     onSubmit({
       ...values,
       units: parsedUnits,
+      // 0 個なら開封中の点も無い。残量を残すと DB の制約（item_lots_opened_requires_unit）に
+      // 反して保存できない（#1501）。
+      opened_remaining: parsedUnits === 0 ? null : values.opened_remaining,
       content_amount: parsedContentAmount,
       storage_location_id: effectiveStorageLocationId,
       barcode: values.barcode || undefined,

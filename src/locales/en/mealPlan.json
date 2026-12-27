@@ -3,6 +3,7 @@
   "addedToShoppingList_other": "Added {{count}} items to the shopping list",
   "addMissingToShoppingList": "Add missing items to shopping list",
   "addToShoppingListPartialFailure": "Added {{succeeded}}, {{failed}} failed",
+  "alreadyExecuted": "This meal was already executed. No stock was consumed",
   "assignRecipe": "Choose a recipe",
   "changeRecipe": "Change",
   "emptySlot": "Tap to plan a meal",

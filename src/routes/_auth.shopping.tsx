@@ -84,7 +84,7 @@ import {
   type ItemFormValues,
   targetsExistingItem,
 } from "@/types/item";
-import type { ShoppingItem, ShoppingTemplateWithItems } from "@/types/shopping";
+import type { PurchaseInput, ShoppingItem, ShoppingTemplateWithItems } from "@/types/shopping";
 
 import { PurchaseDialog } from "../components/molecules/PurchaseDialog";
 
@@ -230,6 +230,20 @@ export const ShoppingPage = () => {
   // 「カートに入れた」軽量チェックオフ（#983）。端末内 localStorage のみで管理し、
   // 購入確定・削除されたアイテムのチェック状態は下の handlePurchase / handleDelete で消す。
   const cartCheckOff = useCartCheckOff();
+  // 既存アイテムへ統合した場合のみ、ダイアログで編集されたタグを反映する。
+  // タグの保存失敗で購入自体を失敗扱いにしないよう、警告トーストに留める。
+  const saveMergedTags = async (itemId: string, input: PurchaseInput) => {
+    if (!input.applyMergeFields || !input.tagIds) return;
+    try {
+      await setItemTags(itemId, input.tagIds);
+      await qc.invalidateQueries({ queryKey: ITEM_TAGS_KEY });
+    } catch (err) {
+      toast(
+        err instanceof OfflineError ? t("common:offlineError") : t("common:unknownError"),
+        err instanceof OfflineError ? "error" : "warning",
+      );
+    }
+  };
   // 買い物中モードのオフライン耐性強化（#981）。「購入確定」「アラートから買い物リストへ
   // 追加」の2アクションだけをオフライン対応でラップする（docs/specs/features/pwa.md の
   // 「編集系はオフライン時にエラー表示で抑止」という既存方針に対する、この画面だけの例外）。
@@ -245,7 +259,8 @@ export const ShoppingPage = () => {
     // #1020: キューに積まれた購入確定が再接続後にリプレイ成功した直後、保存しておいた
     // 画像（あれば）を取り出してアップロードする。handlePurchase 内のオンライン即時
     // 購入時の画像アップロード（#453）と同じガード・エラーハンドリングを踏襲する。
-    afterPurchaseReplayed: async (result, actionId) => {
+    afterPurchaseReplayed: async (result, actionId, input) => {
+      await saveMergedTags(result.id, input);
       const file = await takePendingPurchaseImage(actionId);
       if (!file || targetsExistingItem(result)) return;
       try {
@@ -306,12 +321,16 @@ export const ShoppingPage = () => {
   // handleAdd と同様、失敗時は状態を変更せずチップを残してリトライできるようにする
   // （エラートーストは useUpsertShoppingItem.onError が表示する）。
   const handleAddSuggested = async (name: string) => {
+    if (isAddingRef.current) return;
+    isAddingRef.current = true;
     try {
       await upsert.mutateAsync({ name, note: null });
       toast(t("addSuccess"), "success");
       setCooccurrenceFor(null);
     } catch {
       // Error toast is handled by useUpsertShoppingItem.onError
+    } finally {
+      isAddingRef.current = false;
     }
   };
 
@@ -391,7 +410,7 @@ export const ShoppingPage = () => {
   ) => {
     if (!pendingPurchaseId) return;
     const id = pendingPurchaseId;
-    const purchaseInput = { shoppingItemId: id, itemValues: values, applyMergeFields };
+    const purchaseInput = { shoppingItemId: id, itemValues: values, applyMergeFields, tagIds };
     // #1020: キューへ積む場合、ダイアログで選択・撮影されたローカル画像（あれば）は
     // 一緒にIndexedDBへ保存してリプレイ後にアップロードする。バーコード提案画像等の
     // 外部URLはオフラインでは取得できないため対象外（下のトースト分岐で明示的に警告する）。
@@ -425,19 +444,7 @@ export const ShoppingPage = () => {
       }
       const newItem = outcome.result;
 
-      // 既存アイテムへ統合した場合のみ、ダイアログで編集されたタグを反映する。
-      // タグの保存失敗で購入自体を失敗扱いにしないよう、警告トーストに留める。
-      if (applyMergeFields && tagIds) {
-        try {
-          await setItemTags(newItem.id, tagIds);
-          await qc.invalidateQueries({ queryKey: ITEM_TAGS_KEY });
-        } catch (err) {
-          toast(
-            err instanceof OfflineError ? t("common:offlineError") : t("common:unknownError"),
-            err instanceof OfflineError ? "error" : "warning",
-          );
-        }
-      }
+      await saveMergedTags(newItem.id, purchaseInput);
 
       // 購入で作成したアイテムに、ダイアログで選択された画像をアップロードする (#453)。
       // NewItemPage と同じく、アイテム作成後に itemId 指定で uploadItemImage する。
@@ -995,6 +1002,7 @@ export const ShoppingPage = () => {
       {/* #1009: 直前に追加したアイテムと一緒に買われることが多い商品のサジェスト */}
       <CooccurrenceSuggestion
         suggestions={cooccurrenceSuggestions}
+        isAdding={upsert.isPending}
         onAdd={(name) => {
           void handleAddSuggested(name);
         }}

@@ -70,7 +70,7 @@ const DetailRow = ({ icon, label, value }: { icon: ReactNode; label: string; val
     <span className="mt-0.5 text-muted-foreground">{icon}</span>
     <div>
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-sm font-medium">{value}</p>
+      <p className="text-sm font-medium whitespace-pre-line">{value}</p>
     </div>
   </div>
 );
@@ -246,6 +246,9 @@ export const ItemDetailPage = () => {
   }
 
   const isEmpty = item.units === 0;
+  // カテゴリを日用品へ切り替えると以前の期限が DB に残るが、日用品は期限なしとして扱う（#1505）
+  const isDailyGoods = resolveItemType(item, category) === "daily_goods";
+  const expiryDate = isDailyGoods ? null : item.expiry_date;
   const hasStock = (lot: ItemLot): boolean =>
     getLotRemainingAmount(lot.units, item.content_amount, lot.opened_remaining ?? null) > 0;
   const stockedLots = lots.filter(hasStock);
@@ -429,7 +432,7 @@ export const ItemDetailPage = () => {
               )}
               <FrozenBadge count={item.frozen_lot_count} />
               <ExpiryBadge
-                expiryDate={item.expiry_date}
+                expiryDate={expiryDate}
                 warningDays={userSettings?.expiry_warning_days}
                 expiryType={item.expiry_type}
               />
@@ -518,7 +521,7 @@ export const ItemDetailPage = () => {
               tabIndex={0}
             >
               <CardContent className="space-y-4 p-4">
-                {resolveItemType(item, category) === "daily_goods" && <ItemWarranty item={item} />}
+                {isDailyGoods && <ItemWarranty item={item} />}
                 <DetailRow
                   icon={<Package className="h-4 w-4" />}
                   label={t("units")}
@@ -586,11 +589,11 @@ export const ItemDetailPage = () => {
                     value={parseLocalDate(item.purchase_date).toLocaleDateString(i18n.language)}
                   />
                 )}
-                {item.expiry_date && (
+                {expiryDate && (
                   <DetailRow
                     icon={<Calendar className="h-4 w-4" />}
                     label={t("expiryDate")}
-                    value={parseLocalDate(item.expiry_date).toLocaleDateString(i18n.language)}
+                    value={parseLocalDate(expiryDate).toLocaleDateString(i18n.language)}
                   />
                 )}
                 {item.notes && (
@@ -630,7 +633,7 @@ export const ItemDetailPage = () => {
                           unit: item.content_unit,
                         });
                   const expiryStatus = getExpiryStatus(
-                    getLotEffectiveExpiry(lot),
+                    isDailyGoods ? null : getLotEffectiveExpiry(lot),
                     userSettings?.expiry_warning_days,
                   );
 
@@ -647,7 +650,7 @@ export const ItemDetailPage = () => {
                                 {t("emptyStock")}
                               </Badge>
                             )}
-                            {lot.expiry_date && (
+                            {!isDailyGoods && lot.expiry_date && (
                               <p
                                 className={`text-xs ${depleted || lot.frozen_at ? "text-muted-foreground" : expiryStatus === "expired" ? "text-destructive" : expiryStatus === "expiring-soon" ? "text-warning" : "text-muted-foreground"}`}
                               >
@@ -745,7 +748,9 @@ export const ItemDetailPage = () => {
                               {log.units_before} → {log.units_after} {t("units")}
                             </p>
                             {log.note && (
-                              <p className="mt-2 text-xs text-muted-foreground">{log.note}</p>
+                              <p className="mt-2 text-xs whitespace-pre-line text-muted-foreground">
+                                {log.note}
+                              </p>
                             )}
                           </div>
                           <p className="text-xs whitespace-nowrap text-muted-foreground">
