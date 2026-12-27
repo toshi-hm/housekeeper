@@ -68,7 +68,7 @@ jobs:
 
       - name: Post or update flaky spec comment
         if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.flaky.outputs.comment != '' }}
-        uses: marocchino/sticky-pull-request-comment@v3
+        uses: marocchino/sticky-pull-request-comment@v4.0.2
         with:
           header: e2e-flaky-report
           message: ${{ steps.flaky.outputs.comment }}
@@ -77,7 +77,7 @@ jobs:
       # 残さず消す（貼りっぱなしで古い結果を誤読させないため）。
       - name: Remove stale flaky spec comment
         if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.flaky.outputs.comment == '' }}
-        uses: marocchino/sticky-pull-request-comment@v3
+        uses: marocchino/sticky-pull-request-comment@v4.0.2
         with:
           header: e2e-flaky-report
           delete: true
