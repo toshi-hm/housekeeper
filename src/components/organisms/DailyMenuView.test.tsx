@@ -134,6 +134,19 @@ describe("DailyMenuView", () => {
     expect(getByText("親子丼")).toBeDefined();
   });
 
+  it("調理済みのカードも表示ラベルと操作をアクセシブルネームに含める", () => {
+    const { getByRole } = renderView();
+    const visibleName = `親子丼 ${i18n.t("menu:cooked")} Muse`;
+    const expandName = `${visibleName} ${i18n.t("menu:expand", { name: "親子丼" })}`;
+    const collapseName = `${visibleName} ${i18n.t("menu:collapse", { name: "親子丼" })}`;
+    const toggle = getByRole("button", { name: expandName });
+    expect(toggle.hasAttribute("aria-label")).toBe(false);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(getByRole("button", { name: collapseName })).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("その日に不足食材の候補があれば、まとめて買い物リストへ追加するボタンを出す (#1347)", async () => {
     // 鮭の在庫を 1 切れにして不足させる（鮭の塩焼きは 2 切れ使う）
     itemsState = menuFixtureItems.map((item) =>

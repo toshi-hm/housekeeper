@@ -412,14 +412,6 @@ export const MenuRecipeCard = ({
         className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left"
         aria-expanded={expanded}
         aria-controls={detailsId}
-        aria-label={[
-          recipe.name,
-          recipe.cooked_at ? t("cooked") : null,
-          recipe.source,
-          t(expanded ? "collapse" : "expand", { name: recipe.name }),
-        ]
-          .filter(Boolean)
-          .join(" ")}
         onClick={() => setExpanded((v) => !v)}
       >
         <MenuRecipeImage
@@ -441,6 +433,9 @@ export const MenuRecipeCard = ({
           className={cn("h-4 w-4 shrink-0 transition-transform", expanded && "rotate-180")}
           aria-hidden="true"
         />
+        <span className="sr-only">
+          {t(expanded ? "collapse" : "expand", { name: recipe.name })}
+        </span>
       </button>
 
       {expanded ? (
