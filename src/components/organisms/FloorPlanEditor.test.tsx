@@ -37,6 +37,62 @@ const makeMarker = (
 });
 
 describe("FloorPlanEditor", () => {
+  const renderWithCircle = () =>
+    render(
+      <I18nextProvider i18n={i18n}>
+        <FloorPlanEditor
+          initialDocument={{
+            ...createEmptyFloorPlanDocument(),
+            shapes: [
+              {
+                id: "circle-1",
+                kind: "circle",
+                x: 100,
+                y: 60,
+                width: 80,
+                height: 40,
+                rotation: 0,
+                label: null,
+              },
+            ],
+          }}
+          onSave={() => undefined}
+        />
+      </I18nextProvider>,
+    );
+
+  it("円は楕円で描く (#1528)", () => {
+    const { getByRole } = renderWithCircle();
+    const circle = getByRole("button", { name: `${i18n.t("common:mapToolCircle")} 1` });
+    const ellipse = circle.querySelector("ellipse");
+    expect(circle.querySelector("rect")).toBeNull();
+    expect(["cx", "cy", "rx", "ry"].map((name) => ellipse?.getAttribute(name))).toEqual([
+      "140",
+      "80",
+      "40",
+      "20",
+    ]);
+  });
+
+  it("選択中は、図形の上から始まる 1 本指の操作だけスクロールを止める (#1527)", () => {
+    const { getByRole } = renderWithCircle();
+    const svg = getByRole("application");
+    const circle = getByRole("button", { name: `${i18n.t("common:mapToolCircle")} 1` });
+    const ellipse = circle.querySelector("ellipse") as Element;
+    // fireEvent は preventDefault されると false を返す
+    const touch = (target: Element, count = 1) =>
+      fireEvent.touchStart(target, {
+        touches: Array.from({ length: count }, (_, identifier) => ({ identifier, target })),
+      });
+
+    expect(touch(ellipse)).toBe(false);
+    expect(touch(ellipse, 2)).toBe(true);
+    expect(touch(svg)).toBe(true);
+
+    fireEvent.click(getByRole("button", { name: i18n.t("common:mapToolWall") }));
+    expect(touch(ellipse)).toBe(true);
+  });
+
   it("ドラッグ中は線のプレビューを表示し、同じツールで連続して確定できる", () => {
     const onSave = mock(() => undefined);
     const { getByRole, queryByTestId } = render(
