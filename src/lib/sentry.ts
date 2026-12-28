@@ -57,20 +57,37 @@ export const sanitizeSentryEvent = (event: Sentry.ErrorEvent): Sentry.ErrorEvent
   return sanitized;
 };
 
+export const createSentryOptions = (dsn: string): Parameters<typeof Sentry.init>[0] => ({
+  dsn,
+  environment: import.meta.env.MODE,
+  // No tracing/replay or collection of sensitive context; the SDK's v11
+  // defaults are more permissive. Fail typecheck on newly added categories.
+  tracesSampleRate: 0,
+  // SDK v11 defaults to one session per page; retain v10 route sessions
+  // if a release is configured. All other default integrations stay enabled.
+  integrations: [Sentry.browserSessionIntegration({ lifecycle: "route" })],
+  dataCollection: {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: { request: false, response: false },
+    httpBodies: [],
+    urlQueryParams: false,
+    graphQL: { document: false, variables: false },
+    genAI: { inputs: false, outputs: false },
+    mcp: { inputs: false, outputs: false },
+    databaseQueryData: false,
+    queues: false,
+    stackFrameVariables: false,
+    frameContextLines: 0,
+  } satisfies Sentry.ExhaustiveDataCollection,
+  maxBreadcrumbs: 0,
+  beforeBreadcrumb: () => null,
+  beforeSend: sanitizeSentryEvent,
+});
+
 export const initSentry = (): void => {
   if (!dsn) return;
-
-  Sentry.init({
-    dsn,
-    environment: import.meta.env.MODE,
-    // No performance tracing / session replay — keep footprint minimal and
-    // avoid capturing anything beyond errors for this single-user app.
-    tracesSampleRate: 0,
-    sendDefaultPii: false,
-    maxBreadcrumbs: 0,
-    beforeBreadcrumb: () => null,
-    beforeSend: sanitizeSentryEvent,
-  });
+  Sentry.init(createSentryOptions(dsn));
 };
 
 export const reportError = (error: Error): void => {
