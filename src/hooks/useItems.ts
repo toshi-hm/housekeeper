@@ -893,6 +893,19 @@ export const bulkUpdateItems = async (
   const patch = { ...normalizeUpdateValues(values), updated_at: new Date().toISOString() };
   // #1314: 全選択時でも URL 長の上限を超えないよう ID を分割して更新する。
   for (const chunk of chunkArray(ids)) {
+    if (hasOwn(values, "storage_location_id")) {
+      // 別の場所へ移る行は、前の場所の写真に置いたピンも同時に消す（#1523）。
+      // すでにその場所にある行のピンは残す。
+      const locationId = values.storage_location_id || null;
+      const moving = supabase
+        .from("items")
+        .update({ ...patch, storage_location_id: locationId, pin_x: null, pin_y: null })
+        .in("id", chunk);
+      const { error: moveError } = await (locationId === null
+        ? moving.not("storage_location_id", "is", null)
+        : moving.or(`storage_location_id.is.null,storage_location_id.neq.${locationId}`));
+      if (moveError) throw moveError;
+    }
     const { error } = await supabase.from("items").update(patch).in("id", chunk);
     if (error) throw error;
   }

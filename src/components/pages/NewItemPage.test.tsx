@@ -44,6 +44,7 @@ const StubItemForm = ({
   onSubmit,
   onPendingFileChange,
   onBarcodeScanned,
+  onBarcodeEdited,
   isSubmitting,
   disableContentAmount,
   extraFields,
@@ -52,6 +53,7 @@ const StubItemForm = ({
   onSubmit: (values: ItemFormValues) => void;
   onPendingFileChange?: (file: File | null) => void;
   onBarcodeScanned?: (barcode: string, source: "db" | "api" | null) => void;
+  onBarcodeEdited?: () => void;
   isSubmitting?: boolean;
   disableContentAmount?: boolean;
   extraFields?: React.ReactNode;
@@ -75,6 +77,9 @@ const StubItemForm = ({
       onClick={() => void onBarcodeScanned?.("4901234567890", "db")}
     >
       scan barcode
+    </button>
+    <button type="button" data-testid="edit-barcode" onClick={() => onBarcodeEdited?.()}>
+      edit barcode
     </button>
     <button type="button" data-testid="submit-form" onClick={() => onSubmit(minimalFormValues)}>
       submit
@@ -457,6 +462,10 @@ describe("NewItemPage - locks content amount while stacking onto a scanned item 
     fireEvent.click(getByTestId("scan-barcode"));
 
     await waitFor(() => expect(getByTestId("disable-content-amount").textContent).toBe("true"));
+
+    // #1524: バーコードを手で変えたら、読み取った商品とは別のものとして登録する
+    fireEvent.click(getByTestId("edit-barcode"));
+    expect(getByTestId("disable-content-amount").textContent).toBe("false");
   });
 
   it("leaves content amount editable when the scanned barcode has no in-stock match", async () => {

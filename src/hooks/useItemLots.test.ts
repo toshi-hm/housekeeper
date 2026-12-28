@@ -1020,6 +1020,30 @@ describe("syncItemAggregate", () => {
     expect(payload.purchase_date).toBeUndefined();
   });
 
+  test("購入日を消したときは items.purchase_date も空にし、ほかのロットの日付があれば使う (#1526)", async () => {
+    const sync = async (dates: Array<string | null>) => {
+      callLog.length = 0;
+      responseQueues.item_lots = [
+        {
+          data: dates.map((purchase_date) => ({
+            units: 1,
+            expiry_date: null,
+            opened_remaining: null,
+            purchase_date,
+          })),
+          error: null,
+        },
+      ];
+      responseQueues.items = [{ data: { content_amount: 1 }, error: null }];
+      await syncItemAggregate("item-1", { clearPurchaseDate: true });
+      const updateCall = callLog.find((c) => c.table === "items" && c.method === "update");
+      return (updateCall?.args[0] as Record<string, unknown>).purchase_date;
+    };
+
+    expect(await sync([null])).toBeNull();
+    expect(await sync([null, "2026-12-07"])).toBe("2026-12-07");
+  });
+
   test("複数ロットが同時に開封中でも実残量の合計を正しく反映する (#438)", async () => {
     // Two lots both opened at once: lot A has 2 sealed-equivalent units with
     // 0.3 remaining in the open one, lot B has 1 unit with 0.7 remaining.

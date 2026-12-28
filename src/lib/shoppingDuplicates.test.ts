@@ -64,4 +64,31 @@ describe("findDuplicatePlannedItem", () => {
 
     expect(findDuplicatePlannedItem(rows, { name: "牛乳", linked_item_id: null })?.id).toBe("a");
   });
+
+  test("同名でも、別のアイテムに紐づく行とは統合しない (#1525)", () => {
+    const rows = [makeRow({ id: "a", name: "牛乳", linked_item_id: "item-1" })];
+
+    expect(
+      findDuplicatePlannedItem(rows, { name: "牛乳", linked_item_id: "item-2" }),
+    ).toBeUndefined();
+  });
+
+  test("同名の行が先にあっても、同じアイテムに紐づく行を優先する (#1525)", () => {
+    const rows = [
+      makeRow({ id: "a", name: "牛乳" }),
+      makeRow({ id: "b", name: "牛乳", linked_item_id: "item-1" }),
+    ];
+
+    expect(findDuplicatePlannedItem(rows, { name: "牛乳", linked_item_id: "item-1" })?.id).toBe(
+      "b",
+    );
+  });
+
+  test("紐づけのない同名の行には、これまでどおり統合する", () => {
+    const rows = [makeRow({ id: "a", name: "牛乳" })];
+
+    expect(findDuplicatePlannedItem(rows, { name: "牛乳", linked_item_id: "item-1" })?.id).toBe(
+      "a",
+    );
+  });
 });

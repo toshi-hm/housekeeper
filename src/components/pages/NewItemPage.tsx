@@ -425,6 +425,9 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
         onBarcodeScanned={(barcode, source, defaults, tagIds) => {
           void handleBarcodeScanned(barcode, source, defaults, tagIds);
         }}
+        // 前に読み取った商品とは別のものになるので、普通の新規登録に戻す（#1524）。
+        // 同じバーコードに戻した場合は、登録時に findStackTargetByBarcode が見つける。
+        onBarcodeEdited={() => setExistingItem(null)}
         onNameBlur={handleNameBlur}
         submitLabel={existingItem ? t("stackSubmitLabel") : undefined}
         // #833: stacking onto an existing item reuses that item's content_amount to

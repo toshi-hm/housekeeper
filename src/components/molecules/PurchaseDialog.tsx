@@ -96,6 +96,8 @@ const PurchaseDialogContent = ({
         name: itemName ?? existingItem.name,
         category_id: existingItem.category_id ?? null,
         storage_location_id: existingItem.storage_location_id ?? null,
+        pin_x: existingItem.pin_x ?? null,
+        pin_y: existingItem.pin_y ?? null,
         notes: existingItem.notes ?? "",
         minimum_stock: existingItem.minimum_stock ?? null,
         auto_reorder: existingItem.auto_reorder ?? false,

@@ -149,6 +149,7 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
               store_name: values.store_name ?? null,
             },
             expected: stockChanged ? shownStock : undefined,
+            clearPurchaseDate: !values.purchase_date && !!shown.purchase_date,
           });
         } catch {
           // Item was updated but lot update failed — show warning and navigate

@@ -249,6 +249,23 @@ describe("ItemForm — aria-describedby / aria-invalid (#621)", () => {
 
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it("バーコードを手で変えると onBarcodeEdited を呼ぶ (#1524)", async () => {
+    let edited = 0;
+    const { container } = render(
+      <ItemForm
+        onSubmit={() => {}}
+        defaultValues={{ barcode: "4901234567890" }}
+        onBarcodeEdited={() => {
+          edited += 1;
+        }}
+      />,
+      { wrapper },
+    );
+    expect(edited).toBe(0);
+    await userEvent.type(container.querySelector("#barcode")!, "1");
+    expect(edited).toBe(1);
+  });
 });
 
 describe("ItemForm — icon-onlyボタンのaria-label (#936)", () => {
