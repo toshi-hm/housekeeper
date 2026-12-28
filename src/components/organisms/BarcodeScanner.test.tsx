@@ -62,6 +62,29 @@ describe("BarcodeScanner", () => {
     expect(stopMock).toHaveBeenCalled();
   });
 
+  test("親が新しい onScan で再描画しても、カメラを起動し直さず、新しい onScan を呼ぶ (#1522)", async () => {
+    decodeFromVideoDeviceMock.mockClear();
+    const oldOnScan = mock(() => undefined);
+    const newOnScan = mock(() => undefined);
+    const view = (onScan: () => undefined) => (
+      <I18nextProvider i18n={i18n}>
+        <BarcodeScanner onScan={onScan} onClose={() => undefined} />
+      </I18nextProvider>
+    );
+
+    let rerender!: (ui: React.ReactElement) => void;
+    await act(async () => {
+      rerender = render(view(oldOnScan)).rerender;
+    });
+    await waitFor(() => expect(decodeFromVideoDeviceMock).toHaveBeenCalledTimes(1));
+    await act(async () => rerender(view(newOnScan)));
+
+    expect(decodeFromVideoDeviceMock).toHaveBeenCalledTimes(1);
+    act(() => capturedCallback?.({ getText: () => "4901234567894" }, undefined));
+    expect(oldOnScan).not.toHaveBeenCalled();
+    expect(newOnScan).toHaveBeenCalledTimes(1);
+  });
+
   test("カメラ取得中にアンマウントされた場合、取得完了後にストリームが停止される（#651）", async () => {
     deferDecode = true;
     const onScan = mock(() => undefined);

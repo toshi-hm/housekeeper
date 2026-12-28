@@ -94,3 +94,46 @@ export const StorageLocationWithoutMarker: Story = {
     onDeleteStorageLocationMarker: () => undefined,
   },
 };
+
+// #1528: 円は楕円、ラベルは破線の枠で、閲覧画面と同じ形に描く。
+export const WithWallsAndShapes: Story = {
+  args: {
+    initialDocument: {
+      ...createEmptyFloorPlanDocument(),
+      walls: [{ id: "wall-1", start: { x: 40, y: 40 }, end: { x: 400, y: 40 }, thickness: 8 }],
+      shapes: [
+        {
+          id: "shape-1",
+          kind: "rectangle",
+          x: 60,
+          y: 80,
+          width: 120,
+          height: 80,
+          rotation: 0,
+          label: null,
+        },
+        {
+          id: "shape-2",
+          kind: "circle",
+          x: 220,
+          y: 80,
+          width: 120,
+          height: 80,
+          rotation: 0,
+          label: null,
+        },
+        {
+          id: "shape-3",
+          kind: "label",
+          x: 60,
+          y: 200,
+          width: 120,
+          height: 40,
+          rotation: 0,
+          label: "Kitchen",
+        },
+      ],
+    },
+    onSave: () => undefined,
+  },
+};

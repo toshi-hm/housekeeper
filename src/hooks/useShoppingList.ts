@@ -339,6 +339,11 @@ const mergeableItemFieldsFromForm = (itemValues: ItemFormValues) =>
     expiry_type: itemValues.expiry_type,
     item_type: itemValues.item_type,
     image_path: itemValues.image_path,
+    // 保管場所とそろえて保存する。片方だけだと前の場所のピンが残る（#1523）。
+    // 項目がない古いオフラインキューの入力では、今のピンを変えない。
+    ...(itemValues.pin_x !== undefined && itemValues.pin_y !== undefined
+      ? { pin_x: itemValues.pin_x, pin_y: itemValues.pin_y }
+      : {}),
   });
 
 export const lotValuesFromForm = (itemValues: ItemFormValues) => ({

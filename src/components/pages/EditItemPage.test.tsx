@@ -275,6 +275,15 @@ describe("EditItemPage - backing a lot-less item's units increase with a real lo
     expect(input.expected).toBeUndefined();
   });
 
+  it("入力済みの購入日を消したときだけ、アイテム側の購入日も消すよう伝える (#1526)", async () => {
+    openWithLot({ ...baseLot, purchase_date: "2026-12-01" });
+    await waitFor(() => expect(updateLotMutateAsync).toHaveBeenCalled());
+    expect(updateLotMutateAsync.mock.calls[0]?.[0]).toMatchObject({
+      values: { purchase_date: null },
+      clearPurchaseDate: true,
+    });
+  });
+
   it("数量を変えた場合は、再取得後の値ではなく画面に出した値と照合する", async () => {
     openWithLot({ ...baseLot, units: 5 });
     await waitFor(() => expect(updateLotMutateAsync).toHaveBeenCalled());
@@ -429,6 +438,7 @@ describe("EditItemPage - backing a lot-less item's units increase with a real lo
         store_name: null,
       },
       expected: { units: 2, opened_remaining: null },
+      clearPurchaseDate: false,
     });
   });
 });

@@ -165,6 +165,14 @@ export const WeeklyMealPlanner = () => {
       setPendingExecution(null);
       if (result.failedItemIds.length > 0) {
         toast(t("executeFailed", { count: result.failedItemIds.length }), "warning");
+      } else if (result.skippedItemIds.length > 0) {
+        toast(
+          t("executePartial", {
+            consumed: result.consumedItemIds.length,
+            skipped: result.skippedItemIds.length,
+          }),
+          "warning",
+        );
       } else {
         toast(t("executeSuccess"), "success");
       }
@@ -209,7 +217,10 @@ export const WeeklyMealPlanner = () => {
             isAddingToShoppingList={addingShoppingListDate === date}
             isExecuting={executingDate === date}
             recommendation={
-              plan ? null : { internalCandidates, externalSuggestions, isLoadingExternal }
+              // 割り当てたレシピが削除された行は、レシピもメモも空のまま残る（#1531）。
+              plan?.recipe || plan?.note
+                ? null
+                : { internalCandidates, externalSuggestions, isLoadingExternal }
             }
             onStartEdit={() => setEditingDate(date)}
             onCancelEdit={() => setEditingDate(null)}

@@ -291,6 +291,31 @@ describe("bulkUpdateItems / bulkSoftDeleteItems (#1314)", () => {
     expect(chunks.flat()).toEqual(makeIds(250));
   });
 
+  test("保管場所の一括変更は、場所が変わる行のピンだけを消す (#1523)", async () => {
+    const itemCalls = (method: string) =>
+      callLog.filter((c) => c.table === "items" && c.method === method).map((c) => c.args);
+
+    await bulkUpdateItems(["id-1"], { storage_location_id: "loc-2" });
+    expect(itemCalls("update")[0]?.[0]).toMatchObject({
+      storage_location_id: "loc-2",
+      pin_x: null,
+      pin_y: null,
+    });
+    expect(itemCalls("or")).toEqual([
+      ["storage_location_id.is.null,storage_location_id.neq.loc-2"],
+    ]);
+    expect(itemCalls("update")[1]?.[0]).not.toHaveProperty("pin_x");
+
+    callLog = [];
+    await bulkUpdateItems(["id-1"], { storage_location_id: null });
+    expect(itemCalls("not")).toEqual([["storage_location_id", "is", null]]);
+
+    callLog = [];
+    await bulkUpdateItems(["id-1"], { category_id: "cat-1" });
+    expect(itemCalls("update")).toHaveLength(1);
+    expect(itemCalls("update")[0]?.[0]).not.toHaveProperty("pin_x");
+  });
+
   test("bulkSoftDeleteItems は大量IDを分割して複数リクエストに分ける", async () => {
     await bulkSoftDeleteItems(makeIds(101));
 

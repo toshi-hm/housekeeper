@@ -2,23 +2,30 @@
 
 本プロジェクトの Mutation Testing の運用方針をまとめる（#755）。
 
-## 現状: Stryker + 週次スケジュール実行
+## 現状: Stryker + 週次スケジュール実行（8 分割）
 
 `.github/workflows/mutation.yml` が毎週月曜 03:00 JST（+ `workflow_dispatch` による手動実行）に
-`bunx stryker run` を実行する。`coverageAnalysis: "off"`（テストランナーが `command`
-= `bun test` のため per-mutant のカバレッジ計測ができない）ため、1 mutant ごとに
-テストスイート全体を再実行する。この方式は今の対象範囲（`src/hooks` / `src/lib` /
-`src/types` + 後述の components 一部）でもコールドラン（キャッシュなし）で約 4 時間
-かかるため、PR ごとの実行はブロックせず週次スケジュールに留めている（#674）。
+Stryker を実行する。`coverageAnalysis: "off"`（テストランナーが `command` = `bun test` のため
+per-mutant のカバレッジ計測ができない）なので、1 mutant ごとにテストスイート全体を再実行する。
+
+1 ジョブで全件を測ると約 17 時間かかる（2026-12-14 の実行: 5 時間で 10093 件中 3030 件）。
+ジョブの上限に収まらないため、対象ファイルを 8 つに分けて並列に実行する（#1521）。
+
+1. `shard` ジョブ: `scripts/mutation-shards.ts config` が、ファイルの大きさが偏らないように
+   分担を決め、`reports/stryker-shard.config.json` を書き出す。Stryker はその設定で動く
+2. `mutation` ジョブ: 全分担の結果を 1 つにまとめ、レポートを作り、`thresholds.break` を
+   **全体のスコア**で判定する。結果のない分担が 1 つでもあれば失敗する
+
+分割数を変えるときは、`mutation.yml` の `SHARDS`・`matrix.shard`・ジョブ名をそろえて直す。
 
 ## 頻度
 
 - **週次スケジュール実行**（`mutation.yml` の `schedule` トリガー）を基本とする。
 - `workflow_dispatch` で PR 番号を指定した手動実行も可能（結果を対象 PR にコメント投稿）。
-- **PR をブロックする実行はしない**（コールドランのコストが CI の待ち時間として非現実的なため）。
-  `incremental: true` によりインクリメンタルキャッシュ（`reports/stryker-incremental.json`、
-  `mutation.yml` 側で `actions/cache` を使い run 間で引き継ぐ）を使うと2回目以降は
-  大幅に高速化されるが、それでも「PRごとに毎回」を正当化できるコストではない。
+- **PR をブロックする実行はしない**（CI の待ち時間として非現実的なため、#674）。
+- `bun test --bail` で、最初の失敗を見つけた時点でその mutant のテストを終える。判定は変わらない。
+- `incremental` は使わない。`command` ランナーではテストの変更を検知できず、テストを足しても
+  前回の「生き残り」がそのまま使い回されるため。
 
 ## 閾値（`thresholds.break`）
 
@@ -71,10 +78,14 @@
   mutation.json が全く生成されず気づかれた）。`ignorePatterns` に `.agents` を追加し、
   サンドボックスへコピーする対象から除外することで解消した。今後 `skills/` 配下に
   シンボリックリンクを追加する際は、この一覧が最新か確認すること。
+- `src` のコードやテストが読むディレクトリ（`supabase` / `docs`）は `ignorePatterns` に入れない。
+  サンドボックスで読み込めず、最初のテスト実行で全体が失敗する（#1521）。
+  `scripts/mutationShards.test.ts` が検査する。
 
 ## 実装メモ
 
 - `stryker.config.json`: `mutate` / `ignorePatterns` / `thresholds` を管理。
+- `scripts/mutation-shards.ts`: 分担の決定・結果の統合・閾値の判定。
 - `mutation.yml`: 週次実行 + PR コメント投稿（`workflow_dispatch` 時のみ）。
 - `scripts/mutation-report.ts`: `reports/mutation/mutation.json` から Markdown
   レポート（サバイブしているファイル一覧など）を生成する。

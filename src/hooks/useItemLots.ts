@@ -178,7 +178,10 @@ export const latestLotPurchaseDate = (
 };
 
 /** Recompute and update the item aggregate (units, expiry_date, opened_remaining, opened_at, purchase_date) from its lots. */
-export const syncItemAggregate = async (itemId: string): Promise<void> => {
+export const syncItemAggregate = async (
+  itemId: string,
+  { clearPurchaseDate = false }: { clearPurchaseDate?: boolean } = {},
+): Promise<void> => {
   const [{ data: lots, error: lotsError }, { data: itemRow, error: itemError }] = await Promise.all(
     [
       supabase
@@ -260,6 +263,7 @@ export const syncItemAggregate = async (itemId: string): Promise<void> => {
   // #1318: 「購入順」ソートは items.purchase_date を使うため、再購入で新しい
   // ロットが増えたらその購入日へ追従させる。全ロットが購入日なしなら
   // 既存値を上書きしない（undefined は PostgREST のペイロードから除外される）。
+  // 編集画面で購入日を消したときだけ、アイテム側も空にする（#1526）。
   const latestPurchase = latestLotPurchaseDate(rows as Array<{ purchase_date: string | null }>);
 
   const { error: updateError } = await supabase
@@ -269,7 +273,7 @@ export const syncItemAggregate = async (itemId: string): Promise<void> => {
       expiry_date: earliestExpiry,
       opened_remaining: aggregateOpenedRemaining,
       opened_at: earliestOpenedAt,
-      purchase_date: latestPurchase ?? undefined,
+      purchase_date: latestPurchase ?? (clearPurchaseDate ? null : undefined),
       updated_at: new Date().toISOString(),
     })
     .eq("id", itemId);
@@ -667,6 +671,7 @@ export const useUpdateLot = () => {
       itemId,
       values,
       expected,
+      clearPurchaseDate,
     }: {
       lotId: string;
       itemId: string;
@@ -681,9 +686,11 @@ export const useUpdateLot = () => {
       /** #825: the lot's units/opened_remaining as read when the edit form was
        *  opened, used as an optimistic-concurrency guard (see updateLot). */
       expected?: { units: number; opened_remaining: number | null };
+      /** 入力済みの購入日を消したとき true。アイテム側に残る購入日も消す（#1526）。 */
+      clearPurchaseDate?: boolean;
     }) => {
       const updated = await updateLot(lotId, values, expected);
-      await syncItemAggregate(itemId);
+      await syncItemAggregate(itemId, { clearPurchaseDate });
       return updated;
     },
     onSuccess: async () => {

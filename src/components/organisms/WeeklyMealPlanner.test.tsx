@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { describe, expect, it, mock, spyOn } from "bun:test";
 import { type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
@@ -15,6 +15,8 @@ import { toLocalDateKey } from "@/lib/dateUtils";
 import i18n from "@/lib/i18n";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 import type { Category, Item } from "@/types/item";
+import type { MealPlanWithRecipe } from "@/types/mealPlan";
+import type { RecipeWithItems } from "@/types/recipe";
 
 import { WeeklyMealPlanner } from "./WeeklyMealPlanner";
 
@@ -46,9 +48,11 @@ const dailyGoodsCategory: Category = {
   updated_at: "2024-01-01T00:00:00Z",
 };
 
+const toast = mock<ToastContextValue["toast"]>(() => "");
+
 const wrapper = ({ children }: { children: ReactNode }) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const stubToast: ToastContextValue = { toasts: [], toast: () => "", dismiss: () => {} };
+  const stubToast: ToastContextValue = { toasts: [], toast, dismiss: () => {} };
   return (
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
@@ -184,5 +188,93 @@ describe("WeeklyMealPlanner", () => {
     // 期限が来るアイテムも「期限間近」として渡される。
     const lastCallArgs = suggestionsSpy.mock.calls.at(-1);
     expect(lastCallArgs?.[0]).toEqual(["豆腐"]);
+  });
+
+  const recipe: RecipeWithItems = {
+    id: "recipe-1",
+    user_id: "u1",
+    name: "麻婆豆腐",
+    created_at: "2024-01-01T00:00:00Z",
+    updated_at: "2024-01-01T00:00:00Z",
+    items: [
+      {
+        id: "ri-1",
+        recipe_id: "recipe-1",
+        item_id: "item-1",
+        amount: 1,
+        created_at: "2024-01-01T00:00:00Z",
+      },
+    ],
+  };
+
+  const renderToday = (plan: Partial<MealPlanWithRecipe>) => {
+    const today = toLocalDateKey(new Date());
+    spyOn(useItemsModule, "useItems").mockReturnValue({
+      data: [makeItem({ expiry_date: today })],
+    } as unknown as ReturnType<typeof useItemsModule.useItems>);
+    spyOn(useMasterDataModule, "useCategories").mockReturnValue({
+      data: [],
+    } as unknown as ReturnType<typeof useMasterDataModule.useCategories>);
+    spyOn(useRecipesModule, "useRecipes").mockReturnValue({
+      data: [recipe],
+    } as unknown as ReturnType<typeof useRecipesModule.useRecipes>);
+    spyOn(useRecipesModule, "fetchFefoLotByItemId").mockResolvedValue({});
+    spyOn(useRecipeSuggestionsModule, "useRecipeSuggestions").mockReturnValue({
+      data: [],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useRecipeSuggestionsModule.useRecipeSuggestions>);
+    spyOn(useMealPlansModule, "useUpsertMealPlan").mockReturnValue({
+      mutate: mock(() => {}),
+      isPending: false,
+    } as unknown as ReturnType<typeof useMealPlansModule.useUpsertMealPlan>);
+    spyOn(useMealPlansModule, "useExecuteMealPlan").mockReturnValue({
+      mutateAsync: mock(() =>
+        Promise.resolve({
+          status: "executed",
+          consumedItemIds: [],
+          skippedItemIds: ["item-1"],
+          failedItemIds: [],
+          shortages: [],
+        }),
+      ),
+    } as unknown as ReturnType<typeof useMealPlansModule.useExecuteMealPlan>);
+    spyOn(useMealPlansModule, "useMealPlans").mockReturnValue({
+      slots: [
+        {
+          date: today,
+          plan: {
+            id: "plan-1",
+            user_id: "u1",
+            planned_date: today,
+            recipe_id: null,
+            note: null,
+            executed_at: null,
+            created_at: "2024-01-01T00:00:00Z",
+            updated_at: "2024-01-01T00:00:00Z",
+            recipe: null,
+            ...plan,
+          },
+        },
+      ],
+      isLoading: false,
+      error: null,
+    } as unknown as ReturnType<typeof useMealPlansModule.useMealPlans>);
+    return render(<WeeklyMealPlanner />, { wrapper });
+  };
+
+  it("割り当てたレシピが削除された日にも、おすすめを出す (#1531)", () => {
+    const { getByText } = renderToday({});
+    expect(getByText("麻婆豆腐")).toBeTruthy();
+  });
+
+  it("在庫不足で飛ばした材料があれば、消費できたとは伝えない (#1530)", async () => {
+    toast.mockClear();
+    const { getByRole } = renderToday({ recipe_id: recipe.id, recipe });
+    fireEvent.click(getByRole("button", { name: i18n.t("mealPlan:execute") }));
+    await waitFor(() =>
+      expect(toast.mock.calls).toEqual([
+        [i18n.t("mealPlan:executePartial", { consumed: 0, skipped: 1 }), "warning"],
+      ]),
+    );
   });
 });

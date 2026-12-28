@@ -72,6 +72,8 @@ interface ItemFormProps {
     defaults?: Partial<ItemFormValues>,
     tagIds?: string[],
   ) => void;
+  /** 読み取りや検索ではなく、手入力でバーコードが変わったときに呼ぶ（#1524）。 */
+  onBarcodeEdited?: () => void;
   /** true のとき、DB ヒットした過去商品の設定を値へ引き継ぐ（新規登録フロー専用, #1106） */
   prefillFromBarcode?: boolean;
   /** Called when the name field loses focus with a non-empty value (#735) */
@@ -131,6 +133,7 @@ export const ItemForm = ({
   onPendingFileChange,
   onPendingImageUrlChange,
   onBarcodeScanned,
+  onBarcodeEdited,
   prefillFromBarcode = false,
   onNameBlur,
   extraFields,
@@ -632,6 +635,7 @@ export const ItemForm = ({
                 // バーコードを消して商品名だけで入力し直しても、名前ベースのフォール
                 // バックが一生ブロックされたままになる。
                 setBarcodeForSuggestion(null);
+                onBarcodeEdited?.();
               }}
               placeholder={t("barcodePlaceholder")}
               onKeyDown={(e) => {
