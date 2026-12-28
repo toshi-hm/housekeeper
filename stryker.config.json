@@ -2,11 +2,9 @@
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "command",
   "commandRunner": {
-    "command": "bun test"
+    "command": "bun test --bail"
   },
   "coverageAnalysis": "off",
-  "incremental": true,
-  "incrementalFile": "reports/stryker-incremental.json",
   "mutate": [
     "src/hooks/**/*.ts",
     "src/lib/**/*.ts",
@@ -24,8 +22,6 @@
     "skills",
     "reports",
     "e2e",
-    "supabase",
-    "docs",
     "storybook-static",
     "dist",
     "coverage"
