@@ -63,6 +63,9 @@ export const createSentryOptions = (dsn: string): Parameters<typeof Sentry.init>
   // No tracing/replay or collection of sensitive context; the SDK's v11
   // defaults are more permissive. Fail typecheck on newly added categories.
   tracesSampleRate: 0,
+  // SDK v11 defaults to one session per page; retain v10 route sessions
+  // if a release is configured. All other default integrations stay enabled.
+  integrations: [Sentry.browserSessionIntegration({ lifecycle: "route" })],
   dataCollection: {
     userInfo: false,
     cookies: false,
