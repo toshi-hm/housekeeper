@@ -76,3 +76,17 @@ describe("MealPlanStockWarning", () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 });
+
+describe("MealPlanStockWarning - 削除済みの材料 (#1549)", () => {
+  it("IDではなく削除済みと表示し、それだけなら追加ボタンを出さない", () => {
+    const { getByText, queryByRole } = render(
+      <MealPlanStockWarning
+        shortages={[shortage({ item_name: "", is_deleted: true, unit: "" })]}
+        onAddMissingToShoppingList={() => {}}
+      />,
+      { wrapper },
+    );
+    expect(getByText(/^Deleted item — /)).toBeTruthy();
+    expect(queryByRole("button")).toBeNull();
+  });
+});

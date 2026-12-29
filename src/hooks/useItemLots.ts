@@ -280,6 +280,25 @@ export const syncItemAggregate = async (
   if (updateError) throw updateError;
 };
 
+/** 集計に失敗したときに、間を置いてやり直す間隔。 */
+const AGGREGATE_RETRY_DELAYS_MS = [5_000, 30_000, 120_000];
+
+/**
+ * ロットの更新が終わった後の集計。ここで失敗しても在庫はすでに変わっているため、操作の失敗には
+ * しない。失敗と伝えると、押し直しで二重に消費される（#1543）。集計は後からやり直す。
+ */
+export const syncItemAggregateAfterCommit = async (itemId: string, attempt = 0): Promise<void> => {
+  try {
+    await syncItemAggregate(itemId);
+  } catch (error) {
+    // oxlint-disable-next-line no-console
+    console.warn("syncItemAggregate failed after the lot was updated", error);
+    const delay = AGGREGATE_RETRY_DELAYS_MS[attempt];
+    if (delay === undefined) return;
+    setTimeout(() => void syncItemAggregateAfterCommit(itemId, attempt + 1), delay);
+  }
+};
+
 export interface ConsumeLotResult extends ItemLot {
   /** True when the lot itself updated successfully but the consumption_logs
    *  insert failed (non-fatal — stock is already correct, but the history
@@ -362,7 +381,7 @@ export const consumeLot = async ({
     console.warn("consumeLot: consumption_logs insert failed", logError);
   }
 
-  await syncItemAggregate(lot.item_id);
+  await syncItemAggregateAfterCommit(lot.item_id);
   const autoReorder = await maybeAutoReorder(lot.item_id);
 
   return {
@@ -452,7 +471,7 @@ export const restoreLotConsumption = async ({
     if (logDeleteError) throw logDeleteError;
   }
 
-  await syncItemAggregate(itemId);
+  await syncItemAggregateAfterCommit(itemId);
   await undoAutoReorder(itemId, autoReorder);
 };
 
@@ -601,6 +620,9 @@ export const useConsumeLot = () => {
       if (data._logInsertFailed) toast(t("consumptionLogFailed"), "warning");
     },
     onError: (error) => {
+      // 応答だけが失われて更新済みのことがある。古いロットのまま押し直させない（#1543）。
+      void qc.invalidateQueries({ queryKey: LOTS_KEY });
+      void qc.invalidateQueries({ queryKey: ["items"] });
       if (error instanceof OfflineError) toast(t("offlineError"), "error");
       else if (error instanceof ConcurrentUpdateError) toast(t("lotConflictError"), "error");
       // #832: consumeLot delegates to computeConsumption too, so a stale

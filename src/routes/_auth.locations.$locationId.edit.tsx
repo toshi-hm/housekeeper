@@ -19,6 +19,7 @@ import { FloorPlanConflictError, OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
 import {
   createEmptyFloorPlanDocument,
+  type FloorPlan,
   type FloorPlanStorageLocationMarker,
 } from "@/types/floorPlan";
 
@@ -41,6 +42,19 @@ export const FloorPlanEditorPage = () => {
   const saveFloorPlan = useUpsertFloorPlan();
   const saveStorageLocationMarker = useUpsertFloorPlanStorageLocationMarker();
   const deleteStorageLocationMarker = useDeleteFloorPlanStorageLocationMarker();
+  // 描いている間は、ほかの端末で保存されても編集を始めた版のままにする。保存すると版の違いで
+  // 競合になり、読み直すかを選べる（#1553）。描く前なら新しい版に差し替えてよい。
+  const [editingPlan, setEditingPlan] = useState<FloorPlan | null | undefined>(undefined);
+  const [isDirty, setIsDirty] = useState(false);
+  const latestPlan = floorPlan ?? null;
+  if (
+    !floorPlanLoading &&
+    (editingPlan === undefined ||
+      (!isDirty &&
+        (latestPlan?.id !== editingPlan?.id || latestPlan?.revision !== editingPlan?.revision)))
+  ) {
+    setEditingPlan(latestPlan);
+  }
   const location = locations.find((item) => item.id === locationId);
 
   if (locationsLoading || floorPlanLoading || markersLoading) {
@@ -87,9 +101,10 @@ export const FloorPlanEditorPage = () => {
         </div>
       </div>
       <FloorPlanEditor
-        key={`${floorPlan?.id ?? "new"}:${floorPlan?.revision ?? 0}`}
-        initialDocument={floorPlan?.document ?? createEmptyFloorPlanDocument()}
+        key={`${editingPlan?.id ?? "new"}:${editingPlan?.revision ?? 0}`}
+        initialDocument={editingPlan?.document ?? createEmptyFloorPlanDocument()}
         isSaving={saveFloorPlan.isPending}
+        onDirtyChange={setIsDirty}
         storageLocationMarkers={storageLocationMarkers}
         storageLocations={locations}
         selectedStorageLocationId={selectedStorageLocationId}
@@ -110,10 +125,10 @@ export const FloorPlanEditorPage = () => {
         onSave={(document) => {
           saveFloorPlan.mutate(
             {
-              id: floorPlan?.id,
-              name: floorPlan?.name ?? t("mapSharedFloorPlanName"),
+              id: editingPlan?.id,
+              name: editingPlan?.name ?? t("mapSharedFloorPlanName"),
               document,
-              revision: floorPlan?.revision,
+              revision: editingPlan?.revision,
             },
             {
               onSuccess: () => {
@@ -126,7 +141,9 @@ export const FloorPlanEditorPage = () => {
                     action: {
                       label: t("mapReloadFloorPlan"),
                       onClick: () => {
-                        void refetchFloorPlan();
+                        void refetchFloorPlan().then(({ data, isSuccess }) => {
+                          if (isSuccess) setEditingPlan(data ?? null);
+                        });
                       },
                     },
                   });

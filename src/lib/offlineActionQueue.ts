@@ -63,13 +63,30 @@ export const readOfflineActionQueue = (): OfflineQueuedAction[] => {
   }
 };
 
+/** 直前の書き込みに失敗したか。失敗中は localStorage が画面の内容より古い。 */
+let isStorageStale = false;
+
+/** 画面を離れた後も含め、ほかのマウント中の画面へキューの変更を知らせるイベント。 */
+export const OFFLINE_ACTION_QUEUE_CHANGED_EVENT = "housekeeper:offline-action-queue-changed";
+
+/**
+ * 変更の土台にする最新のキュー。画面を離れた後に届いた変更や、その間にほかの画面が積んだ
+ * 分を失わないよう、state ではなく localStorage を読む。保存できない環境では `fallback`。
+ */
+export const latestOfflineActionQueue = (
+  fallback: readonly OfflineQueuedAction[],
+): readonly OfflineQueuedAction[] => (isStorageStale ? fallback : readOfflineActionQueue());
+
 const writeOfflineActionQueue = (queue: readonly OfflineQueuedAction[]): void => {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
+    isStorageStale = false;
   } catch {
+    isStorageStale = true;
     // 非致命: private browsing のストレージ制限・容量超過等でも、呼び出し元の
     // React state 側は更新済みのまま処理を継続させる（読み込み側と同様の方針）。
   }
+  window.dispatchEvent(new CustomEvent(OFFLINE_ACTION_QUEUE_CHANGED_EVENT, { detail: queue }));
 };
 
 /**
@@ -114,6 +131,7 @@ export const dequeueOfflineAction = (
  */
 export const clearOfflineActionQueue = (): void => {
   if (typeof window === "undefined") return;
+  isStorageStale = false;
   try {
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {

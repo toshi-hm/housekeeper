@@ -164,11 +164,14 @@ export const MealSlot = ({
             <p className="min-w-0 truncate font-medium">{plan.recipe.name}</p>
             <SlotEditActions onStartEdit={handleStartEdit} onUnassign={handleUnassign} />
           </div>
-          <MealPlanStockWarning
-            shortages={stockCheck?.shortages ?? []}
-            isAdding={isAddingToShoppingList}
-            onAddMissingToShoppingList={onAddMissingToShoppingList}
-          />
+          {/* 実行後の在庫は使った後の数なので、不足として案内しない（#1552）。 */}
+          {stockCheck && !isExecuted && (
+            <MealPlanStockWarning
+              shortages={stockCheck.shortages}
+              isAdding={isAddingToShoppingList}
+              onAddMissingToShoppingList={onAddMissingToShoppingList}
+            />
+          )}
           <Button
             size="sm"
             className="w-full"

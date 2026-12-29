@@ -64,7 +64,14 @@ describe("checkRecipeStock", () => {
     const result = checkRecipeStock([{ item_id: "missing-item", amount: 1 }], {});
     expect(result.ok).toBe(false);
     expect(result.shortages).toEqual([
-      { item_id: "missing-item", item_name: "missing-item", required: 1, available: 0, unit: "" },
+      {
+        item_id: "missing-item",
+        item_name: "",
+        is_deleted: true,
+        required: 1,
+        available: 0,
+        unit: "",
+      },
     ]);
   });
 

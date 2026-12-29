@@ -10,6 +10,7 @@ import { LOTS_KEY } from "@/hooks/useItemLots";
 import { useItems } from "@/hooks/useItems";
 import { useCategories } from "@/hooks/useMasterData";
 import {
+  purchasableShortages,
   shortageToShoppingItemInput,
   useExecuteMealPlan,
   useMealPlans,
@@ -48,7 +49,8 @@ export const WeeklyMealPlanner = () => {
   const range = buildWeekRange();
   const today = toLocalDateKey(new Date());
 
-  const { data: rawItems = [] } = useItems();
+  const { data: loadedItems } = useItems();
+  const rawItems = loadedItems ?? [];
   const { data: categories = [] } = useCategories();
   const { data: recipes = [] } = useRecipes();
   const { data: userSettings } = useUserSettings();
@@ -111,7 +113,8 @@ export const WeeklyMealPlanner = () => {
     useRecipeSuggestions(externalSuggestItemNames);
 
   const stockCheckFor = (plan: MealPlanWithRecipe | null) => {
-    if (!plan?.recipe) return null;
+    // アイテムを取得するまでは、全材料が「削除済み」に見えてしまう。
+    if (!plan?.recipe || !loadedItems) return null;
     return checkRecipeStock(plan.recipe.items, itemsById, fefoLotByItemId);
   };
 
@@ -135,7 +138,7 @@ export const WeeklyMealPlanner = () => {
     // ベストエフォート方針（consumption-purchase.mdのレシピ実行と同じ）のため、
     // 1件の失敗が他の追加をブロックしないよう並列実行する (#715 セルフレビュー)。
     const results = await Promise.allSettled(
-      shortages.map((shortage) =>
+      purchasableShortages(shortages).map((shortage) =>
         upsertShoppingItem.mutateAsync(shortageToShoppingItemInput(shortage)),
       ),
     );

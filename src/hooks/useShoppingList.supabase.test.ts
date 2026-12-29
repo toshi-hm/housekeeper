@@ -345,6 +345,7 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
       shoppingItemId: "shopping-1",
       applyMergeFields: true,
       itemValues: makeFormValues({
+        barcode: "4901234567890",
         category_id: "cat-1",
         notes: "スーパーで購入",
         minimum_stock: 3,
@@ -364,6 +365,7 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
         (c.args[0] as Record<string, unknown>).category_id === "cat-1",
     );
     expect(mergeUpdate?.args[0]).toMatchObject({
+      barcode: "4901234567890", // #1545
       category_id: "cat-1",
       notes: "スーパーで購入",
       minimum_stock: 3,
@@ -652,6 +654,15 @@ describe("upsertShoppingItem (#766: 同名の同時追加による重複行の�
       (c) => c.table === "shopping_list_items" && c.method === "update",
     );
     expect(updateCall?.args[0]).toMatchObject({ desired_units: 2 });
+  });
+
+  test("品名の変更先がすでにリストにあれば、重複と分かるエラーにする (#1547)", async () => {
+    responseQueues.shopping_list_items = [
+      { data: null, error: { code: "23505", message: "duplicate key value" } },
+    ];
+    await expect(
+      upsertShoppingItem({ id: "row-1", name: "卵", linked_item_id: null }),
+    ).rejects.toMatchObject({ name: "DuplicateShoppingNameError" });
   });
 
   test("23505以外のエラーはリトライせずそのままthrowする", async () => {

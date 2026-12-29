@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { LOTS_KEY, restoreLotConsumption, useConsumeLot, useItemLots } from "@/hooks/useItemLots";
 import { useItem } from "@/hooks/useItems";
+import { useCategories } from "@/hooks/useMasterData";
 import { useSpeechInput } from "@/hooks/useSpeechInput";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import type { AutoReorderChange } from "@/lib/autoReorder";
@@ -33,6 +34,7 @@ import {
   getLotRemainingAmount,
   isLotFrozen,
   type ItemLot,
+  resolveItemType,
   roundFloat,
 } from "@/types/item";
 
@@ -79,6 +81,7 @@ export const ItemConsumePage = () => {
     refetch: refetchItem,
   } = useItem(itemId);
   const { data: lots = [], isLoading: lotsLoading, isError: lotsError } = useItemLots(itemId);
+  const { data: categories = [] } = useCategories();
   const consumeLot = useConsumeLot();
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -163,6 +166,13 @@ export const ItemConsumePage = () => {
   const getLotTotal = (l: ItemLot): number =>
     getLotRemainingAmount(l.units, contentAmount, l.opened_remaining ?? null);
   // 番号は詳細画面と揃えるため、使い切ったロットも含む lots 内の位置で付ける (#1469)
+  // 日用品へ変えた後も DB に残る期限は表示しない（#937、#1548）。
+  const isDailyGoods =
+    !!item &&
+    resolveItemType(
+      item,
+      categories.find((category) => category.id === item.category_id),
+    ) === "daily_goods";
   const activeLots = lots.filter((l) => getLotTotal(l) > 0);
   const hasMultipleLots = activeLots.length > 1;
   const convertibleUnits = item ? getConvertibleUnits(item.content_unit) : [];
@@ -423,7 +433,7 @@ export const ItemConsumePage = () => {
                       amount: item.content_amount,
                       unit: item.content_unit,
                     });
-              const effectiveExpiry = getLotEffectiveExpiry(lot);
+              const effectiveExpiry = isDailyGoods ? null : getLotEffectiveExpiry(lot);
               return (
                 <button
                   key={lot.id}

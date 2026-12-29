@@ -12,6 +12,7 @@
   "deleteSuccess": "削除しました",
   "disabled": "無効",
   "duplicateError": "同じデータが既に登録されているため保存できませんでした。画面を再読み込みして確認してください",
+  "duplicateShoppingNameError": "同じ名前の品が、すでに買い物リストにあります",
   "edit": "編集",
   "enabled": "有効",
   "errorWithDetail": "{{message}}（詳細: {{detail}}）",

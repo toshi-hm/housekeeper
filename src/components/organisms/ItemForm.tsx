@@ -185,6 +185,9 @@ export const ItemForm = ({
     pin_x: defaultValues?.pin_x ?? null,
     pin_y: defaultValues?.pin_y ?? null,
   });
+  const [initialValues] = useState(values);
+  /** 直前のバーコード読み取りで自動入力した値。次の読み取りで、触っていない項目を戻す。 */
+  const barcodePrefillRef = useRef<Partial<ItemFormValues>>({});
   const [storeNameSettled, setStoreNameSettled] = useState(false);
   if (lateStoreName && !storeNameSettled) {
     setStoreNameSettled(true);
@@ -329,6 +332,25 @@ export const ItemForm = ({
     }
   };
 
+  // 前の商品から自動で入った値を、別の商品に残さない（#1544）。
+  const resetBarcodePrefill = () => {
+    const prefill = barcodePrefillRef.current;
+    barcodePrefillRef.current = {};
+    const untouched = (previous: ItemFormValues) =>
+      Object.fromEntries(
+        (Object.keys(prefill) as (keyof ItemFormValues)[])
+          .filter((key) => previous[key] === prefill[key])
+          .map((key) => [key, initialValues[key]]),
+      ) as Partial<ItemFormValues>;
+    setValues((previous) => ({ ...previous, ...untouched(previous) }));
+    const amount = prefill.content_amount;
+    if (amount !== undefined) {
+      setContentAmountRaw((raw) =>
+        raw === String(amount) ? String(initialValues.content_amount) : raw,
+      );
+    }
+  };
+
   const handleBarcodeScan = async (barcode: string) => {
     setShowScanner(false);
     set("barcode", barcode);
@@ -340,9 +362,15 @@ export const ItemForm = ({
       const result = await lookup(barcode);
       setLookupResult(result.product);
       setLookupSource(result.source);
-      if (result.product?.name) set("name", result.product.name);
+      if (prefillFromBarcode) resetBarcodePrefill();
+      if (result.product?.name) {
+        set("name", result.product.name);
+        barcodePrefillRef.current = { name: result.product.name };
+      }
       if (prefillFromBarcode && result.itemDefaults) {
-        setValues((previous) => ({ ...previous, ...result.itemDefaults, units: previous.units }));
+        const { units: _units, ...defaults } = result.itemDefaults;
+        barcodePrefillRef.current = { ...barcodePrefillRef.current, ...defaults };
+        setValues((previous) => ({ ...previous, ...defaults }));
         if (result.itemDefaults.content_amount !== undefined) {
           setContentAmountRaw(String(result.itemDefaults.content_amount));
         }
@@ -356,6 +384,7 @@ export const ItemForm = ({
       }
       onBarcodeScanned?.(barcode, result.source, result.itemDefaults, result.tagIds);
     } catch {
+      if (prefillFromBarcode) resetBarcodePrefill();
       setLookupResult(null);
       toast(t("barcodeLookupError"), "error");
       onBarcodeScanned?.(barcode, null);

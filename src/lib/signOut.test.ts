@@ -11,8 +11,8 @@ beforeEach(() => {
   mock.module("@/lib/supabase", () => ({
     supabase: {
       auth: {
-        signOut: mock(() => {
-          calls.push("signOut");
+        signOut: mock((options?: { scope?: string }) => {
+          calls.push(`signOut:${options?.scope}`);
           return Promise.resolve({ error: null });
         }),
       },
@@ -21,12 +21,12 @@ beforeEach(() => {
 });
 
 describe("signOutUser", () => {
-  test("Push購読の解除をセッション破棄(signOut)より先に実行する (#1134)", async () => {
+  test("Push購読の解除をセッション破棄(signOut)より先に実行する (#1134)。ほかの端末は巻き込まない (#1551)", async () => {
     await signOutUser(() => {
       calls.push("unsubscribe");
       return Promise.resolve();
     });
 
-    expect(calls).toEqual(["unsubscribe", "signOut"]);
+    expect(calls).toEqual(["unsubscribe", "signOut:local"]);
   });
 });

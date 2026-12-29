@@ -94,6 +94,7 @@ const PurchaseDialogContent = ({
   const defaultValues: Partial<ItemFormValues> = existingItem
     ? {
         name: itemName ?? existingItem.name,
+        barcode: existingItem.barcode ?? "",
         category_id: existingItem.category_id ?? null,
         storage_location_id: existingItem.storage_location_id ?? null,
         pin_x: existingItem.pin_x ?? null,

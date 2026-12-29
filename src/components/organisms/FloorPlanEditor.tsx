@@ -16,6 +16,8 @@ import type { StorageLocation } from "@/types/item";
 interface FloorPlanEditorProps {
   initialDocument: FloorPlanDocument;
   onSave: (document: FloorPlanDocument) => void;
+  /** 保存していない変更の有無が変わったとき。 */
+  onDirtyChange?: (isDirty: boolean) => void;
   isSaving?: boolean;
   storageLocationMarkers?: FloorPlanStorageLocationMarker[];
   storageLocations?: StorageLocation[];
@@ -56,6 +58,7 @@ const newId = (): string => crypto.randomUUID();
 export const FloorPlanEditor = ({
   initialDocument,
   onSave,
+  onDirtyChange,
   isSaving = false,
   storageLocationMarkers = [],
   storageLocations = [],
@@ -83,6 +86,9 @@ export const FloorPlanEditor = ({
   const [isMarkerMode, setIsMarkerMode] = useState(false);
   const [drag, setDrag] = useState<DragState | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+
+  const isDirty = state.undoStack.length > 0;
+  useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
 
   // The browser decides whether a touch pans at touchstart, before the
   // re-render that adds `touch-none` for the drag, so a drag on a wall/shape

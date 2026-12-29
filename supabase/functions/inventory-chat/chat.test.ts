@@ -9,6 +9,8 @@ import {
 import type { InventoryItem } from "./types.ts";
 import { parseChatLanguage } from "./validation.ts";
 
+const TODAY = "2026-12-29";
+
 const makeItem = (overrides: Partial<InventoryItem> = {}): InventoryItem => ({
   id: "item-1",
   name: "牛乳",
@@ -67,7 +69,7 @@ Deno.test("isValidGeminiChatResult - rejects item without id", () => {
 // buildInventoryContext
 
 Deno.test("buildInventoryContext - includes total_remaining and joins", () => {
-  const ctx = JSON.parse(buildInventoryContext([makeItem()], []));
+  const ctx = JSON.parse(buildInventoryContext([makeItem()], [], TODAY));
   assert.strictEqual(ctx.inventory.length, 1);
   assert.strictEqual(ctx.inventory[0].total_remaining, "1000mL");
   assert.strictEqual(ctx.inventory[0].category, "飲料");
@@ -77,10 +79,20 @@ Deno.test("buildInventoryContext - includes total_remaining and joins", () => {
 
 Deno.test("buildInventoryContext - opened_remaining reduces total", () => {
   const ctx = JSON.parse(
-    buildInventoryContext([makeItem({ units: 2, opened_remaining: 200 })], []),
+    buildInventoryContext([makeItem({ units: 2, opened_remaining: 200 })], [], TODAY),
   );
   // one sealed unit (500) + opened remaining (200) = 700
   assert.strictEqual(ctx.inventory[0].total_remaining, "700mL");
+});
+
+Deno.test("buildInventoryContext - gives today's date and the days left (#1550)", () => {
+  const items = ["2026-12-31", "2026-12-28", null].map((expiry_date) => makeItem({ expiry_date }));
+  const ctx = JSON.parse(buildInventoryContext(items, [], TODAY));
+  assert.strictEqual(ctx.today, TODAY);
+  assert.deepStrictEqual(
+    ctx.inventory.map((item: { days_until_expiry: number | null }) => item.days_until_expiry),
+    [2, -1, null],
+  );
 });
 
 // buildContents
@@ -192,19 +204,19 @@ Deno.test("buildContents - collapses consecutive same-role turns anywhere in his
 Deno.test(
   "buildGeminiRequestBody - uses thinkingBudget, not thinkingLevel (gemini-2.5-flash only supports thinkingBudget)",
   () => {
-    const body = buildGeminiRequestBody("卵はある？", [], [makeItem()], []);
+    const body = buildGeminiRequestBody("卵はある？", [], [makeItem()], [], TODAY);
     assert.deepStrictEqual(body.generationConfig?.thinkingConfig, { thinkingBudget: 1024 });
   },
 );
 
 Deno.test("buildGeminiRequestBody - defaults to the Japanese system prompt", () => {
-  const body = buildGeminiRequestBody("卵はある？", [], [makeItem()], []);
+  const body = buildGeminiRequestBody("卵はある？", [], [makeItem()], [], TODAY);
   const text = body.systemInstruction?.parts[0]?.text ?? "";
   assert.match(text, /日本語の自然な会話文/);
 });
 
 Deno.test("buildGeminiRequestBody - uses the English system prompt when language is 'en'", () => {
-  const body = buildGeminiRequestBody("Do I have eggs?", [], [makeItem()], [], "en");
+  const body = buildGeminiRequestBody("Do I have eggs?", [], [makeItem()], [], TODAY, "en");
   const text = body.systemInstruction?.parts[0]?.text ?? "";
   assert.match(text, /natural, concise English/);
   assert.doesNotMatch(text, /日本語の自然な会話文/);

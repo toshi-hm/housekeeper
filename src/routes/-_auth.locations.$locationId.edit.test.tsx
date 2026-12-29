@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Store } from "@tanstack/store";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { useEffect, useState } from "react";
 
 import * as FloorPlanEditorModule from "@/components/organisms/FloorPlanEditor";
 import * as useFloorPlansModule from "@/hooks/useFloorPlans";
 import * as useMasterDataModule from "@/hooks/useMasterData";
-import { OfflineError } from "@/lib/requireOnline";
+import { FloorPlanConflictError, OfflineError } from "@/lib/requireOnline";
 import { ToastContext } from "@/lib/toast-context";
 import type { StorageLocation } from "@/types/item";
 
@@ -125,5 +126,57 @@ describe("FloorPlanEditorPage — オフライン保存(#1007)", () => {
     // 汎用フォールバックとは異なるメッセージであるべき(#1007)。
     const [message] = toastMock.mock.calls[0] as [string, string];
     expect(message.toLowerCase()).not.toBe("unknownerror");
+  });
+
+  it("描いている間にほかの端末で保存されても、編集中の内容と版を保つ (#1553)", async () => {
+    const plan = (revision: number) => ({ id: "plan-1", name: "間取り", revision, document: {} });
+    let data = plan(1);
+    const latest = plan(3);
+    floorPlanSpy.mockImplementation(() => ({
+      data,
+      isLoading: false,
+      isError: false,
+      refetch: () => Promise.resolve({ data: latest, isSuccess: true }),
+    }));
+    const saved: unknown[] = [];
+    saveFloorPlanSpy = spyOn(useFloorPlansModule, "useUpsertFloorPlan").mockReturnValue({
+      mutate: (input: { revision?: number }, options: { onError?: (error: unknown) => void }) => {
+        saved.push(input.revision);
+        options.onError?.(new FloorPlanConflictError());
+      },
+      isPending: false,
+    } as unknown as ReturnType<typeof useFloorPlansModule.useUpsertFloorPlan>);
+    editorSpy.mockImplementation((({
+      onSave,
+      onDirtyChange,
+    }: {
+      onSave: (document: unknown) => void;
+      onDirtyChange: (dirty: boolean) => void;
+    }) => {
+      const [drawn, setDrawn] = useState(false);
+      useEffect(() => onDirtyChange(drawn), [drawn, onDirtyChange]);
+      return (
+        <>
+          <button onClick={() => setDrawn(true)}>draw</button>
+          <button onClick={() => onSave({})}>{drawn ? "save drawn" : "save"}</button>
+        </>
+      );
+    }) as unknown as typeof FloorPlanEditorModule.FloorPlanEditor);
+
+    const { getByText, rerender } = renderPage();
+    // 描く前なら、新しい版に差し替わる。
+    data = plan(2);
+    rerender(<FloorPlanEditorPage />);
+    fireEvent.click(getByText("draw"));
+    data = latest;
+    rerender(<FloorPlanEditorPage />);
+    fireEvent.click(getByText("save drawn"));
+    expect(saved).toEqual([2]);
+
+    // 競合の案内から読み直したときだけ、最新の版になる。
+    const options = toastMock.mock.calls[0]?.[2] as { action: { onClick: () => void } };
+    await act(async () => options.action.onClick());
+    fireEvent.click(getByText("save"));
+    expect(saved).toEqual([2, 3]);
   });
 });

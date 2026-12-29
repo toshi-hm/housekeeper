@@ -217,8 +217,17 @@ export const consumeItem = async ({
     .select("*")
     .eq("id", item.id)
     .single();
-  if (error) throw error;
-  return { ...(updated as Item), _logInsertFailed: logInsertFailed, _undo: undoInfo };
+  if (error) {
+    // 消費は終わっている。失敗と伝えると、押し直しで二重に消費される（#1543）。
+    // oxlint-disable-next-line no-console
+    console.warn("consumeItem: failed to re-read the item", error);
+  }
+  const latest: Item =
+    (updated as Item | null) ??
+    (undoInfo.kind === "direct"
+      ? { ...item, units: undoInfo.unitsAfter, opened_remaining: undoInfo.openedRemainingAfter }
+      : item);
+  return { ...latest, _logInsertFailed: logInsertFailed, _undo: undoInfo };
 };
 
 /** Reverses a `consumeItem` call using the `_undo` metadata it returned (#478). */
@@ -290,6 +299,8 @@ export const useConsumeItem = () => {
       if (data._logInsertFailed) toast(t("consumptionLogFailed"), "warning");
     },
     onError: (error) => {
+      void qc.invalidateQueries({ queryKey: ["items"] });
+      void qc.invalidateQueries({ queryKey: LOTS_KEY });
       if (error instanceof OfflineError) toast(t("offlineError"), "error");
       else if (error instanceof ConcurrentUpdateError) toast(t("lotConflictError"), "error");
       // #832: computeConsumption throws Error("insufficientStock") when the

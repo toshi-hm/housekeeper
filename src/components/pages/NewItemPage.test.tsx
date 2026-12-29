@@ -13,6 +13,7 @@ import * as useItemsModule from "@/hooks/useItems";
 import * as useTagsModule from "@/hooks/useTags";
 import * as useUserSettingsModule from "@/hooks/useUserSettings";
 import i18n from "@/lib/i18n";
+import { loadItemFormDraft, saveItemFormDraft } from "@/lib/itemFormDraft";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 import type { Item, ItemFormValues } from "@/types/item";
 
@@ -560,6 +561,22 @@ describe("NewItemPage - quick consume sheet on barcode match (#924)", () => {
     expect(dialog.textContent).toContain("醤油");
   });
 
+  it("日用品に変えた商品の古い期限を、在庫ありの案内に出さない (#1548)", async () => {
+    findActiveItemSpy = spyOn(useItemsModule, "findActiveItemByBarcode").mockResolvedValue({
+      ...matchedItem,
+      item_type: "daily_goods",
+      expiry_date: "2020-01-01",
+    });
+    mockLots([]);
+    const { getByTestId, findByRole, container } = render(<NewItemPage />, {
+      wrapper: WrapperWithI18n,
+    });
+    fireEvent.click(getByTestId("scan-barcode"));
+    await findByRole("dialog");
+    expect(container.textContent).not.toContain("2020");
+    expect(container.textContent).not.toMatch(/期限切れ|Expired/);
+  });
+
   it("does not open the quick-consume sheet when the scanned barcode has no in-stock match", async () => {
     findActiveItemSpy = spyOn(useItemsModule, "findActiveItemByBarcode").mockResolvedValue(null);
     mockLots([]);
@@ -592,6 +609,12 @@ describe("NewItemPage - quick consume sheet on barcode match (#924)", () => {
       created_at: "2026-02-01T00:00:00.000Z",
     };
     mockLots([laterExpiringLot, soonExpiringLot]);
+    saveItemFormDraft("new-item", {
+      values: minimalFormValues,
+      unitsRaw: "1",
+      contentAmountRaw: "1",
+    });
+    expect(loadItemFormDraft("new-item")).not.toBeNull();
 
     const { getByTestId, findByRole } = render(<NewItemPage />, { wrapper: WrapperWithI18n });
     fireEvent.click(getByTestId("scan-barcode"));
@@ -602,6 +625,8 @@ describe("NewItemPage - quick consume sheet on barcode match (#924)", () => {
     const call = consumeLotMutateAsync.mock.calls[0]?.[0] as { lot: { id: string } };
     expect(call.lot.id).toBe("lot-soon");
     expect(consumeItemMutateAsync).not.toHaveBeenCalled();
+    // 使っただけの商品を、次に開いたときの下書きに残さない (#1546)
+    await waitFor(() => expect(loadItemFormDraft("new-item")).toBeNull());
   });
 
   it("残量が1パック未満の開封済みロットでは、残量全てを消費量にして使い切る (#1300)", async () => {

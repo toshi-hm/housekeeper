@@ -10,5 +10,7 @@ export const signOutUser = async (
   unsubscribePush: () => Promise<void> = unsubscribePushOnSignOut,
 ): Promise<void> => {
   await unsubscribePush();
-  await supabase.auth.signOut();
+  // 既定の global はほかの端末もログアウトさせ、未同期の操作まで消す。通信できないときは
+  // 何も起きない。local はこの端末のセッションを、通信より先に消す（#1551）。
+  await supabase.auth.signOut({ scope: "local" });
 };

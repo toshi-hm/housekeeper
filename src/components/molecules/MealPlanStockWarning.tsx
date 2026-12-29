@@ -36,7 +36,7 @@ export const MealPlanStockWarning = ({
       <ul className="list-inside list-disc text-xs">
         {shortages.map((shortage) => (
           <li key={shortage.item_id}>
-            {shortage.item_name} —{" "}
+            {shortage.is_deleted ? t("deletedIngredient") : shortage.item_name} —{" "}
             {t("stockShortageAmount", {
               required: shortage.required,
               available: shortage.available,
@@ -45,16 +45,18 @@ export const MealPlanStockWarning = ({
           </li>
         ))}
       </ul>
-      <Button
-        size="sm"
-        variant="outline"
-        className="border-orange-400 bg-orange-50 text-orange-800 hover:bg-orange-100 dark:border-orange-700 dark:bg-orange-950/30 dark:text-orange-200"
-        disabled={isAdding}
-        onClick={onAddMissingToShoppingList}
-      >
-        <ShoppingCart className="mr-2 h-3.5 w-3.5" />
-        {t("addMissingToShoppingList")}
-      </Button>
+      {shortages.some((shortage) => !shortage.is_deleted) && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="border-orange-400 bg-orange-50 text-orange-800 hover:bg-orange-100 dark:border-orange-700 dark:bg-orange-950/30 dark:text-orange-200"
+          disabled={isAdding}
+          onClick={onAddMissingToShoppingList}
+        >
+          <ShoppingCart className="mr-2 h-3.5 w-3.5" />
+          {t("addMissingToShoppingList")}
+        </Button>
+      )}
     </div>
   );
 };

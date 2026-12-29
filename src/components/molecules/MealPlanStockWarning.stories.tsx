@@ -32,3 +32,11 @@ export const Adding: Story = {
     isAdding: true,
   },
 };
+
+export const DeletedIngredient: Story = {
+  args: {
+    shortages: [
+      { item_id: "1", item_name: "", is_deleted: true, required: 1, available: 0, unit: "" },
+    ],
+  },
+};
