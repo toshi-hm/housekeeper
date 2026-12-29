@@ -6,6 +6,7 @@
   "alreadyExecuted": "This meal was already executed. No stock was consumed",
   "assignRecipe": "Choose a recipe",
   "changeRecipe": "Change",
+  "deletedIngredient": "Deleted item",
   "emptySlot": "Tap to plan a meal",
   "execute": "Execute",
   "executeAnyway": "Execute anyway",

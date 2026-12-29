@@ -1,3 +1,4 @@
+import { daysUntil } from "../_shared/today.ts";
 import type {
   ChatHistoryTurn,
   ChatLanguage,
@@ -42,6 +43,7 @@ export const isValidGeminiChatResult = (data: unknown): data is GeminiChatResult
 export const buildInventoryContext = (
   items: InventoryItem[],
   recentlyConsumed: RecentlyConsumedItem[],
+  today: string,
 ): string => {
   const inventoryList = items.map((item) => ({
     id: item.id,
@@ -50,13 +52,14 @@ export const buildInventoryContext = (
     storage_location: item.storage_locations?.name ?? null,
     total_remaining: formatTotalRemaining(item),
     expiry_date: item.expiry_date,
+    days_until_expiry: item.expiry_date ? daysUntil(item.expiry_date, today) : null,
   }));
   const consumedList = recentlyConsumed.map((c) => ({
     item_id: c.item_id,
     item_name: c.item_name,
     last_consumed_at: c.last_consumed_at,
   }));
-  return JSON.stringify({ inventory: inventoryList, recently_consumed: consumedList });
+  return JSON.stringify({ today, inventory: inventoryList, recently_consumed: consumedList });
 };
 
 const SYSTEM_PROMPT_JA = `あなたは家庭の在庫管理アシスタントです。
@@ -65,6 +68,7 @@ const SYSTEM_PROMPT_JA = `あなたは家庭の在庫管理アシスタントで
 ルール:
 - 回答(reply)は日本語の自然な会話文で、簡潔に。マークダウンの見出しや表は使わず、必要なら箇条書き程度に留める。
 - 在庫データ(inventory)に該当アイテムがあれば、残量(total_remaining)・賞味期限(expiry_date)・保管場所(storage_location)を踏まえて答える。
+- 「今週」「期限切れ」などは today を基準に、days_until_expiry(残り日数。負は期限切れ)で判断する。
 - 該当アイテムが在庫になく recently_consumed にあれば「最近使い切った」旨を伝える。
 - どちらにもなければ「自宅にありません」と伝える。
 - 商品名は部分一致・類似語も許容する（例:「牛乳」は「低脂肪牛乳」にもマッチ）。
@@ -78,6 +82,7 @@ You chat with the user and answer questions about stock, expiry dates, storage l
 Rules:
 - Write the reply in natural, concise English conversational text. Do not use markdown headings or tables; a short bullet list is fine if needed.
 - If a matching item exists in the inventory data, answer using its remaining amount (total_remaining), expiry date (expiry_date), and storage location (storage_location).
+- Judge "this week", "expired" and similar relative to today, using days_until_expiry (negative means already expired).
 - If the item is not in the inventory but appears in recently_consumed, say it was recently used up.
 - If it appears in neither, say it is not in the house.
 - Match item names loosely, including partial matches and synonyms (e.g. "milk" also matches "low-fat milk").
@@ -152,14 +157,15 @@ export const buildGeminiRequestBody = (
   history: ChatHistoryTurn[],
   items: InventoryItem[],
   recentlyConsumed: RecentlyConsumedItem[],
+  today: string,
   language: ChatLanguage = "ja",
 ): GeminiRequest => {
-  const inventoryContext = buildInventoryContext(items, recentlyConsumed);
+  const inventoryContext = buildInventoryContext(items, recentlyConsumed, today);
   return {
     systemInstruction: {
       parts: [
         {
-          text: `${getSystemPrompt(language)}\n\n在庫データ(inventory=現在の在庫, recently_consumed=過去2か月以内に使い切ったアイテム):\n${inventoryContext}`,
+          text: `${getSystemPrompt(language)}\n\n在庫データ(today=今日の日付, inventory=現在の在庫, recently_consumed=過去2か月以内に使い切ったアイテム):\n${inventoryContext}`,
         },
       ],
     },
@@ -179,6 +185,7 @@ export const queryGeminiChat = async (
   history: ChatHistoryTurn[],
   items: InventoryItem[],
   recentlyConsumed: RecentlyConsumedItem[],
+  today: string,
   language: ChatLanguage = "ja",
 ): Promise<GeminiResult> => {
   const apiKey = Deno.env.get("GEMINI_API_KEY");
@@ -188,7 +195,7 @@ export const queryGeminiChat = async (
   }
 
   const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-  const body = buildGeminiRequestBody(message, history, items, recentlyConsumed, language);
+  const body = buildGeminiRequestBody(message, history, items, recentlyConsumed, today, language);
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);

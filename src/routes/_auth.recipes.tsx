@@ -154,7 +154,7 @@ export const RecipesPage = () => {
           <ul className="list-inside list-disc space-y-2 text-sm">
             {pendingExecution.shortages.map((shortage) => (
               <li key={shortage.item_id}>
-                {shortage.item_name} —{" "}
+                {shortage.is_deleted ? t("recipeItemDeleted") : shortage.item_name} —{" "}
                 {t("stockWarningRequired", {
                   required: shortage.required,
                   available: shortage.available,

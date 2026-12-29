@@ -1206,3 +1206,58 @@ describe("useOfflineActionQueue", () => {
     });
   });
 });
+
+describe("useOfflineActionQueue - 応答を待つ間に画面を離れた場合 (#1542)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setOnline(true);
+  });
+
+  const deferredAddAlert = () => {
+    const rejects: ((error: Error) => void)[] = [];
+    const addAlert = mock(
+      () => new Promise<{ id: string }>((_resolve, reject) => rejects.push(reject)),
+    );
+    return { rejects, addAlert };
+  };
+  const render = (addAlert: (input: UpsertShoppingItemInput) => Promise<{ id: string }>) =>
+    renderHook(
+      () =>
+        useOfflineActionQueue({
+          householdId: "household-1",
+          getCurrentHouseholdId: async () => "household-1",
+          purchase: async () => ({ id: "item" }),
+          addAlert,
+        }),
+      { wrapper: makeWrapper([]).Wrapper },
+    );
+
+  test("離れた後に通信が失敗しても、操作をすべて保存する", async () => {
+    const { rejects, addAlert } = deferredAddAlert();
+    const { result, unmount } = render(addAlert);
+    const first = result.current.queueAddAlert(addAlertInput("item-1"));
+    const second = result.current.queueAddAlert(addAlertInput("item-2"));
+    unmount();
+    rejects.forEach((reject) => reject(new TypeError("Failed to fetch")));
+
+    expect(await first).toEqual({ status: "queued" });
+    expect(await second).toEqual({ status: "queued" });
+    expect(
+      readOfflineActionQueue().map(({ payload }) => (payload as { name: string }).name),
+    ).toEqual(["item-1", "item-2"]);
+  });
+
+  test("開き直した画面にも、離れた画面が保存した操作が出る", async () => {
+    const { rejects, addAlert } = deferredAddAlert();
+    const left = render(addAlert);
+    const pending = left.result.current.queueAddAlert(addAlertInput("item-1"));
+    left.unmount();
+    const reopened = render(addAlert);
+    expect(reopened.result.current.queueLength).toBe(0);
+    await act(async () => {
+      rejects[0]?.(new TypeError("Failed to fetch"));
+      await pending;
+    });
+    expect(reopened.result.current.queueLength).toBe(1);
+  });
+});

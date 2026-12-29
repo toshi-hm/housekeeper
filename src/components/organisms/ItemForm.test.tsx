@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
+import * as BarcodeScannerModule from "@/components/organisms/BarcodeScanner";
+import * as useBarcodeLookupModule from "@/hooks/useBarcodeLookup";
 import * as useCustomUnitsModule from "@/hooks/useCustomUnits";
 import * as useItemLotsModule from "@/hooks/useItemLots";
 import * as useItemsModule from "@/hooks/useItems";
@@ -13,6 +15,7 @@ import * as useSuggestedLocationModule from "@/hooks/useSuggestedLocation";
 import i18n from "@/lib/i18n";
 import { loadItemFormDraft, saveItemFormDraft } from "@/lib/itemFormDraft";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
+import type { BarcodeLookupResult } from "@/types/barcode";
 import type { ItemFormValues } from "@/types/item";
 
 // NewItemPage.test.tsx uses module mocks for ItemForm. Restore them before this
@@ -1241,4 +1244,74 @@ const emptyValues = () => ({
   reorder_threshold: null,
   pin_x: null,
   pin_y: null,
+});
+
+describe("ItemForm — 続けてバーコードを読み取る (#1544)", () => {
+  const milk: BarcodeLookupResult = {
+    product: { name: "牛乳" },
+    source: "db",
+    itemDefaults: { content_amount: 1000, content_unit: "mL", notes: "低脂肪", unit_price: 200 },
+  };
+  let lookupSpy: ReturnType<typeof spyOn>;
+  let scannerSpy: ReturnType<typeof spyOn>;
+  let code = "";
+  let results: Record<string, BarcodeLookupResult> = {};
+
+  beforeEach(() => {
+    lookupSpy = spyOn(useBarcodeLookupModule, "useBarcodeLookup").mockImplementation(() => ({
+      lookup: async (barcode: string) => results[barcode] ?? { product: null, source: null },
+      isLoading: false,
+      error: null,
+    }));
+    scannerSpy = spyOn(BarcodeScannerModule, "BarcodeScanner").mockImplementation((({
+      onScan,
+    }: {
+      onScan: (barcode: string) => void;
+    }) => (
+      <button type="button" data-testid="scan" onClick={() => onScan(code)}>
+        scan
+      </button>
+    )) as unknown as typeof BarcodeScannerModule.BarcodeScanner);
+  });
+  afterEach(() => {
+    lookupSpy.mockRestore();
+    scannerSpy.mockRestore();
+  });
+
+  const scan = async (view: ReturnType<typeof render>, barcode: string) => {
+    code = barcode;
+    fireEvent.click(view.getByRole("button", { name: i18n.t("items:scanBarcode") }));
+    fireEvent.click(await view.findByTestId("scan"));
+    await waitFor(() =>
+      expect((view.container.querySelector("#barcode") as HTMLInputElement).value).toBe(barcode),
+    );
+    await act(async () => {});
+  };
+  const field = (view: ReturnType<typeof render>, id: string) =>
+    (view.container.querySelector(`#${id}`) as HTMLInputElement).value;
+
+  it("前の商品から自動で入った値を消す", async () => {
+    results = { A: milk, B: { product: { name: "電池" }, source: "api" } };
+    const view = render(<ItemForm onSubmit={() => {}} prefillFromBarcode />, { wrapper });
+    await scan(view, "A");
+    expect(field(view, "notes")).toBe("低脂肪");
+    await scan(view, "B");
+    expect(field(view, "name")).toBe("電池");
+    expect(field(view, "notes")).toBe("");
+    expect(field(view, "unit_price")).toBe("");
+    expect(field(view, "content_amount")).toBe("1");
+  });
+
+  it("見つからない商品では品名も消し、自分で入力した値は残す", async () => {
+    results = { A: milk };
+    const view = render(<ItemForm onSubmit={() => {}} prefillFromBarcode />, { wrapper });
+    await scan(view, "A");
+    const price = view.container.querySelector("#unit_price") as HTMLInputElement;
+    await userEvent.clear(price);
+    await userEvent.type(price, "300");
+    await scan(view, "C");
+    expect(field(view, "name")).toBe("");
+    expect(field(view, "notes")).toBe("");
+    expect(field(view, "unit_price")).toBe("300");
+  });
 });

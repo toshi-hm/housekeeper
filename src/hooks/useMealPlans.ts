@@ -212,6 +212,10 @@ export const useExecuteMealPlan = () => {
   });
 };
 
+/** 買い物リストに追加できる不足。削除済みのアイテムは品名が分からないため除く（#1549）。 */
+export const purchasableShortages = (shortages: RecipeShortage[]): RecipeShortage[] =>
+  shortages.filter((shortage) => !shortage.is_deleted);
+
 /**
  * `checkRecipeStock` が返す不足（`RecipeShortage`）1件を、買い物リストへの
  * 追加入力に変換する。`desired_units` は既存のダッシュボード「不足分を買い物

@@ -60,7 +60,8 @@ mock.module("@/lib/supabase", () => ({
   supabase: { from: fromMock, auth: { getUser: getUserMock } },
 }));
 
-const { upsertMealPlan, shortageToShoppingItemInput } = await import("@/hooks/useMealPlans");
+const { purchasableShortages, upsertMealPlan, shortageToShoppingItemInput } =
+  await import("@/hooks/useMealPlans");
 
 beforeEach(() => {
   callLog = [];
@@ -142,6 +143,14 @@ describe("upsertMealPlan", () => {
       executed_at: null,
     });
   });
+});
+
+test("削除済みの材料は買い物リストに追加しない (#1549)", () => {
+  const base = { required: 1, available: 0, unit: "" };
+  const egg: RecipeShortage = { ...base, item_id: "item-1", item_name: "卵" };
+  expect(
+    purchasableShortages([egg, { ...base, item_id: "gone", item_name: "", is_deleted: true }]),
+  ).toEqual([egg]);
 });
 
 describe("shortageToShoppingItemInput", () => {

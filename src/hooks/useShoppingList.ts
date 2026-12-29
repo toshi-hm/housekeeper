@@ -143,6 +143,14 @@ const mergeIntoDuplicatePlannedItem = async (
   throw new ConcurrentUpdateError();
 };
 
+/** 品名の変更先が、すでにリストにある（#1547）。 */
+class DuplicateShoppingNameError extends Error {
+  constructor() {
+    super("Another planned shopping item has the same name");
+    this.name = "DuplicateShoppingNameError";
+  }
+}
+
 /** `useUpsertShoppingItem` の実処理。単体テストのため素の関数として切り出している。 */
 export const upsertShoppingItem = async (input: UpsertShoppingItemInput) => {
   requireOnline();
@@ -194,6 +202,7 @@ export const upsertShoppingItem = async (input: UpsertShoppingItemInput) => {
       const merged = await mergeIntoDuplicatePlannedItem(input);
       if (merged) return merged;
     }
+    if (error.code === "23505") throw new DuplicateShoppingNameError();
     throw new Error(error.message);
   }
   return data;
@@ -254,6 +263,8 @@ export const useUpsertShoppingItem = ({
         toast(t("offlineError"), "error");
       } else if (error instanceof ConcurrentUpdateError) {
         toast(t("lotConflictError"), "error");
+      } else if (error instanceof DuplicateShoppingNameError) {
+        toast(t("duplicateShoppingNameError"), "error");
       } else {
         toast(t("unknownError"), "error");
       }
@@ -318,7 +329,8 @@ const markShoppingItemPurchased = async (shoppingItemId: string, itemId: string)
  * `item_type`（種別）は含める。購入店（`store_name`）は `item_lots` の列で
  * `lotValuesFromForm` が保存し、タグは items_to_tags なので呼び出し側（購入画面）が別途保存する。
  *
- * `units`/`content_amount`/`content_unit`/`barcode` 等は含めない —
+ * `barcode` は入力があるときだけ含める（空欄で登録済みの値を消さない、#1545）。
+ * `units`/`content_amount`/`content_unit` 等は含めない —
  * これらはロット（`lotValuesFromForm`）または `syncItemAggregate` が
  * 別途扱う値であり、購入フォームの `units`（今回購入した数量）を
  * そのまま item 側の `units` に書くと在庫数が壊れるため。
@@ -327,6 +339,7 @@ const markShoppingItemPurchased = async (shoppingItemId: string, itemId: string)
  */
 const mergeableItemFieldsFromForm = (itemValues: ItemFormValues) =>
   normalizeUpdateValues({
+    ...(itemValues.barcode ? { barcode: itemValues.barcode } : {}),
     category_id: itemValues.category_id,
     storage_location_id: itemValues.storage_location_id,
     notes: itemValues.notes,

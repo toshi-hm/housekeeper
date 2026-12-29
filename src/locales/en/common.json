@@ -12,6 +12,7 @@
   "deleteSuccess": "Deleted",
   "disabled": "Disabled",
   "duplicateError": "The same data already exists. Reload the page and check",
+  "duplicateShoppingNameError": "An item with this name is already on the shopping list",
   "edit": "Edit",
   "enabled": "Enabled",
   "errorWithDetail": "{{message}} (details: {{detail}})",

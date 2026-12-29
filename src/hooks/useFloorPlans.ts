@@ -121,6 +121,8 @@ export const useUpsertFloorPlan = () => {
             .eq("revision", input.revision ?? 1)
         : supabase.from("floor_plans").insert(payload);
       const { data, error } = await query.select().maybeSingle();
+      // 最初の間取りを、ほかの端末が先に保存していた。
+      if (error?.code === "23505" && !input.id) throw new FloorPlanConflictError();
       if (error) throw error;
       if (!data) {
         if (input.id) throw new FloorPlanConflictError();

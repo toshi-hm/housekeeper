@@ -23,7 +23,7 @@ import {
   useCreateItem,
   useItem,
 } from "@/hooks/useItems";
-import { useStorageLocations } from "@/hooks/useMasterData";
+import { useCategories, useStorageLocations } from "@/hooks/useMasterData";
 import { setItemTags, useCreateTag, useTags } from "@/hooks/useTags";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { useUserSettings } from "@/hooks/useUserSettings";
@@ -31,6 +31,7 @@ import { clearItemFormDraft } from "@/lib/itemFormDraft";
 import { OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
 import {
+  dropExpiryForDailyGoods,
   getLotRemainingAmount,
   getQuickConsumeAmount,
   isAlreadyInStock,
@@ -76,6 +77,8 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const { data: tags = [] } = useTags();
   const createTag = useCreateTag();
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  /** 直前のバーコード読み取りで自動選択したタグ。 */
+  const prefilledTagIdsRef = useRef<string[]>([]);
   // スタック確認ダイアログの対象の既存アイテム（null なら閉じている）
   const [stackTarget, setStackTarget] = useState<Item | null>(null);
   const closeStackDialog = () => setStackTarget(null);
@@ -88,6 +91,8 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const { data: cloneSource, isLoading: isCloneLoading } = useItem(cloneFrom ?? "");
   const { data: userSettings, isLoading: isSettingsLoading } = useUserSettings();
   const { data: locations = [] } = useStorageLocations();
+  const { data: categories = [] } = useCategories();
+  const categoryById = Object.fromEntries(categories.map((c) => [c.id, c]));
 
   // #924: クイック消費シート用。対象ロットの選定はFEFO（expiry_date昇順）で行い
   // （docs/specs/features/quick-consume.md、既存の consumeItem/#446 と同じ優先順位）、
@@ -146,7 +151,11 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
     tagIds?: string[],
   ) => {
     void warnIfRepeatWaste({ barcode });
+    const previousTagIds = prefilledTagIdsRef.current;
+    prefilledTagIdsRef.current = (source === "db" && tagIds) || [];
     if (source === "db" && tagIds) setSelectedTagIds(tagIds);
+    // 前の商品のタグを、別の商品に残さない（#1544）。
+    else setSelectedTagIds((ids) => ids.filter((id) => !previousTagIds.includes(id)));
     if (source !== "db") {
       setExistingItem(null);
       setQuickConsumeItem(null);
@@ -165,6 +174,11 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
 
   const handleNameBlur = (name: string) => {
     void warnIfRepeatWaste({ name });
+  };
+
+  // 登録せずに使うだけなら、読み取りで埋まったフォームを下書きに残さない（#1546）。
+  const discardScannedDraft = () => {
+    if (!cloneFrom) clearItemFormDraft("new-item");
   };
 
   // #924: 「1点使う」。ロットが1件以上あればFEFO先頭ロットを対象に既存の
@@ -216,6 +230,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
         undo,
       });
       setQuickConsumeItem(null);
+      discardScannedDraft();
       void navigate({ to: "/" });
     } catch {
       // Error toast is handled by useConsumeLot/useConsumeItem's onError
@@ -229,6 +244,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
     const itemId = quickConsumeItem.id;
     const lotId = quickConsumeFefoLot?.id;
     setQuickConsumeItem(null);
+    discardScannedDraft();
     void navigate({ to: "/items/$itemId/consume", params: { itemId }, search: { lotId } });
   };
 
@@ -384,7 +400,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
         <AlreadyInStockBanner
           units={existingItem.units}
           locationName={existingItemLocationName}
-          expiryDate={existingItem.expiry_date}
+          expiryDate={dropExpiryForDailyGoods([existingItem], categoryById)[0]?.expiry_date ?? null}
           onAddNewLot={() => setExistingItem(null)}
           onViewExisting={() => {
             void navigate({ to: "/items/$itemId", params: { itemId: existingItem.id } });

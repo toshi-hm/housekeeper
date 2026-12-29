@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { LOTS_KEY, restoreLotConsumption, syncItemAggregate } from "@/hooks/useItemLots";
+import { LOTS_KEY, restoreLotConsumption, syncItemAggregateAfterCommit } from "@/hooks/useItemLots";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { maybeAutoReorder } from "@/lib/autoReorder";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
@@ -145,7 +145,7 @@ export const useCalendarConsume = () => {
         toast(t("consumptionLogFailed"), "warning");
       }
 
-      await syncItemAggregate(item.id);
+      await syncItemAggregateAfterCommit(item.id);
       // 他の消費経路(consumeLot/no-lotsフォールバック)と同様、閾値以下になった
       // 場合は買い物リストへ自動追加する (#895: カレンダー経由の消費だけ
       // maybeAutoReorder が呼ばれておらず auto_reorder が発火していなかった)。

@@ -1,3 +1,4 @@
+import { daysUntil } from "../_shared/today.ts";
 import type {
   ChatHistoryTurn,
   ChatLanguage,
@@ -14,7 +15,6 @@ const GEMINI_MODEL = "gemini-2.5-flash";
 const GEMINI_TIMEOUT_MS = 20000;
 // Cap history to keep token usage within the free tier.
 const MAX_HISTORY_TURNS = 8;
-const MS_PER_DAY = 86_400_000;
 
 // Total remaining amount as a human-readable string (e.g. "1.5L", "3個").
 export const formatTotalRemaining = (item: PantryItem): string => {
@@ -24,11 +24,6 @@ export const formatTotalRemaining = (item: PantryItem): string => {
   const rounded = Number.isInteger(total) ? total : Math.round(total * 100) / 100;
   return `${rounded}${content_unit}`;
 };
-
-// Whole days from `today` (YYYY-MM-DD) until `expiry` (YYYY-MM-DD); negative
-// when already past. Both are parsed as UTC midnight so DST can't skew it.
-export const daysUntil = (expiry: string, today: string): number =>
-  Math.round((Date.parse(expiry) - Date.parse(today)) / MS_PER_DAY);
 
 const isValidItem = (item: unknown): item is MealChatItem => {
   if (!item || typeof item !== "object") return false;

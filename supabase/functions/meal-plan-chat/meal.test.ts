@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 
+import { daysUntil } from "../_shared/today.ts";
 import {
   buildContents,
   buildGeminiRequestBody,
   buildPantryContext,
-  daysUntil,
   isValidMealChatResult,
 } from "./gemini.ts";
 import { buildUsedItems } from "./index.ts";

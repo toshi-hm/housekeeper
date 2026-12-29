@@ -46,7 +46,7 @@ Supabase Auth（email + password）による認証。データの所有単位は
 // isAvailableRegisterNewUser が true の場合のみ画面から呼び出す
 supabase.auth.signUp({ email, password })
 supabase.auth.signInWithPassword({ email, password })
-supabase.auth.signOut()
+supabase.auth.signOut({ scope: 'local' }) // この端末だけ。通信できなくてもログアウトできる
 supabase.auth.onAuthStateChange((event, session) => ...)
 
 // MFA（TOTP）
@@ -129,7 +129,7 @@ UIロジックは `SecuritySettings`（`src/components/organisms/SecuritySetting
 - `/_auth/*` の `beforeLoad` は、セッションはあるがaal2未達の場合も `/login` へリダイレクトする（保護ルートを直接開けない）
 - AAL取得またはfactor取得に失敗した場合は認証済みとして扱わず、安全側に倒して保護ルートを拒否する
 - DBのrestrictive RLS policyでも、verified factorを持つユーザーはJWTの`aal`が`aal2`のときだけ個人データへアクセスできる
-- コード入力ステップから「サインアウトしてやり直す」を選ぶと `supabase.auth.signOut()` を呼びログインフォームに戻る
+- コード入力ステップから「サインアウトしてやり直す」を選ぶと `supabase.auth.signOut({ scope: 'local' })` を呼びログインフォームに戻る
 
 ### 対応方式
 
