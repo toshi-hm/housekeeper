@@ -165,7 +165,6 @@ export const ItemConsumePage = () => {
   const contentAmount = item?.content_amount ?? 0;
   const getLotTotal = (l: ItemLot): number =>
     getLotRemainingAmount(l.units, contentAmount, l.opened_remaining ?? null);
-  // 番号は詳細画面と揃えるため、使い切ったロットも含む lots 内の位置で付ける (#1469)
   // 日用品へ変えた後も DB に残る期限は表示しない（#937、#1548）。
   const isDailyGoods =
     !!item &&
@@ -173,6 +172,7 @@ export const ItemConsumePage = () => {
       item,
       categories.find((category) => category.id === item.category_id),
     ) === "daily_goods";
+  // 番号は詳細画面と揃えるため、使い切ったロットも含む lots 内の位置で付ける (#1469)
   const activeLots = lots.filter((l) => getLotTotal(l) > 0);
   const hasMultipleLots = activeLots.length > 1;
   const convertibleUnits = item ? getConvertibleUnits(item.content_unit) : [];
