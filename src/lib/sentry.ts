@@ -68,6 +68,7 @@ export const createSentryOptions = (dsn: string): Parameters<typeof Sentry.init>
   integrations: [Sentry.browserSessionIntegration({ lifecycle: "route" })],
   dataCollection: {
     userInfo: false,
+    hostName: false,
     cookies: false,
     httpHeaders: { request: false, response: false },
     httpBodies: [],
