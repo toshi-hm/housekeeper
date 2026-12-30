@@ -11,7 +11,7 @@ export interface RecipeSuggestion {
 
 interface RecipeSuggestResponse {
   recipes: RecipeSuggestion[];
-  reason?: "missing_api_key" | "missing_access_key";
+  reason?: "missing_api_key" | "missing_access_key" | "error";
 }
 
 // External recipe results don't need to be fresh — the same expiring items
@@ -26,19 +26,18 @@ const fetchRecipeSuggestions = async (itemNames: string[]): Promise<RecipeSugges
   const { data, error } = await supabase.functions.invoke<RecipeSuggestResponse>("recipe-suggest", {
     body: { itemNames },
   });
-  // This is a best-effort, optional suggestion — degrade to "no suggestions"
-  // rather than surfacing an error toast for a non-critical feature. This
-  // also covers the case where RECIPE_API_KEY isn't configured yet
-  // (data?.reason === "missing_api_key"), which resolves to an empty list.
-  if (error) {
-    return [];
-  }
+  // Throw so the failure is retried and never cached as "no suggestions" for
+  // STALE_TIME_MS (#1568). Callers default `data` to `[]`, so the section stays
+  // hidden without an error toast. A missing API key is not a failure: it
+  // resolves to an empty list.
+  if (error) throw error;
+  if (data?.reason === "error") throw new Error("recipe-suggest failed");
   return data?.recipes ?? [];
 };
 
 /** Suggests recipes for the given (already deduped/capped) expiring item
- *  names. Returns `[]` while disabled/loading/on any failure so callers can
- *  render nothing rather than special-casing errors. */
+ *  names. `data` is undefined while disabled/loading/failed; callers default
+ *  it to `[]` and render nothing. */
 export const useRecipeSuggestions = (itemNames: string[]) => {
   const key = [...new Set(itemNames)].sort();
   return useQuery({

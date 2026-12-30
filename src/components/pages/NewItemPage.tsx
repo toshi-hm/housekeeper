@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Skeleton } from "@/components/atoms/Skeleton";
@@ -63,6 +63,10 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const { toast } = useToast();
   const pendingFileRef = useRef<File | null>(null);
   const pendingImageUrlRef = useRef<string | null>(null);
+  const hasPendingDraftRef = useRef(false);
+  const handlePendingDraftChange = useCallback((isPending: boolean) => {
+    hasPendingDraftRef.current = isPending;
+  }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // 登録に失敗して押し直しても同じ登録として続け、アイテムを二重に作らない
   const [registrationId] = useState(() => crypto.randomUUID());
@@ -176,9 +180,10 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
     void warnIfRepeatWaste({ name });
   };
 
-  // 登録せずに使うだけなら、読み取りで埋まったフォームを下書きに残さない（#1546）。
-  const discardScannedDraft = () => {
-    if (!cloneFrom) clearItemFormDraft("new-item");
+  // 今回の入力の下書きを消す。復元か破棄を選んでいない前の下書きは残す（#1560）。
+  // 登録せずに使うだけの場合も、読み取りで埋まったフォームを下書きに残さない（#1546）。
+  const clearCurrentDraft = () => {
+    if (!cloneFrom && !hasPendingDraftRef.current) clearItemFormDraft("new-item");
   };
 
   // #924: 「1点使う」。ロットが1件以上あればFEFO先頭ロットを対象に既存の
@@ -230,7 +235,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
         undo,
       });
       setQuickConsumeItem(null);
-      discardScannedDraft();
+      clearCurrentDraft();
       void navigate({ to: "/" });
     } catch {
       // Error toast is handled by useConsumeLot/useConsumeItem's onError
@@ -244,7 +249,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
     const itemId = quickConsumeItem.id;
     const lotId = quickConsumeFefoLot?.id;
     setQuickConsumeItem(null);
-    discardScannedDraft();
+    clearCurrentDraft();
     void navigate({ to: "/items/$itemId/consume", params: { itemId }, search: { lotId } });
   };
 
@@ -269,7 +274,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
       const isExistingItem = targetsExistingItem(result);
       // #672: アイテム自体の作成に成功した時点で下書きの役目は終わり
       // （タグ・画像の付随処理が後で失敗しても、テキスト項目の下書きは不要）。
-      if (!cloneFrom) clearItemFormDraft("new-item");
+      clearCurrentDraft();
 
       // タグを保存（既存アイテムへのスタック/復活時は上書きしない）
       if (selectedTagIds.length > 0 && !isExistingItem) {
@@ -437,6 +442,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
         onPendingImageUrlChange={(url) => {
           pendingImageUrlRef.current = url;
         }}
+        onPendingDraftChange={handlePendingDraftChange}
         prefillFromBarcode
         onBarcodeScanned={(barcode, source, defaults, tagIds) => {
           void handleBarcodeScanned(barcode, source, defaults, tagIds);

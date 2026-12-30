@@ -543,6 +543,16 @@ const createItemForPurchase = async (
   return newItem as Item;
 };
 
+/** 購入の結果。`_` で始まる項目は呼び出し側の後処理用で、DB の列ではない。 */
+export type PurchasedItem = Item & {
+  _stacked?: boolean;
+  _revived?: boolean;
+  /** 今の値をダイアログに表示していたアイテムへ加算したとき true。 */
+  _prefilled?: boolean;
+  /** 加算する前の画像。差し替えたときに古いファイルを消すために使う。 */
+  _previousImagePath?: string | null;
+};
+
 /**
  * ショッピングリストのアイテムを「購入済み」にし、対応する在庫アイテムを
  * 作成/スタック/復活させる。各クエリの `error` を必ず検査し、失敗時は
@@ -552,7 +562,8 @@ export const purchaseShoppingItem = async ({
   shoppingItemId,
   itemValues,
   applyMergeFields = false,
-}: PurchaseInput): Promise<Item & { _stacked?: boolean; _revived?: boolean }> => {
+  linkedItemId: confirmedLinkedItemId = null,
+}: PurchaseInput): Promise<PurchasedItem> => {
   requireOnline();
   const user = await requireAuthenticatedUser();
 
@@ -567,7 +578,9 @@ export const purchaseShoppingItem = async ({
     .eq("id", shoppingItemId)
     .maybeSingle();
   if (shoppingRowForLinkError) throw shoppingRowForLinkError;
-  const linkedItemId = shoppingRowForLink?.linked_item_id ?? null;
+  const linkedItemId = shoppingRowForLink
+    ? shoppingRowForLink.linked_item_id
+    : confirmedLinkedItemId;
   const reservedItemId = shoppingRowForLink?.created_item_id ?? null;
 
   // 前回の試行が新規作成パスでアイテムを作った後、created_item_id の予約前に
@@ -641,7 +654,12 @@ export const purchaseShoppingItem = async ({
       await markShoppingItemPurchased(shoppingItemId, linkedActiveItem.id);
       // 既存アイテムへのスタック。呼び出し側が画像アップロードで既存画像を
       // 上書きしないよう _stacked を立てる（バーコード一致経路と同じ規約、#894）。
-      return { ...(updatedLinkedItem as Item), _stacked: true };
+      return {
+        ...(updatedLinkedItem as Item),
+        _stacked: true,
+        _prefilled: applyMergeFields,
+        _previousImagePath: linkedActiveItem.image_path,
+      };
     }
 
     const { data: linkedDeletedItem, error: linkedDeletedItemError } = await supabase

@@ -315,6 +315,7 @@ describe("EditItemPage - backing a lot-less item's units increase with a real lo
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch,
     } as unknown as ReturnType<typeof useItemsModule.useItem>);
     lotsSpy = spyOn(useItemLotsModule, "useItemLots").mockReturnValue({
@@ -341,6 +342,7 @@ describe("EditItemPage - backing a lot-less item's units increase with a real lo
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch,
     } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
 
@@ -352,6 +354,23 @@ describe("EditItemPage - backing a lot-less item's units increase with a real lo
     expect(getByRole("alert")).toBeTruthy();
     fireEvent.click(getByRole("button", { name: /^retry$|再試行|^Retry$/ }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  it("取得済みのロットがあれば、裏での再取得に失敗してもフォームを残す (#1558)", () => {
+    itemSpy = spyOn(useItemsModule, "useItem").mockReturnValue({
+      data: baseItem,
+      isLoading: false,
+    } as ReturnType<typeof useItemsModule.useItem>);
+    lotsSpy = spyOn(useItemLotsModule, "useItemLots").mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: true,
+      isLoadingError: false,
+    } as unknown as ReturnType<typeof useItemLotsModule.useItemLots>);
+
+    const { getByTestId } = render(<EditItemPage itemId="item-1" />, { wrapper: Wrapper });
+
+    expect(getByTestId("submit-form")).toBeTruthy();
   });
 
   it("既存タグの取得が未完了のときは setItemTags を呼ばない（タグ全消し防止, #1201）", async () => {

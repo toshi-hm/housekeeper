@@ -8,6 +8,7 @@ import { I18nextProvider } from "react-i18next";
 import * as useItemLotsModule from "../../hooks/useItemLots";
 import * as useMasterDataModule from "../../hooks/useMasterData";
 import * as useTagsModule from "../../hooks/useTags";
+import { toLocalDateKey } from "../../lib/dateUtils";
 import i18n from "../../lib/i18n";
 import { ToastContext, type ToastContextValue } from "../../lib/toast-context";
 import type { Item, ItemFormValues } from "../../types/item";
@@ -526,8 +527,12 @@ describe("PurchaseDialog", () => {
     catSpy.mockRestore();
     locSpy.mockRestore();
   });
-  describe("数量の初期値 (#1415)", () => {
-    const renderWithUnits = (defaultUnits: number | null | undefined, existingItem?: Item) => {
+  describe("数量と購入日の初期値 (#1415, #1562)", () => {
+    const renderWithUnits = (
+      defaultUnits: number | null | undefined,
+      existingItem?: Item,
+      field = "#units",
+    ) => {
       const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const catSpy = spyOn(useMasterDataModule, "useCategories").mockReturnValue({
         data: [],
@@ -546,11 +551,18 @@ describe("PurchaseDialog", () => {
         />,
         { wrapper: makeWrapper(qc) },
       );
-      const unitsValue = (view.container.querySelector("#units") as HTMLInputElement).value;
+      const unitsValue = (view.container.querySelector(field) as HTMLInputElement).value;
       catSpy.mockRestore();
       locSpy.mockRestore();
       return unitsValue;
     };
+
+    it("購入日は今日を初期値にする (#1562)", () => {
+      const existingItem = { id: "item-1", name: "牛乳", content_amount: 1, content_unit: "本" };
+      const today = toLocalDateKey(new Date());
+      expect(renderWithUnits(1, undefined, "#purchase_date")).toBe(today);
+      expect(renderWithUnits(1, existingItem as Item, "#purchase_date")).toBe(today);
+    });
 
     it("買い物リストの希望数を数量の初期値にする", () => {
       expect(renderWithUnits(3)).toBe("3");

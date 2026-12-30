@@ -274,7 +274,10 @@ export const handler = async (req: Request): Promise<Response> => {
       });
       if (!content) return;
       const { title, body, emailText } = content;
-      const notificationUrl = buildNotificationTargetUrl([...uniqueItemIds].map((id) => ({ id })));
+      const notificationUrl = buildNotificationTargetUrl({
+        itemIds: [...uniqueItemIds],
+        hasExpiringItems: items.length > 0,
+      });
 
       // Send push notifications
       let pushDelivered = false;

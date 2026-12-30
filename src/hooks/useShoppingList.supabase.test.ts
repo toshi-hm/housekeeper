@@ -272,6 +272,32 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
     expect(callLog.filter((c) => c.table === "items" && c.method === "insert")).toHaveLength(0);
   });
 
+  test("送る前に行が消えていたら、確定した時点の紐づけ先へ加算する (#1561)", async () => {
+    responseQueues.shopping_list_items = [
+      { data: null, error: null }, // shoppingRowForLink: 行がない
+      { data: null, error: null },
+      { data: null, error: null },
+    ];
+    responseQueues.items = [
+      { data: { id: "item-1", image_path: null }, error: null }, // linkedActiveItem
+      { data: { content_amount: 1 }, error: null },
+      { data: null, error: null },
+    ];
+    responseQueues.item_lots = [
+      { data: { id: "lot-1" }, error: null },
+      { data: [], error: null },
+    ];
+
+    const result = await purchaseShoppingItem({
+      shoppingItemId: "shopping-1",
+      itemValues: makeFormValues(),
+      linkedItemId: "item-1",
+    });
+
+    expect(result).toMatchObject({ id: "item-1", _stacked: true });
+    expect(callLog.filter((c) => c.table === "items" && c.method === "insert")).toHaveLength(0);
+  });
+
   test("linked_item_idがソフトデリート済みアイテムを指す場合、復活させ_revivedを立てて呼び出し側の画像上書きを防ぐ (#894)", async () => {
     responseQueues.shopping_list_items = [
       { data: { linked_item_id: "item-2", created_item_id: null }, error: null }, // shoppingRowForLink

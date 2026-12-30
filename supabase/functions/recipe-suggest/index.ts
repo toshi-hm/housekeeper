@@ -20,10 +20,14 @@ const json = (body: unknown, status = 200, extraHeaders: Record<string, string> 
 
 export const toRecipeSuggestPayload = (
   result: RecipeSuggestResult,
-): { recipes: RecipeSuggestion[]; reason?: "missing_api_key" | "missing_access_key" } => {
+): {
+  recipes: RecipeSuggestion[];
+  reason?: "missing_api_key" | "missing_access_key" | "error";
+} => {
   if (result.kind === "missing_api_key") return { recipes: [], reason: "missing_api_key" };
   if (result.kind === "missing_access_key") return { recipes: [], reason: "missing_access_key" };
-  if (result.kind === "error") return { recipes: [] };
+  // 「提案なし」と区別し、クライアントが失敗を長くキャッシュしないようにする（#1568）。
+  if (result.kind === "error") return { recipes: [], reason: "error" };
   return { recipes: result.recipes };
 };
 

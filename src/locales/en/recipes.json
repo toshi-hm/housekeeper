@@ -17,6 +17,7 @@
   "executing": "Running…",
   "itemCount_one": "{{count}} item",
   "itemCount_other": "{{count}} items",
+  "itemsLoadError": "Could not load your stock, so recipes can't be created, edited or cooked",
   "loadError": "Failed to load",
   "noAvailableItems": "No inventory items yet",
   "recipeAddRow": "Add item",

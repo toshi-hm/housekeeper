@@ -94,6 +94,8 @@ interface ItemFormProps {
    * defaultValuesに実データが入っているため対象外）。
    */
   draftKey?: string;
+  /** 前の下書きが、復元か破棄を選ばれないまま残っているか。変わるたびに呼ぶ（#1560）。 */
+  onPendingDraftChange?: (isPending: boolean) => void;
   /**
    * #814: バーコード一致 or 商品名一致で過去に登録した同一商品があれば、
    * その直近の保管場所を保管場所セレクトに事前選択する（「再登録」の手間削減）。
@@ -139,6 +141,7 @@ export const ItemForm = ({
   extraFields,
   disableContentAmount = false,
   draftKey,
+  onPendingDraftChange,
   enableLocationSuggestion = false,
   enableSimilarItemSuggestion = false,
   onViewSimilarItem,
@@ -249,6 +252,11 @@ export const ItemForm = ({
     }, DRAFT_SAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [draftKey, pendingDraft, values, unitsRaw, contentAmountRaw]);
+
+  const hasPendingDraft = pendingDraft !== null;
+  useEffect(() => {
+    onPendingDraftChange?.(hasPendingDraft);
+  }, [hasPendingDraft, onPendingDraftChange]);
 
   const restoreDraft = () => {
     if (!pendingDraft) return;

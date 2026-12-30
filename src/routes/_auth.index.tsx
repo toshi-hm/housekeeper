@@ -353,7 +353,8 @@ export const DashboardPage = () => {
   // Alerts must not disappear when the visible list is narrowed by search,
   // category, location, expiry, sorting, or the hide-empty preference.
   const { data: rawAllItems = [] } = useItems({}, "created_at");
-  const { data: rawItems = [], isLoading, error } = useItems(filters, effectiveSort);
+  // 裏での再取得だけが失敗したときは、取得済みの一覧を出し続ける（#1558）。
+  const { data: rawItems = [], isLoading, isLoadingError } = useItems(filters, effectiveSort);
 
   const categoryMap = Object.fromEntries(categories.map((c) => [c.id, c.name]));
   const locationMap = Object.fromEntries(locations.map((l) => [l.id, l.name]));
@@ -1075,7 +1076,7 @@ export const DashboardPage = () => {
         {/* Loading / Error / Content */}
         {isLoading ? (
           <ItemListSkeleton variant={viewMode} />
-        ) : error ? (
+        ) : isLoadingError ? (
           <div className="rounded-lg border border-destructive p-4 text-sm text-destructive">
             {t("loadError")}
           </div>

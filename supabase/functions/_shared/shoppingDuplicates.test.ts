@@ -39,3 +39,15 @@ Deno.test(
     assert.strictEqual(duplicate, undefined);
   },
 );
+
+Deno.test("findDuplicatePlannedItem (#1564) - 同名でも別のアイテムに紐づく行とは統合しない", () => {
+  const rows = [makeRow({ id: "row-1", linked_item_id: "item-1" })];
+  const duplicate = findDuplicatePlannedItem(rows, { name: "牛乳", linked_item_id: "item-2" });
+  assert.strictEqual(duplicate, undefined);
+});
+
+Deno.test("findDuplicatePlannedItem (#1564) - 同名の行より同じアイテムに紐づく行を優先する", () => {
+  const rows = [makeRow({ id: "row-1" }), makeRow({ id: "row-2", linked_item_id: "item-1" })];
+  const duplicate = findDuplicatePlannedItem(rows, { name: "牛乳", linked_item_id: "item-1" });
+  assert.strictEqual(duplicate?.id, "row-2");
+});

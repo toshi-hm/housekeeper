@@ -36,3 +36,23 @@ export const shouldEvaluateWasteWeek = (
   lastEvaluatedWeek: string | null,
   targetWeekStart: string,
 ): boolean => lastEvaluatedWeek !== targetWeekStart;
+
+const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * 前回評価した週の翌週から対象週の前週までの、評価されなかった週の開始日（月曜、
+ * "YYYY-MM-DD"）を古い順に返す（#1563）。ダイジェストを無効にしていた間や、
+ * バッチが失敗した週が該当する。まだ一度も評価していなければ空。
+ */
+export const skippedWasteWeeks = (
+  lastEvaluatedWeek: string | null,
+  targetWeekStart: string,
+): string[] => {
+  if (!lastEvaluatedWeek) return [];
+  const weeks: string[] = [];
+  const target = Date.parse(targetWeekStart);
+  for (let week = Date.parse(lastEvaluatedWeek) + MS_PER_WEEK; week < target; week += MS_PER_WEEK) {
+    weeks.push(new Date(week).toISOString().slice(0, 10));
+  }
+  return weeks;
+};

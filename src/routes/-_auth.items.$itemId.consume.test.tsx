@@ -169,9 +169,12 @@ describe("ItemConsumePage", () => {
   });
 
   it("shows error message when lots query fails", () => {
-    lotsspy.mockReturnValue({ data: [], isLoading: false, isError: true } as ReturnType<
-      typeof useItemLotsModule.useItemLots
-    >);
+    lotsspy.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: true,
+      isLoadingError: true,
+    } as ReturnType<typeof useItemLotsModule.useItemLots>);
     const { getByText, queryByRole } = renderPage();
     expect(getByText(/lotsLoadError|Failed to load stock|在庫ロットの読み込み/)).toBeDefined();
     expect(queryByRole("spinbutton")).toBeNull();
@@ -183,6 +186,7 @@ describe("ItemConsumePage", () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch,
     } as unknown as ReturnType<typeof useItemsModule.useItem>);
     const { getByRole, queryByText } = renderPage();

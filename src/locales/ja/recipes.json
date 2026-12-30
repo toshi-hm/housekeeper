@@ -14,6 +14,7 @@
   "executedSuccess_other": "{{count}}件のアイテムを消費しました",
   "executing": "実行中…",
   "itemCount_other": "{{count}}品",
+  "itemsLoadError": "在庫を読み込めなかったため、レシピの作成・編集・実行ができません",
   "loadError": "読み込みに失敗しました",
   "noAvailableItems": "在庫アイテムがまだありません",
   "recipeAddRow": "アイテムを追加",
