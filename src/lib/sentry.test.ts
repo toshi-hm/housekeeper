@@ -24,6 +24,7 @@ describe("sentry (#67)", () => {
     expect(options.tracesSampleRate).toBe(0);
     expect(options.dataCollection).toEqual({
       userInfo: false,
+      hostName: false,
       cookies: false,
       httpHeaders: { request: false, response: false },
       httpBodies: [],
