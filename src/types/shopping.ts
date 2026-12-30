@@ -41,6 +41,11 @@ export interface PurchaseInput {
    * 送信待ちにも残すため、ここに含める（#1503）。
    */
   tagIds?: string[];
+  /**
+   * 確定した時点で行が紐づいていた在庫アイテム。オフラインの購入を送る前に、ほかの人が
+   * 行を消した場合だけ使う（#1561）。行が残っていれば、行の今の紐づけを優先する。
+   */
+  linkedItemId?: string | null;
 }
 
 /** 「購入済みをクリア」時に shopping_list_archive へ保存される購入履歴行 (#365) */

@@ -286,6 +286,7 @@ describe("ShoppingPage - クエリのエラー状態表示 (#1094)", () => {
       data: [],
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch: refetchShoppingList,
     } as unknown as ReturnType<typeof useShoppingListModule.useShoppingList>);
 
@@ -298,12 +299,48 @@ describe("ShoppingPage - クエリのエラー状態表示 (#1094)", () => {
     expect(refetchShoppingList).toHaveBeenCalled();
   });
 
+  it.each(["", "1"])(
+    "取得済みの一覧は、裏での再取得に失敗しても表示し続ける (#1558, 買い物中モード=%p)",
+    (mode) => {
+      if (mode) localStorage.setItem("shopping.mode", mode);
+      else localStorage.removeItem("shopping.mode");
+      shoppingListSpy.mockReturnValue({
+        data: [
+          {
+            id: "s1",
+            user_id: "u1",
+            name: "牛乳",
+            desired_units: 1,
+            note: null,
+            linked_item_id: null,
+            auto_added: false,
+            status: "planned",
+            purchased_at: null,
+            created_item_id: null,
+            created_at: "2026-09-01T00:00:00Z",
+            updated_at: "2026-09-01T00:00:00Z",
+          },
+        ],
+        isLoading: false,
+        isError: true,
+        isLoadingError: false,
+        refetch: refetchShoppingList,
+      } as unknown as ReturnType<typeof useShoppingListModule.useShoppingList>);
+
+      const { getByText, queryByText } = renderPage();
+
+      expect(getByText("牛乳")).toBeDefined();
+      expect(queryByText(i18n.t("common:unknownError"))).toBeNull();
+    },
+  );
+
   it("買い物中モードで在庫アイテムの取得に失敗した場合、「確認することはありません」ではなくエラーカードを表示する", () => {
     localStorage.setItem("shopping.mode", "1");
     itemsSpy.mockReturnValue({
       data: [],
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch: refetchItems,
     } as unknown as ReturnType<typeof useItemsModule.useItems>);
 
@@ -756,6 +793,32 @@ describe("ShoppingPage - オフラインキュー経由の購入確定で画像�
     expect(uploadCall.file.name).toBe("photo.jpg");
     expect(await uploadCall.file.text()).toBe("x");
     expect(readOfflineActionQueue()).toHaveLength(0);
+  });
+
+  it.each([
+    { name: "今の画像を表示していた既存アイテム", prefilled: true, uploads: 1 },
+    { name: "今の画像を表示していない既存アイテム", prefilled: false, uploads: 0 },
+  ])("$name への購入では、画像の保存が $uploads 回 (#1559)", async ({ prefilled, uploads }) => {
+    purchaseMutateAsync.mockImplementation(async () => ({
+      id: "item-1",
+      _stacked: true,
+      _prefilled: prefilled,
+      _previousImagePath: "h1/item-1.png",
+    }));
+    const { getByRole, findByRole, queryByRole } = renderPage();
+    fireEvent.click(getByRole("button", { name: /在庫に追加|add to inventory/i }));
+    const dialog = await findByRole("dialog");
+    fireEvent.click(within(dialog).getByTestId("select-pending-file"));
+    fireEvent.click(within(dialog).getByTestId("submit-purchase-form"));
+
+    await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+    expect(uploadItemImageSpy).toHaveBeenCalledTimes(uploads);
+    if (uploads > 0) {
+      expect(uploadItemImageSpy.mock.calls[0]?.[0]).toMatchObject({
+        itemId: "item-1",
+        oldImagePath: "h1/item-1.png",
+      });
+    }
   });
 
   it("オフラインで画像を選択せずに購入確定した場合、再接続後もuploadItemImageは呼ばれない", async () => {

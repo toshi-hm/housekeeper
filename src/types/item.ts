@@ -634,3 +634,13 @@ export const computeConsumption = (
   }
   return { units_after: sealedUnits + 1, opened_remaining_after: openedAfter };
 };
+
+/**
+ * 購入で選んだ画像を保存してよいか。既存アイテムの画像は、今の画像をダイアログに
+ * 表示していた場合（`_prefilled`）だけ差し替える（#650 / #1559）。
+ */
+export const acceptsPurchaseImage = (result: {
+  _stacked?: boolean;
+  _revived?: boolean;
+  _prefilled?: boolean;
+}): boolean => !targetsExistingItem(result) || result._prefilled === true;

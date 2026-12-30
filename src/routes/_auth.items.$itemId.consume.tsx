@@ -80,7 +80,11 @@ export const ItemConsumePage = () => {
     isError: itemError,
     refetch: refetchItem,
   } = useItem(itemId);
-  const { data: lots = [], isLoading: lotsLoading, isError: lotsError } = useItemLots(itemId);
+  const {
+    data: lots = [],
+    isLoading: lotsLoading,
+    isLoadingError: lotsError,
+  } = useItemLots(itemId);
   const { data: categories = [] } = useCategories();
   const consumeLot = useConsumeLot();
   const { toast } = useToast();

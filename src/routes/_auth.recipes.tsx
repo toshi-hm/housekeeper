@@ -31,7 +31,7 @@ export const RecipesPage = () => {
   const { toast } = useToast();
 
   const { data: recipes = [], isLoading, error } = useRecipes();
-  const { data: items = [] } = useItems();
+  const { data: loadedItems, isLoadingError: itemsLoadFailed, refetch: refetchItems } = useItems();
   const saveRecipe = useSaveRecipe();
   const deleteRecipe = useDeleteRecipe();
   const executeRecipe = useExecuteRecipe();
@@ -41,6 +41,9 @@ export const RecipesPage = () => {
   const [executingId, setExecutingId] = useState<string | null>(null);
   const [pendingExecution, setPendingExecution] = useState<PendingExecution | null>(null);
 
+  // 在庫を取得できるまで操作させない。空の在庫と照合すると、全材料が「削除済み」になる（#1567）。
+  const canUseItems = loadedItems !== undefined;
+  const items = loadedItems ?? [];
   const itemsById = Object.fromEntries(items.map((item) => [item.id, item]));
 
   const handleSave = (values: RecipeFormValues) => {
@@ -111,12 +114,24 @@ export const RecipesPage = () => {
           </div>
         </div>
         {editor.mode === "closed" && (
-          <Button size="sm" onClick={() => setEditor({ mode: "new" })}>
+          <Button size="sm" disabled={!canUseItems} onClick={() => setEditor({ mode: "new" })}>
             <Plus className="mr-2 h-4 w-4" />
             {t("createRecipe")}
           </Button>
         )}
       </div>
+
+      {itemsLoadFailed && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive p-4 text-sm text-destructive"
+        >
+          <p>{t("itemsLoadError")}</p>
+          <Button variant="outline" size="sm" onClick={() => void refetchItems()}>
+            {tc("retry")}
+          </Button>
+        </div>
+      )}
 
       {editor.mode !== "closed" && (
         <RecipeForm
@@ -211,7 +226,7 @@ export const RecipesPage = () => {
               <div className="flex shrink-0 items-center gap-2">
                 <Button
                   size="sm"
-                  disabled={executingId === recipe.id || recipe.items.length === 0}
+                  disabled={!canUseItems || executingId === recipe.id || recipe.items.length === 0}
                   title={recipe.items.length === 0 ? t("executeDisabledNoItems") : undefined}
                   aria-describedby={
                     recipe.items.length === 0 ? `recipe-no-items-${recipe.id}` : undefined
@@ -231,6 +246,7 @@ export const RecipesPage = () => {
                   variant="ghost"
                   className="h-8 w-8"
                   aria-label={t("edit")}
+                  disabled={!canUseItems}
                   onClick={() => setEditor({ mode: "edit", recipe })}
                 >
                   <Pencil className="h-4 w-4" />

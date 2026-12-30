@@ -63,6 +63,21 @@ const validateNameLength = (name: string): void => {
 
 // --- Categories ---
 
+/**
+ * 新しいカテゴリの `sort_order`。並べ替え済みなら末尾にする（#1566）。並べ替えていない
+ * （全カテゴリが 0）間は 0 のままにして、名前順の表示を保つ。
+ */
+const nextCategorySortOrder = async (): Promise<number> => {
+  const { data, error } = await supabase
+    .from("categories")
+    .select("sort_order")
+    .order("sort_order", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  const highest = data?.[0]?.sort_order ?? 0;
+  return highest > 0 ? highest + 1 : 0;
+};
+
 const fetchCategories = async (): Promise<Category[]> => {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) throw new Error("Not authenticated");
@@ -104,6 +119,7 @@ export const createCategory = async (
           ? undefined
           : freezingDurationSchema.parse(freezing.thaw_days),
       kind: kind ?? DEFAULT_ITEM_TYPE,
+      sort_order: await nextCategorySortOrder(),
       user_id: userData.user.id,
     })
     .select()

@@ -116,7 +116,15 @@ beforeEach(() => {
 describe("useWasteStreak", () => {
   test("waste_streaks の current_streak_weeks を返す", async () => {
     resolver = (table) =>
-      table === "waste_streaks" ? { data: { current_streak_weeks: 3 }, error: null } : EMPTY;
+      table === "waste_streaks"
+        ? {
+            data: {
+              current_streak_weeks: 3,
+              last_evaluated_week: new Date(Date.now() - 8 * 86_400_000).toISOString().slice(0, 10),
+            },
+            error: null,
+          }
+        : EMPTY;
 
     const { result } = renderHook(() => useWasteStreak(), { wrapper: makeWrapper() });
 
@@ -125,8 +133,20 @@ describe("useWasteStreak", () => {
     expect(callLog).toContainEqual({
       table: "waste_streaks",
       method: "select",
-      args: ["current_streak_weeks"],
+      args: ["current_streak_weeks, last_evaluated_week"],
     });
+  });
+
+  test("評価が止まっている記録は 0 とする (#1563)", async () => {
+    resolver = (table) =>
+      table === "waste_streaks"
+        ? { data: { current_streak_weeks: 5, last_evaluated_week: "2026-01-05" }, error: null }
+        : EMPTY;
+
+    const { result } = renderHook(() => useWasteStreak(), { wrapper: makeWrapper() });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toBe(0);
   });
 
   test("行がまだ無い（未評価ユーザー）ときは 0 を返す", async () => {

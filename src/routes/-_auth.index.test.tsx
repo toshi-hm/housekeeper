@@ -233,6 +233,22 @@ describe("DashboardPage", () => {
     expect(queryByText(URGENT_BANNER_RE)).not.toBeNull();
   });
 
+  it.each([true, false])(
+    "再取得に失敗しても、取得済みの一覧は残す (#1558, 初回の失敗=%p)",
+    async (isLoadingError) => {
+      itemsspy.mockReturnValue({
+        data: isLoadingError ? undefined : [makeItem({ id: "cached", name: "取得済みの品" })],
+        isLoading: false,
+        error: new Error("Failed to fetch"),
+        isError: true,
+        isLoadingError,
+      } as unknown as ReturnType<typeof useItemsModule.useItems>);
+      const { queryByText, queryAllByText } = await renderPage();
+      expect(queryByText(/^(読み込みに失敗しました|Failed to load)/) !== null).toBe(isLoadingError);
+      expect(queryAllByText("取得済みの品").length > 0).toBe(!isLoadingError);
+    },
+  );
+
   it("フィルターパネルの各セレクトがlabelから参照できる (#900)", async () => {
     const { getByLabelText } = await renderPage();
 

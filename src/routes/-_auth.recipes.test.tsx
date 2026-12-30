@@ -128,6 +128,53 @@ describe("RecipesPage — 実行ボタン無効化理由の明示 (#1058)", () =
   });
 });
 
+describe("RecipesPage — 在庫を読み込めるまで操作させない (#1567)", () => {
+  const spies: ReturnType<typeof spyOn>[] = [];
+  const refetch = mock(async () => ({}));
+  const setup = (itemsQuery: object) => {
+    spies.push(
+      spyOn(useRecipesModule, "useRecipes").mockReturnValue({
+        data: [withItemsRecipe],
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useRecipesModule.useRecipes>),
+      spyOn(useItemsModule, "useItems").mockReturnValue({
+        refetch,
+        ...itemsQuery,
+      } as unknown as ReturnType<typeof useItemsModule.useItems>),
+    );
+    return renderPage();
+  };
+  const isDisabled = (view: ReturnType<typeof renderPage>, key: string) =>
+    view.getByRole("button", { name: i18n.t(key) }).hasAttribute("disabled");
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    refetch.mockClear();
+    cleanup();
+  });
+
+  it("読み込み中は作成・編集・実行を押せない", () => {
+    const view = setup({ data: undefined, isLoadingError: false });
+    for (const key of ["recipes:createRecipe", "recipes:edit", "recipes:execute"]) {
+      expect(isDisabled(view, key)).toBe(true);
+    }
+    expect(view.queryByRole("alert")).toBeNull();
+  });
+
+  it("読み込みに失敗したら、理由と再試行を出す", () => {
+    const view = setup({ data: undefined, isLoadingError: true });
+    expect(view.getByRole("alert").textContent).toContain(i18n.t("recipes:itemsLoadError"));
+    fireEvent.click(view.getByRole("button", { name: i18n.t("common:retry") }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("在庫が 0 件でも、読み込み済みなら操作できる", () => {
+    const view = setup({ data: [], isLoadingError: false });
+    expect(isDisabled(view, "recipes:execute")).toBe(false);
+  });
+});
+
 describe("RecipesPage — 別レシピの編集に切り替えたときフォームを再初期化する (#1138)", () => {
   const recipeB: RecipeWithItems = { ...withItemsRecipe, id: "recipe-b", name: "夜のお茶" };
   let recipesSpy: ReturnType<typeof spyOn>;

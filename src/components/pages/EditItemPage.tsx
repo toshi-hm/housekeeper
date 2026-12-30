@@ -36,7 +36,8 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
   const {
     data: lots = [],
     isLoading: lotsLoading,
-    isError: lotsError,
+    // 取得済みなら、裏での再取得の失敗で入力中のフォームを消さない（#1558）。
+    isLoadingError: lotsError,
     refetch: refetchLots,
   } = useItemLots(itemId);
   const updateItem = useUpdateItem(itemId);

@@ -567,6 +567,33 @@ describe("ItemForm — 下書き保存/復元 (#672)", () => {
     expect(container.textContent).not.toContain(i18n.t("items:draftRestorePrompt"));
   });
 
+  it("前の下書きの復元・破棄が未選択かどうかを親に知らせる (#1560)", () => {
+    saveItemFormDraft("new-item", {
+      values: { name: "前の下書き", units: 1, content_amount: 1, content_unit: "個" },
+      unitsRaw: "1",
+      contentAmountRaw: "1",
+    });
+    const states: boolean[] = [];
+    const onPendingDraftChange = (isPending: boolean) => {
+      states.push(isPending);
+    };
+    const { container } = render(
+      <ItemForm
+        onSubmit={() => {}}
+        draftKey="new-item"
+        onPendingDraftChange={onPendingDraftChange}
+      />,
+      { wrapper },
+    );
+    expect(states.at(-1)).toBe(true);
+
+    const discard = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes(i18n.t("items:draftDiscard")),
+    );
+    fireEvent.click(discard!);
+    expect(states.at(-1)).toBe(false);
+  });
+
   it("draftKey指定時、入力後しばらくするとlocalStorageに下書き保存される", async () => {
     const user = userEvent.setup();
     const { container } = render(<ItemForm onSubmit={() => {}} draftKey="new-item" />, {

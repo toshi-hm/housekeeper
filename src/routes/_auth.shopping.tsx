@@ -78,11 +78,11 @@ import {
 } from "@/lib/shoppingView";
 import { useToast } from "@/lib/toast-context";
 import {
+  acceptsPurchaseImage,
   DEFAULT_LOW_STOCK_FORECAST_DAYS,
   dropExpiryForDailyGoods,
   getExpiryStatus,
   type ItemFormValues,
-  targetsExistingItem,
 } from "@/types/item";
 import type { PurchaseInput, ShoppingItem, ShoppingTemplateWithItems } from "@/types/shopping";
 
@@ -167,13 +167,13 @@ export const ShoppingPage = () => {
   const {
     data: items = [],
     isLoading,
-    isError: itemsListIsError,
+    isLoadingError: itemsListIsError,
     refetch: refetchShoppingList,
   } = useShoppingList(tab);
   const {
     data: plannedItems = [],
     isLoading: plannedItemsLoading,
-    isError: plannedItemsIsError,
+    isLoadingError: plannedItemsIsError,
     refetch: refetchPlannedItems,
   } = useShoppingList("planned");
   const { data: templates = [] } = useShoppingTemplates();
@@ -182,18 +182,19 @@ export const ShoppingPage = () => {
   const {
     data: inventoryItems = [],
     isLoading: inventoryItemsLoading,
-    isError: inventoryItemsIsError,
+    isLoadingError: inventoryItemsIsError,
     refetch: refetchInventoryItems,
   } = useItems();
   const {
     data: categories = [],
     isLoading: categoriesLoading,
-    isError: categoriesIsError,
+    isLoadingError: categoriesIsError,
     refetch: refetchCategories,
   } = useCategories();
   // #1094: 買い物リスト画面はLoading/Empty/Content止まりで、フェッチ失敗（isError）を
   // どこにも反映していなかった。取得元別に検知し、タブ表示・買い物中モードそれぞれで
   // エラーカード + 再試行導線を出す（_auth.stats.tsx と同じパターン）。
+  // #1558: 裏での再取得だけが失敗したときは、取得済みの一覧を出し続ける（isLoadingError）。
   const shoppingTabIsError = itemsListIsError || inventoryItemsIsError || categoriesIsError;
   const shoppingModeIsError = plannedItemsIsError || inventoryItemsIsError || categoriesIsError;
   const retryShoppingTab = () => {
@@ -262,9 +263,14 @@ export const ShoppingPage = () => {
     afterPurchaseReplayed: async (result, actionId, input) => {
       await saveMergedTags(result.id, input);
       const file = await takePendingPurchaseImage(actionId);
-      if (!file || targetsExistingItem(result)) return;
+      if (!file || !acceptsPurchaseImage(result)) return;
       try {
-        await uploadItemImage({ itemId: result.id, file, queryClient: qc });
+        await uploadItemImage({
+          itemId: result.id,
+          file,
+          oldImagePath: result._previousImagePath,
+          queryClient: qc,
+        });
         await qc.invalidateQueries({ queryKey: ["items"] });
       } catch (err) {
         toast(
@@ -410,7 +416,13 @@ export const ShoppingPage = () => {
   ) => {
     if (!pendingPurchaseId) return;
     const id = pendingPurchaseId;
-    const purchaseInput = { shoppingItemId: id, itemValues: values, applyMergeFields, tagIds };
+    const purchaseInput = {
+      shoppingItemId: id,
+      itemValues: values,
+      applyMergeFields,
+      tagIds,
+      linkedItemId: plannedItems.find((row) => row.id === id)?.linked_item_id ?? null,
+    };
     // #1020: キューへ積む場合、ダイアログで選択・撮影されたローカル画像（あれば）は
     // 一緒にIndexedDBへ保存してリプレイ後にアップロードする。バーコード提案画像等の
     // 外部URLはオフラインでは取得できないため対象外（下のトースト分岐で明示的に警告する）。
@@ -450,15 +462,21 @@ export const ShoppingPage = () => {
       // NewItemPage と同じく、アイテム作成後に itemId 指定で uploadItemImage する。
       // 既存アイテムへのスタック(_stacked)・復活(_revived)時はアップロードしない。既存アイテムの
       // 画像を選択画像で上書きしてしまうため（NewItemPage.tsx と同じガード、#650）。
+      // ただし、今の画像をダイアログに表示していた場合は、選んだ画像に差し替える（#1559）。
       const pendingFile = pendingPurchaseFileRef.current;
       const pendingImageUrl = pendingPurchaseImageUrlRef.current;
-      if ((pendingFile || pendingImageUrl) && !targetsExistingItem(newItem)) {
+      if ((pendingFile || pendingImageUrl) && acceptsPurchaseImage(newItem)) {
         try {
           const file =
             pendingFile ??
             (pendingImageUrl ? await downloadExternalImageAsFile(pendingImageUrl) : null);
           if (file) {
-            await uploadItemImage({ itemId: newItem.id, file, queryClient: qc });
+            await uploadItemImage({
+              itemId: newItem.id,
+              file,
+              oldImagePath: newItem._previousImagePath,
+              queryClient: qc,
+            });
             await qc.invalidateQueries({ queryKey: ["items"] });
           }
         } catch (err) {

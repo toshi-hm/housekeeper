@@ -179,6 +179,7 @@ export const getExpiryStatus = (
 1. `DashboardPage` が `urgentItems`（`expired` / `expiring-soon` かつ `units > 0`）の商品名を先頭5件まで抽出
 2. `useRecipeSuggestions(itemNames)`（`src/hooks/useRecipeSuggestions.ts`, TanStack Query）が
    Edge Function `recipe-suggest` を呼ぶ。結果は `staleTime` 長め（6時間）でキャッシュする
+   （失敗はキャッシュせず、次に開いたときに取得し直す。画面では欄を隠す。#1568）
 3. Edge Function は `barcode-lookup` と同じ CORS 回避パターン（authチェック → 外部API呼び出し →
    レスポンス整形）を踏襲し、楽天レシピ API のカテゴリ名と材料名を使って候補を絞り込む
 4. 結果は `ExpiryRecipeSuggestions` molecule（`src/components/molecules/ExpiryRecipeSuggestions.tsx`）

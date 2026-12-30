@@ -322,6 +322,15 @@ export const useWasteStats = (months = 6) => {
   };
 };
 
+/** 評価が毎週続いている場合に、`last_evaluated_week` が今日から離れる最大の日数。
+ *  前々週の月曜から、バッチが動く次の月曜まで。時差と送信時刻の分として 2 日足す。 */
+const MAX_WASTE_STREAK_AGE_DAYS = 16;
+
+/** ダイジェストを無効にした間など、評価が止まっている記録を「連続中」と見せない（#1563）。 */
+const isWasteStreakCurrent = (lastEvaluatedWeek: string | null, now = new Date()): boolean =>
+  lastEvaluatedWeek !== null &&
+  now.getTime() - Date.parse(lastEvaluatedWeek) < MAX_WASTE_STREAK_AGE_DAYS * 24 * 60 * 60 * 1000;
+
 /** waste_streaks.current_streak_weeks（#925）。行はsend-waste-digest Edge Functionの
  *  週次バッチでのみ作成・更新される（クライアント側では書き込まない、RLSはSELECT
  *  のみを許可）。行がまだ存在しない（未評価/新規ユーザー）場合は0として扱う。 */
@@ -333,10 +342,10 @@ const fetchWasteStreak = async (): Promise<number> => {
 
   const { data, error } = await supabase
     .from("waste_streaks")
-    .select("current_streak_weeks")
+    .select("current_streak_weeks, last_evaluated_week")
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data?.current_streak_weeks ?? 0;
+  return data && isWasteStreakCurrent(data.last_evaluated_week) ? data.current_streak_weeks : 0;
 };
 
 export const useWasteStreak = () =>

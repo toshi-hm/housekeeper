@@ -629,6 +629,32 @@ describe("NewItemPage - quick consume sheet on barcode match (#924)", () => {
     await waitFor(() => expect(loadItemFormDraft("new-item")).toBeNull());
   });
 
+  it("復元か破棄を選んでいない前の下書きは、使っても残す (#1560)", async () => {
+    findActiveItemSpy = spyOn(useItemsModule, "findActiveItemByBarcode").mockResolvedValue(
+      matchedItem,
+    );
+    mockLots([]);
+    saveItemFormDraft("new-item", {
+      values: minimalFormValues,
+      unitsRaw: "1",
+      contentAmountRaw: "1",
+    });
+
+    const { getByTestId, findByRole } = render(<NewItemPage />, { wrapper: WrapperWithI18n });
+    const formProps = itemFormSpy.mock.calls.at(-1)?.[0] as {
+      onPendingDraftChange: (isPending: boolean) => void;
+    };
+    formProps.onPendingDraftChange(true);
+    fireEvent.click(getByTestId("scan-barcode"));
+    const dialog = await findByRole("dialog");
+    fireEvent.click(within(dialog).getByText(/1点使う|Use 1 \(/));
+
+    await waitFor(() => expect(consumeItemMutateAsync).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+    expect(loadItemFormDraft("new-item")).not.toBeNull();
+    localStorage.clear();
+  });
+
   it("残量が1パック未満の開封済みロットでは、残量全てを消費量にして使い切る (#1300)", async () => {
     findActiveItemSpy = spyOn(useItemsModule, "findActiveItemByBarcode").mockResolvedValue(
       matchedItem,
