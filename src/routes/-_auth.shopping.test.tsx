@@ -47,11 +47,23 @@ const minimalPurchaseFormValues: ItemFormValues = {
 const StubItemFormForPurchase = ({
   onSubmit,
   onPendingFileChange,
+  onPendingImageUrlChange,
 }: {
   onSubmit: (values: ItemFormValues) => void;
   onPendingFileChange?: (file: File | null) => void;
+  onPendingImageUrlChange?: (url: string | null) => void;
 }) => (
   <div>
+    <button
+      type="button"
+      data-testid="scan-with-current-image"
+      onClick={() => {
+        onPendingImageUrlChange?.("https://example.com/product.jpg");
+        onSubmit({ ...minimalPurchaseFormValues, image_path: "h1/item-1.png" });
+      }}
+    >
+      scan and submit
+    </button>
     <button
       type="button"
       data-testid="select-pending-file"
@@ -819,6 +831,27 @@ describe("ShoppingPage - オフラインキュー経由の購入確定で画像�
         oldImagePath: "h1/item-1.png",
       });
     }
+  });
+
+  it("商品情報から自動で付く画像では、既存アイテムの写真を置き換えない (#1559)", async () => {
+    const downloadSpy = spyOn(useItemImageModule, "downloadExternalImageAsFile").mockResolvedValue(
+      new File(["x"], "product.jpg", { type: "image/jpeg" }),
+    );
+    purchaseMutateAsync.mockImplementation(async () => ({
+      id: "item-1",
+      _stacked: true,
+      _prefilled: true,
+      _previousImagePath: "h1/item-1.png",
+    }));
+    const { getByRole, findByRole, queryByRole } = renderPage();
+    fireEvent.click(getByRole("button", { name: /在庫に追加|add to inventory/i }));
+    const dialog = await findByRole("dialog");
+    fireEvent.click(within(dialog).getByTestId("scan-with-current-image"));
+
+    await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+    expect(downloadSpy).not.toHaveBeenCalled();
+    expect(uploadItemImageSpy).not.toHaveBeenCalled();
+    downloadSpy.mockRestore();
   });
 
   it("オフラインで画像を選択せずに購入確定した場合、再接続後もuploadItemImageは呼ばれない", async () => {

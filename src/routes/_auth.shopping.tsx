@@ -464,7 +464,9 @@ export const ShoppingPage = () => {
       // 画像を選択画像で上書きしてしまうため（NewItemPage.tsx と同じガード、#650）。
       // ただし、今の画像をダイアログに表示していた場合は、選んだ画像に差し替える（#1559）。
       const pendingFile = pendingPurchaseFileRef.current;
-      const pendingImageUrl = pendingPurchaseImageUrlRef.current;
+      // 商品情報から自動で付く画像では、今の写真を置き換えない。
+      const keepsCurrentImage = newItem._prefilled === true && !!values.image_path;
+      const pendingImageUrl = keepsCurrentImage ? null : pendingPurchaseImageUrlRef.current;
       if ((pendingFile || pendingImageUrl) && acceptsPurchaseImage(newItem)) {
         try {
           const file =
