@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 
+import { isImeKeyEvent } from "@/lib/ime";
+
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -53,6 +55,7 @@ export const useDialogA11y = <T extends HTMLElement>({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (isImeKeyEvent(e)) return;
         if (!disableCloseRef.current) onCloseRef.current();
         return;
       }

@@ -1,9 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { Store } from "@tanstack/store";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
+import * as FloorPlanViewerModule from "@/components/organisms/FloorPlanViewer";
 import * as ThreeDFloorPlanViewerModule from "@/components/organisms/ThreeDFloorPlanViewer";
 import * as useFloorPlansModule from "@/hooks/useFloorPlans";
 import * as useItemsModule from "@/hooks/useItems";
@@ -398,5 +405,55 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
     fireEvent.click(getByRole("tab", { name: /^mapFloorPlan$|2D floor plan|2D間取り/ }));
 
     expect(getAllByText(/別の棚の缶詰/).length).toBeGreaterThan(0);
+  });
+
+  it("置く在庫を選んだまま別の保管場所へ移ると、選択は引き継がれない", async () => {
+    let pending: string | null | undefined;
+    const viewer = spyOn(FloorPlanViewerModule, "FloorPlanViewer").mockImplementation(((props: {
+      pendingItemId: string | null;
+      onSelectItemForPlacement: (itemId: string) => void;
+    }) => {
+      pending = props.pendingItemId;
+      return <button onClick={() => props.onSelectItemForPlacement("item-1")}>pick</button>;
+    }) as never);
+    const query = (data: unknown) => ({ data, isLoading: false, isError: false }) as never;
+    const spies = [
+      viewer,
+      spyOn(useFloorPlansModule, "useFloorPlan").mockReturnValue(
+        query({ id: "plan-1", document: {} }),
+      ),
+      spyOn(useFloorPlansModule, "useFloorPlanStorageLocationMarkers").mockReturnValue(query([])),
+      spyOn(useFloorPlansModule, "useFloorPlanPlacements").mockReturnValue(query([])),
+    ];
+    // 「2D」のタブには <Link> があるため、実際の(メモリ履歴)ルーターで描画する。
+    let params = { locationId: "loc-1" };
+    paramsspy.mockImplementation(() => params);
+    const Page = () => {
+      const [, redraw] = useState(0);
+      return (
+        <>
+          <button onClick={() => redraw((count) => count + 1)}>move</button>
+          <LocationMapPage />
+        </>
+      );
+    };
+    const router = createRouter({
+      routeTree: createRootRoute({ component: Page }),
+      history: createMemoryHistory(),
+    });
+    const { findAllByRole, getByText } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastContext.Provider value={stubToast}>
+          <RouterProvider router={router as never} />
+        </ToastContext.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click((await findAllByRole("tab"))[1]!);
+    fireEvent.click(getByText("pick"));
+    expect(pending).toBe("item-1");
+    params = { locationId: "loc-2" };
+    fireEvent.click(getByText("move"));
+    expect(pending).toBeNull();
+    for (const spy of spies) spy.mockRestore();
   });
 });

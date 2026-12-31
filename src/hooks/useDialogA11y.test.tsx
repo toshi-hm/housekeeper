@@ -74,4 +74,12 @@ describe("useDialogA11y (#631)", () => {
     expect(document.activeElement).toBe(trigger);
     document.body.removeChild(trigger);
   });
+
+  test("日本語変換を取り消すEscapeでは閉じない", () => {
+    const onClose = mock(() => {});
+    render(<Harness open={true} onClose={onClose} />);
+    fireEvent.keyDown(document, { key: "Escape", isComposing: true });
+    fireEvent.keyDown(document, { key: "Escape", keyCode: 229 });
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

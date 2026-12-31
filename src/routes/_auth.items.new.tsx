@@ -11,7 +11,15 @@ const searchSchema = z.object({
 
 const NewItemRoute = () => {
   const { cloneFrom, prefillName } = Route.useSearch();
-  return <NewItemPage cloneFrom={cloneFrom} prefillName={prefillName} />;
+  // 複製の画面でナビの「追加」を押すと検索パラメータだけが変わる。作り直さないと、複製した内容が
+  // 残ったまま新規登録の下書きを上書きする。
+  return (
+    <NewItemPage
+      key={JSON.stringify([cloneFrom, prefillName])}
+      cloneFrom={cloneFrom}
+      prefillName={prefillName}
+    />
+  );
 };
 
 export const Route = createFileRoute("/_auth/items/new")({

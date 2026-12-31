@@ -260,6 +260,11 @@ describe("computeBudgetStatus", () => {
     });
   });
 
+  test("spend just under a threshold does not reach it by rounding", () => {
+    expect(computeBudgetStatus(29850, 30000)).toMatchObject({ percentUsed: 99, tier: "caution" });
+    expect(computeBudgetStatus(23850, 30000)).toMatchObject({ percentUsed: 79, tier: "normal" });
+  });
+
   test("spend between 80% and 100% of budget is tier caution", () => {
     expect(computeBudgetStatus(27000, 30000)).toEqual({
       monthlyBudget: 30000,

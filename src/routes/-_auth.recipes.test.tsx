@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { I18nextProvider } from "react-i18next";
 
@@ -223,5 +223,47 @@ describe("RecipesPage — 別レシピの編集に切り替えたときフォー
     expect((getByLabelText(i18n.t("recipes:recipeName")) as HTMLInputElement).value).toBe(
       "夜のお茶",
     );
+  });
+});
+
+describe("RecipesPage — 在庫不足の確認", () => {
+  const spies: ReturnType<typeof spyOn>[] = [];
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    cleanup();
+  });
+
+  it("画面の位置に関係なく見えるダイアログで確認し、続けると不足分を除いて実行する", async () => {
+    const mutateAsync = mock(async ({ force }: { force: boolean }) => ({
+      status: force ? "executed" : "blocked",
+      consumedItemIds: [],
+      skippedItemIds: ["item-1"],
+      failedItemIds: [],
+      shortages: [
+        { item_id: "item-1", item_name: "豆", required: 3, available: 1, unit: "g" },
+        { item_id: "x", item_name: "", required: 1, available: 0, unit: "", is_deleted: true },
+      ],
+    }));
+    spies.push(
+      spyOn(useRecipesModule, "useRecipes").mockReturnValue({
+        data: [withItemsRecipe],
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useRecipesModule.useRecipes>),
+      spyOn(useItemsModule, "useItems").mockReturnValue({
+        data: [],
+      } as unknown as ReturnType<typeof useItemsModule.useItems>),
+      spyOn(useRecipesModule, "useExecuteRecipe").mockReturnValue({
+        mutateAsync,
+      } as unknown as ReturnType<typeof useRecipesModule.useExecuteRecipe>),
+    );
+    const view = renderPage();
+    fireEvent.click(view.getByRole("button", { name: i18n.t("recipes:execute") }));
+    const dialog = await view.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("豆");
+    expect(dialog.textContent).toContain(i18n.t("recipes:recipeItemDeleted"));
+    fireEvent.click(view.getByRole("button", { name: i18n.t("recipes:executeAnyway") }));
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
+    expect(mutateAsync.mock.calls.map(([args]) => args.force)).toEqual([false, true]);
   });
 });

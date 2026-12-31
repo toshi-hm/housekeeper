@@ -8,7 +8,7 @@
  * だけで自動送信はしない（ユーザーが値を確認してから消費ボタンを押す）。
  *
  * 数量は半角/全角の算用数字（整数・小数）を優先し、見つからない場合のみ
- * 小さな位取り無しの漢数字（一〜十）にフォールバックする。単位は呼び出し側が
+ * 漢数字（千の位まで）にフォールバックする。単位は呼び出し側が
  * 渡す候補（そのアイテムで換算可能な単位一覧）とその読み仮名（`UNIT_PHONETIC_ALIASES`）
  * のうち、発話に含まれる最長一致を採用する。
  */
@@ -23,48 +23,57 @@ const KANJI_DIGITS: Readonly<Record<string, number>> = {
   七: 7,
   八: 8,
   九: 9,
-  十: 10,
 };
 
-// 全角算用数字（U+FF10-FF19）と半角（U+0030-0039）のコードポイント差。
-const FULL_WIDTH_DIGIT_PATTERN = /[０-９]/g;
-const FULL_WIDTH_TO_HALF_WIDTH_OFFSET = 0xfee0;
-
-/** 全角算用数字（０-９）を半角に正規化する。 */
-const normalizeDigits = (input: string): string =>
-  input.replace(FULL_WIDTH_DIGIT_PATTERN, (ch) =>
-    String.fromCharCode(ch.charCodeAt(0) - FULL_WIDTH_TO_HALF_WIDTH_OFFSET),
-  );
+/** 全角・半角と大文字・小文字をそろえ、桁区切りのカンマを除く（「1,000 ML」→「1000 ml」）。 */
+const normalizeSpeech = (input: string): string =>
+  input
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
 
 /**
  * `CONTENT_UNITS`（`src/types/item.ts`）のうちラテン文字の単位は、音声認識では
- * 略号ではなくカタカナ読みでテキスト化される（例: "mL"ではなく"ミリリットル"）。
+ * 略号（"200ml"）のほか、カタカナ（"ミリリットル"）や英語（"milliliters"）でも
+ * テキスト化される。
  * "ミリリットル"は"リットル"を部分文字列として含むため、必ず長い読みを先に
  * 照合する（後段のソートに委ねる）。カスタム単位（`custom_units`）はここに
  * 無く、その場合は単位名そのものの部分一致のみを試みる。
  */
 const UNIT_PHONETIC_ALIASES: Readonly<Record<string, readonly string[]>> = {
-  mL: ["ミリリットル", "ミリ"],
-  L: ["リットル"],
-  g: ["グラム"],
-  kg: ["キログラム", "キロ"],
+  mL: ["ミリリットル", "ミリ", "milliliter", "millilitre"],
+  L: ["リットル", "liter", "litre"],
+  g: ["グラム", "gram"],
+  kg: ["キログラム", "キロ", "kilogram", "kilo"],
 };
 
+const KANJI_SCALES: Readonly<Record<string, number>> = { 十: 10, 百: 100, 千: 1000 };
+
 /**
- * 発話中の最初の漢数字列（一〜九・十）を数値に変換する。「十二」「二十」「二十五」
- * のように「十」を含む 2 桁（10〜99）に対応する。「十」を含まない場合は先頭の 1 文字のみ
- * を採用する。見つからなければ null。
+ * 発話中の最初の漢数字列を数値に変換する（「二十五」→ 25、「千五百」→ 1500）。
+ * 位取りの字が無い場合は先頭の1文字だけを採用する。見つからなければ null。
  */
 const parseKanjiNumber = (input: string): number | null => {
-  const run = input.match(/[一二三四五六七八九十]+/)?.[0];
+  const run = input.match(/[一二三四五六七八九十百千]+/)?.[0];
   if (!run) return null;
-  const tenIndex = run.indexOf("十");
-  if (tenIndex === -1) return KANJI_DIGITS[run[0] as string] ?? null;
-  const tens = tenIndex === 0 ? 1 : (KANJI_DIGITS[run[tenIndex - 1] as string] ?? 1);
-  const onesChar = run[tenIndex + 1];
-  const ones = onesChar && onesChar !== "十" ? (KANJI_DIGITS[onesChar] ?? 0) : 0;
-  return tens * 10 + ones;
+  if (!/[十百千]/.test(run)) return KANJI_DIGITS[run[0] as string] ?? null;
+  let total = 0;
+  let digit: number | null = null;
+  for (const char of run) {
+    const scale = KANJI_SCALES[char];
+    if (scale === undefined) {
+      digit = KANJI_DIGITS[char] ?? null;
+    } else {
+      total += (digit ?? 1) * scale;
+      digit = null;
+    }
+  }
+  return total + (digit ?? 0);
 };
+
+/** 「g」「l」などの略号は、ほかの英単語（kilogram、used）の一部には一致させない。 */
+const includesUnit = (speech: string, alias: string, isSymbol: boolean): boolean =>
+  isSymbol ? new RegExp(`(?<![a-z])${alias}(?![a-z])`).test(speech) : speech.includes(alias);
 
 export interface ParsedConsumeSpeech {
   /** 抽出できた数量。見つからない場合は null。 */
@@ -84,7 +93,7 @@ export const parseConsumeSpeech = (
   transcript: string,
   candidateUnits: readonly string[],
 ): ParsedConsumeSpeech => {
-  const normalized = normalizeDigits(transcript.trim());
+  const normalized = normalizeSpeech(transcript);
 
   const arabicMatch = normalized.match(/\d+(?:\.\d+)?/);
   let amount: number | null = arabicMatch ? parseFloat(arabicMatch[0]) : null;
@@ -95,11 +104,17 @@ export const parseConsumeSpeech = (
 
   const aliasPairs = candidateUnits
     .filter((u) => u.length > 0)
-    .flatMap((unit) =>
-      [unit, ...(UNIT_PHONETIC_ALIASES[unit] ?? [])].map((alias) => ({ unit, alias })),
-    )
+    .flatMap((unit) => {
+      const readings = UNIT_PHONETIC_ALIASES[unit];
+      return [
+        { unit, alias: normalizeSpeech(unit), isSymbol: readings !== undefined },
+        ...(readings ?? []).map((alias) => ({ unit, alias, isSymbol: false })),
+      ];
+    })
     .sort((a, b) => b.alias.length - a.alias.length);
-  const unit = aliasPairs.find((p) => normalized.includes(p.alias))?.unit ?? null;
+  const unit =
+    aliasPairs.find(({ alias, isSymbol }) => includesUnit(normalized, alias, isSymbol))?.unit ??
+    null;
 
   return { amount, unit };
 };

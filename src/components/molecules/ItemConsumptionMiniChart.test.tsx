@@ -81,4 +81,11 @@ describe("ItemConsumptionMiniChart", () => {
       getByText(i18n.t("consumptionPaceEstimatedWeeks", { ns: "items", weeks: 0 })),
     ).toBeTruthy();
   });
+
+  it("割り切れない平均は小数第2位までに丸める", () => {
+    const pace: ItemConsumptionPace = { ...paceWithData, averagePerMonth: 20.6666666667 };
+    const { getByTestId } = render(<ItemConsumptionMiniChart pace={pace} />, { wrapper });
+    expect(getByTestId("average-per-month").textContent).toContain("20.67");
+    expect(getByTestId("average-per-month").textContent).not.toContain("20.666");
+  });
 });

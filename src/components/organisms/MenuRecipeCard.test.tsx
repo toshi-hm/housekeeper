@@ -684,6 +684,22 @@ describe("MenuRecipeCard", () => {
     expect(args.force).toBe(true);
   });
 
+  it("不足で減らさなかった食材があれば、成功ではなく警告を出す", async () => {
+    cookMutateAsync.mockImplementationOnce(async () => ({
+      ...executed,
+      skippedItemIds: [menuFixtureItems[0].id, "deleted-item"],
+    }));
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookPartial", { count: 1 }), "warning"),
+    );
+    expect(toastMock).toHaveBeenCalledTimes(1);
+  });
+
   it("作った済みのレシピは「もう一度減らしますか？」を確認してから実行する", async () => {
     const { getByRole, findByRole } = render(
       <MenuRecipeCard recipe={oyakodonRecipe} items={menuFixtureItems} defaultExpanded />,

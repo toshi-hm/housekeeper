@@ -107,5 +107,8 @@
   "unknownError": "エラーが発生しました",
   "usedByCount_other": "{{count}}件で使用中",
   "voiceInput": "音声入力",
-  "voiceInputListening": "音声を認識中..."
+  "voiceInputListening": "音声を認識中...",
+  "mapDiscardTitle": "保存していない間取りがあります",
+  "mapDiscardMessage": "この画面を離れると、描いた内容は消えます。",
+  "mapDiscardConfirm": "保存せずに離れる"
 }

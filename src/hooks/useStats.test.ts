@@ -615,24 +615,49 @@ describe("computeItemConsumptionPace", () => {
     expect(result.estimatedWeeksRemaining).toBeNull();
   });
 
-  test("computes averagePerMonth from the monthly totals across the window", () => {
+  test("computes averagePerMonth over the days since the window began", () => {
+    // 2/1〜4/30 の88日で計900mL（使い始めはそれより前）
     const logs: RawLog[] = [
+      { delta_amount: 300, delta_unit: "mL", occurred_at: "2026-01-10T00:00:00Z" },
       { delta_amount: 300, delta_unit: "mL", occurred_at: "2026-02-10T00:00:00Z" },
       { delta_amount: 300, delta_unit: "mL", occurred_at: "2026-03-10T00:00:00Z" },
       { delta_amount: 300, delta_unit: "mL", occurred_at: "2026-04-10T00:00:00Z" },
     ];
     const result = computeItemConsumptionPace(logs, 100, "mL", 3, fixedNow);
     expect(result.unit).toBe("mL");
-    expect(result.averagePerMonth).toBe(300);
+    expect(result.averagePerMonth).toBeCloseTo((900 * 30) / 88, 5);
+  });
+
+  test("a steady pace gives the same estimate at the end and the start of a month", () => {
+    const logs: RawLog[] = Array.from({ length: 200 }, (_, day) => ({
+      delta_amount: 1,
+      delta_unit: "個",
+      occurred_at: new Date(2026, 4, 15 + day, 12).toISOString(),
+    }));
+    const weeksOn = (now: Date) => {
+      const soFar = logs.filter((log) => new Date(log.occurred_at) <= now);
+      return computeItemConsumptionPace(soFar, 30, "個", 3, now).estimatedWeeksRemaining;
+    };
+    expect(weeksOn(new Date(2026, 10, 30, 13))).toBeCloseTo(4.3, 0);
+    expect(weeksOn(new Date(2026, 11, 1, 13))).toBeCloseTo(4.3, 0);
+  });
+
+  test("months before the first use are not counted as months without use", () => {
+    const logs: RawLog[] = [
+      { delta_amount: 10, delta_unit: "個", occurred_at: "2026-04-17T00:00:00Z" },
+      { delta_amount: 10, delta_unit: "個", occurred_at: "2026-04-24T00:00:00Z" },
+    ];
+    expect(computeItemConsumptionPace(logs, 20, "個", 3, fixedNow).averagePerMonth).toBe(20);
   });
 
   test("estimates remaining weeks from current stock and weekly pace", () => {
     const logs: RawLog[] = [
+      { delta_amount: 300, delta_unit: "mL", occurred_at: "2026-01-10T00:00:00Z" },
       { delta_amount: 300, delta_unit: "mL", occurred_at: "2026-02-10T00:00:00Z" },
       { delta_amount: 300, delta_unit: "mL", occurred_at: "2026-03-10T00:00:00Z" },
       { delta_amount: 300, delta_unit: "mL", occurred_at: "2026-04-10T00:00:00Z" },
     ];
-    // averagePerMonth=300 → averagePerWeek=70 → 100/70 ≈ 1.4 weeks (rounded to 1 decimal)
+    // 900mL / 88日 → averagePerWeek≈71.6 → 100/71.6 ≈ 1.4 weeks (rounded to 1 decimal)
     const result = computeItemConsumptionPace(logs, 100, "mL", 3, fixedNow);
     expect(result.estimatedWeeksRemaining).toBe(1.4);
   });
@@ -670,7 +695,7 @@ describe("computeItemConsumptionPace", () => {
     ];
     const result = computeItemConsumptionPace(logs, 100, "g", 3, fixedNow);
     expect(result.unit).toBe("g");
-    expect(result.averagePerMonth).toBeCloseTo(50 / 3, 5);
+    expect(result.averagePerMonth).toBe(50);
   });
 
   test("respects a custom months window", () => {

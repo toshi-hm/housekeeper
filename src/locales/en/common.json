@@ -109,5 +109,8 @@
   "usedByCount_one": "Used by {{count}} item",
   "usedByCount_other": "Used by {{count}} items",
   "voiceInput": "Voice input",
-  "voiceInputListening": "Listening..."
+  "voiceInputListening": "Listening...",
+  "mapDiscardTitle": "Unsaved floor plan",
+  "mapDiscardMessage": "What you drew will be lost if you leave this page.",
+  "mapDiscardConfirm": "Leave without saving"
 }

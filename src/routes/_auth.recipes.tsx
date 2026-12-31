@@ -162,38 +162,25 @@ export const RecipesPage = () => {
         onCancel={() => setDeleteTargetId(null)}
       />
 
-      {pendingExecution && (
-        <div className="space-y-4 rounded-lg border border-orange-300 bg-orange-50 p-4 text-orange-800">
-          <p className="font-medium">{t("stockWarningTitle")}</p>
-          <p className="text-sm">{t("stockWarningMessage")}</p>
-          <ul className="list-inside list-disc space-y-2 text-sm">
-            {pendingExecution.shortages.map((shortage) => (
-              <li key={shortage.item_id}>
-                {shortage.is_deleted ? t("recipeItemDeleted") : shortage.item_name} —{" "}
-                {t("stockWarningRequired", {
-                  required: shortage.required,
-                  available: shortage.available,
-                  unit: shortage.unit,
-                })}
-              </li>
-            ))}
-          </ul>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-orange-400 bg-orange-50 text-orange-800 hover:bg-orange-100"
-              disabled={executingId === pendingExecution.recipe.id}
-              onClick={() => void runExecute(pendingExecution.recipe, true)}
-            >
-              {t("executeAnyway")}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setPendingExecution(null)}>
-              {tc("cancel")}
-            </Button>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={pendingExecution !== null}
+        title={t("stockWarningTitle")}
+        message={[
+          t("stockWarningMessage"),
+          ...(pendingExecution?.shortages ?? []).map((shortage) => {
+            const name = shortage.is_deleted ? t("recipeItemDeleted") : shortage.item_name;
+            const { required, available, unit } = shortage;
+            return `${name} — ${t("stockWarningRequired", { required, available, unit })}`;
+          }),
+        ].join("\n")}
+        confirmLabel={t("executeAnyway")}
+        variant="default"
+        isConfirming={pendingExecution !== null && executingId === pendingExecution.recipe.id}
+        onConfirm={() => {
+          if (pendingExecution) void runExecute(pendingExecution.recipe, true);
+        }}
+        onCancel={() => setPendingExecution(null)}
+      />
 
       {isLoading ? (
         <div className="space-y-2">

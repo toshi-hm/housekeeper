@@ -14,6 +14,7 @@ import * as useItemsModule from "@/hooks/useItems";
 import * as useMasterDataModule from "@/hooks/useMasterData";
 import * as useShelfScanModule from "@/hooks/useShelfScan";
 import i18n from "@/lib/i18n";
+import { getShelfScanReview, saveShelfScanReview } from "@/lib/shelfScanReview";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 
 import { ShelfScanCapturePage } from "./_auth.items.shelf-scan";
@@ -23,8 +24,9 @@ const stubToast: ToastContextValue = { toasts: [], toast: () => "toast-id", dism
 // ItemCard.test.tsxと同じ手法: <Link>/useNavigateが動く実際の(メモリ履歴)ルーター
 // でラップする。receipt-scanのルートテストが使うrouterContextの直接importより、
 // このリポジトリ内で広く使われている手法を優先する。
-const makeWrapper = (children: ReactNode) => () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const newQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+const makeWrapper = (children: ReactNode, queryClient: QueryClient) => () => {
   const rootRoute = createRootRoute({ component: () => <>{children}</> });
   const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory() });
   return (
@@ -38,8 +40,8 @@ const makeWrapper = (children: ReactNode) => () => {
   );
 };
 
-const renderPage = async () => {
-  const Wrapper = makeWrapper(<ShelfScanCapturePage />);
+const renderPage = async (queryClient = newQueryClient()) => {
+  const Wrapper = makeWrapper(<ShelfScanCapturePage />, queryClient);
   let result!: ReturnType<typeof render>;
   await act(async () => {
     result = render(<Wrapper />);
@@ -137,5 +139,24 @@ describe("ShelfScanCapturePage", () => {
     expect(queryByText("牛乳")).toBeNull();
     expect(queryByText("卵")).toBeNull();
     expect(getByText(i18n.t("possiblyConsumedEmpty", { ns: "shelfScan" }))).toBeTruthy();
+  });
+
+  test("候補の登録に移るとき残りの候補を預け、戻ったら続きから始める", async () => {
+    const queryClient = newQueryClient();
+    const review = {
+      possiblyConsumed: [{ id: "item-1", name: "牛乳" }],
+      possiblyUnregistered: ["醤油", "味噌"],
+    };
+    saveShelfScanReview(queryClient, review);
+    const { getByText, getAllByText } = await renderPage(queryClient);
+    expect(getByText("牛乳")).toBeTruthy();
+    expect(getByText("味噌")).toBeTruthy();
+    // 一度戻ったら預けた分は消え、後で開いたときに古い候補が出ない。
+    expect(getShelfScanReview(queryClient)).toBeUndefined();
+
+    await act(async () => {
+      fireEvent.click(getAllByText(i18n.t("registerNew", { ns: "shelfScan" }))[0]!);
+    });
+    expect(getShelfScanReview(queryClient)).toEqual(review);
   });
 });

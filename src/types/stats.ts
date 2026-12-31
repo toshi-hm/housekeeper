@@ -432,7 +432,10 @@ const DAYS_PER_WEEK = 7;
 /**
  * 単一アイテムの消費ログから、直近 `months` ヶ月分の消費ペースを算出する（issue #327）。
  * 1) `consumption_logs` を月次集計（`computeMonthlyConsumption` を再利用）
- * 2) 直近 `months` ヶ月の平均消費ペース（unit/月）を算出
+ * 2) 平均消費ペース（unit/月 = 30日）を算出。割る期間は `months` ヶ月固定ではなく、集計期間の
+ *    初日（使い始めがそれより後なら最初の消費日）から今日までの日数。月初や使い始めて間もない
+ *    ときに、まだ過ぎていない日まで数えてペースを低く見積もらないため。短すぎる期間で割ると
+ *    数回の消費でペースが跳ね上がるので、30日を下限とする。
  * 3) 現在の在庫量 ÷ 週あたり平均消費ペース = 推定残り週数
  *
  * `currentStock` は `content_unit` 換算の総在庫量（例: `getLotRemainingAmount()` の結果）で渡すこと。
@@ -460,7 +463,12 @@ export const computeItemConsumptionPace = (
 
   const total = unitTotals.get(stockUnit) ?? 0;
   const unit = stockUnit;
-  const averagePerMonth = roundFloat(total / months);
+  const windowStart = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1).getTime();
+  const firstUse = Math.min(...matchingLogs.map((log) => new Date(log.occurred_at).getTime()));
+  const elapsedDays = (now.getTime() - Math.max(windowStart, firstUse)) / MS_PER_DAY;
+  const averagePerMonth = roundFloat(
+    (total * DAYS_PER_MONTH) / Math.max(DAYS_PER_MONTH, elapsedDays),
+  );
 
   if (averagePerMonth <= 0) {
     return { monthly, averagePerMonth: 0, unit, estimatedWeeksRemaining: null };
@@ -708,7 +716,7 @@ export type BudgetTier = "normal" | "caution" | "over";
 export interface BudgetStatus {
   monthlyBudget: number;
   currentSpend: number;
-  /** 予算に対する支出の割合（%）。小数点以下は四捨五入。 */
+  /** 予算に対する支出の割合（%）。予算内なのに100%と出ないよう、小数点以下は切り捨て。 */
   percentUsed: number;
   tier: BudgetTier;
 }
@@ -726,7 +734,7 @@ export const computeBudgetStatus = (
     return null;
   }
 
-  const percentUsed = Math.round((currentSpend / monthlyBudget) * 100);
+  const percentUsed = Math.floor(roundFloat((currentSpend / monthlyBudget) * 100));
   const tier: BudgetTier =
     percentUsed >= BUDGET_OVER_THRESHOLD_PERCENT
       ? "over"
