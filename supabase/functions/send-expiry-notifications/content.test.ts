@@ -169,3 +169,25 @@ Deno.test(
     assert.match(content!.title, /期限間近です/);
   },
 );
+
+Deno.test("buildMergedNotificationContent - 4件以上あるとき、急ぐものから本文に載せる", () => {
+  const content = buildMergedNotificationContent({
+    language: "ja",
+    expiringItems: [
+      ...["A", "B", "C"].map((name) => expiringItem({ name, expiry_date: "2027-01-03" })),
+      expiringItem({ name: "今日切れる牛乳", expiry_date: "2026-12-31" }),
+    ],
+    openedAlertItems: [
+      ...["D", "E", "F"].map((name) => openedItem({ name, elapsedDays: 5 })),
+      openedItem({ name: "古いしょうゆ", elapsedDays: 90 }),
+    ],
+    warrantyItems: [
+      ...["G", "H", "I"].map((name) => ({ id: name, name, warranty_until: "2027-01-20" })),
+      { id: "j", name: "掃除機", warranty_until: "2027-01-01" },
+    ],
+  });
+  assert.match(content!.body, /^今日切れる牛乳 .*, A .*, B /);
+  assert.match(content!.body, /開封済み: 古いしょうゆ /);
+  assert.match(content!.body, /保証期限: 掃除機 /);
+  assert.match(content!.emailText, /期限間近の食材:\n- 今日切れる牛乳/);
+});

@@ -41,6 +41,25 @@ const isValidGeminiResult = (data: unknown): data is GeminiMatchResult => {
   );
 };
 
+/**
+ * Gemini may leave out or miscopy every field but the id, so in-stock and out-of-stock matches are
+ * replaced by the rows we fetched. An id we did not send is made up and dropped.
+ */
+export const groundMatchedItems = (
+  result: GeminiMatchResult,
+  items: InventoryItem[],
+): GeminiMatchResult => {
+  if (result.stockStatus !== "in_stock" && result.stockStatus !== "out_of_stock") return result;
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return {
+    ...result,
+    matchedItems: result.matchedItems.flatMap((match) => {
+      const item = byId.get(match.id);
+      return item ? [item] : [];
+    }),
+  };
+};
+
 const GEMINI_MODEL = "gemini-2.5-flash";
 // 7s leaves ~1s buffer before Alexa's 8s hard limit for network overhead
 const GEMINI_TIMEOUT_MS = 7000;
@@ -195,7 +214,7 @@ export const queryGemini = async (
       return { kind: "error" };
     }
     console.log("[gemini] Success:", GEMINI_MODEL, "stockStatus:", parsed.stockStatus);
-    return { kind: "ok", data: parsed };
+    return { kind: "ok", data: groundMatchedItems(parsed, items) };
   } catch (err) {
     console.error("[gemini] Response parse error:", err);
     return { kind: "error" };
