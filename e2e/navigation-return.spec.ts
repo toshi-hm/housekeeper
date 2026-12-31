@@ -11,6 +11,7 @@ test("dashboard search survives in-app back, including edit, consume and tabs", 
 }) => {
   const store = await installSupabaseMock(page);
   const categoryId = String(store.categories[0]?.id);
+  const locationId = String(store.storage_locations[0]?.id);
   store.items.push({
     id: ITEM_ID,
     user_id: USER_ID,
@@ -20,6 +21,7 @@ test("dashboard search survives in-app back, including edit, consume and tabs", 
     content_unit: "mL",
     opened_remaining: null,
     category_id: categoryId,
+    storage_location_id: locationId,
     deleted_at: null,
     expiry_date: null,
     created_at: "2026-01-01T00:00:00Z",
@@ -31,12 +33,14 @@ test("dashboard search survives in-app back, including edit, consume and tabs", 
   await expect(page).toHaveURL(/q=Return/);
   await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByLabel("Filter by category").selectOption(categoryId);
-  await expect(page).toHaveURL(/cat=/);
+  await page.getByLabel("Filter by location").selectOption(locationId);
+  await expect(page).toHaveURL(new RegExp("loc=" + locationId));
   await page.getByRole("link", { name: ITEM_NAME }).click();
   await expect(page.getByRole("heading", { name: ITEM_NAME })).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(search).toHaveValue("Return Test");
   await expect(page).toHaveURL(new RegExp("cat=" + categoryId));
+  await expect(page).toHaveURL(new RegExp("loc=" + locationId));
 
   await page.getByRole("link", { name: ITEM_NAME }).click();
   await page.getByRole("tab", { name: "History" }).click();
@@ -48,6 +52,7 @@ test("dashboard search survives in-app back, including edit, consume and tabs", 
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(search).toHaveValue("Return Test");
   await expect(page).toHaveURL(new RegExp("cat=" + categoryId));
+  await expect(page).toHaveURL(new RegExp("loc=" + locationId));
 
   await page.getByRole("link", { name: ITEM_NAME }).click();
   await page.getByRole("button", { name: "Use", exact: true }).click();
@@ -57,6 +62,7 @@ test("dashboard search survives in-app back, including edit, consume and tabs", 
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(search).toHaveValue("Return Test");
   await expect(page).toHaveURL(new RegExp("cat=" + categoryId));
+  await expect(page).toHaveURL(new RegExp("loc=" + locationId));
 
   await page.goto("/items/" + ITEM_ID);
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -66,6 +72,19 @@ test("dashboard search survives in-app back, including edit, consume and tabs", 
   await expect(page.getByRole("heading", { name: ITEM_NAME })).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(search).toHaveValue("");
+
+  // Missing-item exits must use the same validated dashboard origin.
+  const dashboard = encodeURIComponent(
+    JSON.stringify({ q: "Return Test", cat: categoryId, loc: locationId }),
+  );
+  for (const child of ["edit", "consume"]) {
+    await page.goto(
+      "/items/10000000-0000-4000-8000-000000000099/" + child + "?dashboard=" + dashboard,
+    );
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(search).toHaveValue("Return Test");
+    await expect(page).toHaveURL(new RegExp("loc=" + locationId));
+  }
 });
 
 test("2D view survives opening item details and browser back", async ({ page }) => {
