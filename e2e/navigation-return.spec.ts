@@ -6,7 +6,9 @@ const USER_ID = "00000000-0000-4000-8000-000000000001";
 const ITEM_ID = "10000000-0000-4000-8000-000000000001";
 const ITEM_NAME = "Return Test Milk";
 
-test("dashboard search survives in-app back, including edit", async ({ page }) => {
+test("dashboard search survives in-app back, including edit, consume and tabs", async ({
+  page,
+}) => {
   const store = await installSupabaseMock(page);
   const categoryId = String(store.categories[0]?.id);
   store.items.push({
@@ -37,6 +39,8 @@ test("dashboard search survives in-app back, including edit", async ({ page }) =
   await expect(page).toHaveURL(new RegExp("cat=" + categoryId));
 
   await page.getByRole("link", { name: ITEM_NAME }).click();
+  await page.getByRole("tab", { name: "History" }).click();
+  await expect(page.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page).toHaveURL(/\/edit(?:\?|$)/);
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -45,7 +49,21 @@ test("dashboard search survives in-app back, including edit", async ({ page }) =
   await expect(search).toHaveValue("Return Test");
   await expect(page).toHaveURL(new RegExp("cat=" + categoryId));
 
+  await page.getByRole("link", { name: ITEM_NAME }).click();
+  await page.getByRole("button", { name: "Use", exact: true }).click();
+  await expect(page).toHaveURL(/\/consume(?:\?|$)/);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("heading", { name: ITEM_NAME })).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(search).toHaveValue("Return Test");
+  await expect(page).toHaveURL(new RegExp("cat=" + categoryId));
+
   await page.goto("/items/" + ITEM_ID);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(search).toHaveValue("");
+
+  await page.goto("/items/" + ITEM_ID + "?dashboard=invalid");
+  await expect(page.getByRole("heading", { name: ITEM_NAME })).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(search).toHaveValue("");
 });
