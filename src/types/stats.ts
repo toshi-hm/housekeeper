@@ -708,9 +708,6 @@ export interface StorePriceComparison {
 /** 予算に対する支出率がこの値（%）以上になったら注意表示にする。 */
 const BUDGET_CAUTION_THRESHOLD_PERCENT = 80;
 
-/** 予算に対する支出率がこの値（%）以上になったら警告表示にする（予算超過）。 */
-const BUDGET_OVER_THRESHOLD_PERCENT = 100;
-
 export type BudgetTier = "normal" | "caution" | "over";
 
 export interface BudgetStatus {
@@ -736,7 +733,7 @@ export const computeBudgetStatus = (
 
   const percentUsed = Math.floor(roundFloat((currentSpend / monthlyBudget) * 100));
   const tier: BudgetTier =
-    percentUsed >= BUDGET_OVER_THRESHOLD_PERCENT
+    currentSpend > monthlyBudget
       ? "over"
       : percentUsed >= BUDGET_CAUTION_THRESHOLD_PERCENT
         ? "caution"
