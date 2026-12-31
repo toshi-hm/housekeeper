@@ -45,6 +45,8 @@ export interface RecipeShortage {
   required: number;
   available: number;
   unit: string;
+  /** 1個あたりの内容量。不足量を買う個数に換算する。 */
+  content_amount?: number;
 }
 
 export interface RecipeStockCheckResult {
@@ -116,7 +118,7 @@ export const checkRecipeStock = (
         required,
         available,
         unit: item?.content_unit ?? "",
-        ...(item ? {} : { is_deleted: true }),
+        ...(item ? { content_amount: item.content_amount } : { is_deleted: true }),
       });
     }
   }

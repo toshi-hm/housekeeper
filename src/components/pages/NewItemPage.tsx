@@ -29,6 +29,7 @@ import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import { clearItemFormDraft } from "@/lib/itemFormDraft";
 import { OfflineError } from "@/lib/requireOnline";
+import { markShelfScanNameRegistered } from "@/lib/shelfScanReview";
 import { useToast } from "@/lib/toast-context";
 import {
   dropExpiryForDailyGoods,
@@ -275,6 +276,9 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
       // #672: アイテム自体の作成に成功した時点で下書きの役目は終わり
       // （タグ・画像の付随処理が後で失敗しても、テキスト項目の下書きは不要）。
       clearCurrentDraft();
+      // 棚スキャンの候補を登録したときは、残りの候補の確認に戻る。
+      const backTo =
+        prefillName && markShelfScanNameRegistered(qc, prefillName) ? "/items/shelf-scan" : "/";
 
       // タグを保存（既存アイテムへのスタック/復活時は上書きしない）
       if (selectedTagIds.length > 0 && !isExistingItem) {
@@ -299,7 +303,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
             err instanceof OfflineError ? "error" : "warning",
           );
           await qc.invalidateQueries({ queryKey: ["items"] });
-          void navigate({ to: "/" });
+          void navigate({ to: backTo });
           return;
         }
       }
@@ -307,10 +311,11 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
       await qc.invalidateQueries({ queryKey: ["items"] });
       if (result._stacked) {
         toast(t("stackSuccess"), "success");
-        void navigate({ to: "/items/$itemId", params: { itemId: item.id } });
+        if (backTo !== "/") void navigate({ to: backTo });
+        else void navigate({ to: "/items/$itemId", params: { itemId: item.id } });
       } else {
         toast(cloneFrom ? t("cloneSuccess") : t("createSuccess"), "success");
-        void navigate({ to: "/" });
+        void navigate({ to: backTo });
       }
     } catch {
       // error is handled by the mutation's onError

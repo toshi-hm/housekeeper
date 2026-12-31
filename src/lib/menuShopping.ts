@@ -41,6 +41,16 @@ export const MAX_MENU_SHOPPING_UNITS = 2_147_483_647;
 export const normalizeMenuShoppingUnits = (value: number): number =>
   Number.isFinite(value) ? Math.min(MAX_MENU_SHOPPING_UNITS, Math.max(1, Math.ceil(value))) : 1;
 
+/** 不足量（在庫の content_unit）を買う個数に換算する。内容量が分からなければ1個。 */
+export const toShortageUnits = (
+  required: number,
+  available: number,
+  contentAmount: number | null | undefined,
+): number =>
+  typeof contentAmount === "number" && Number.isFinite(contentAmount) && contentAmount > 0
+    ? normalizeMenuShoppingUnits(roundFloat(roundFloat(required - available) / contentAmount))
+    : 1;
+
 /** 同じ名前の候補をまとめるときに残す理由の優先度（大きいほど優先） */
 const REASON_PRIORITY = {
   short: 2,
@@ -112,14 +122,7 @@ const buildCandidatesFromEntries = (
             linkedItemId: item.id,
             reason: "short",
             // consume_amount と available はどちらも在庫の content_unit。食材の表示単位では計算しない。
-            desiredUnits:
-              typeof item.content_amount === "number" &&
-              Number.isFinite(item.content_amount) &&
-              item.content_amount > 0
-                ? normalizeMenuShoppingUnits(
-                    roundFloat(roundFloat(required - available) / item.content_amount),
-                  )
-                : 1,
+            desiredUnits: toShortageUnits(required, available, item.content_amount),
           };
         }
       }

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Spinner } from "@/components/atoms/Spinner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { isImeKeyEvent } from "@/lib/ime";
 
 interface QuickMemoSheetProps {
   open: boolean;
@@ -80,7 +81,7 @@ export const QuickMemoSheet = ({
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isSubmittingRef.current) onCloseRef.current();
+      if (e.key === "Escape" && !isImeKeyEvent(e) && !isSubmittingRef.current) onCloseRef.current();
       if (e.key !== "Tab") return;
 
       const focusable = Array.from(

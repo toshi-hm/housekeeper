@@ -585,6 +585,10 @@ export const formatRemaining = (
 // Round to avoid floating-point noise (DB stores numeric(12,2))
 export const roundFloat = (n: number) => Math.round(n * 1e10) / 1e10;
 
+/** 平均など割り切れない数を画面に出すための丸め（小数第2位まで。0より大きければ0にしない）。 */
+export const roundForDisplay = (n: number): number =>
+  n > 0 && n < 0.01 ? 0.01 : Math.round(n * 100) / 100;
+
 /** 開封中のパックを使い切り、次のパックを開けた消費か（開封日を新しくする必要がある）。 */
 export const opensNextPack = (
   before: { units: number; opened_remaining?: number | null },

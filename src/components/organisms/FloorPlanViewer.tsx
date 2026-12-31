@@ -73,6 +73,9 @@ export const FloorPlanViewer = ({
   // React recommends for "adjusting state when a prop changes".
   const [cursorForPendingItemId, setCursorForPendingItemId] = useState(pendingItemId);
   const canKeyboardPlace = Boolean(onCanvasClick && pendingItemId);
+  // 置く場所を選んでいる間は、マーカーの上も置き場所として扱う（保管場所の目印の上に置くのが
+  // 自然なため）。画面は移らない。
+  const isPlacing = canKeyboardPlace;
 
   if (pendingItemId !== cursorForPendingItemId) {
     setCursorForPendingItemId(pendingItemId);
@@ -211,7 +214,7 @@ export const FloorPlanViewer = ({
                 aria-label={location?.name ?? t("mapUnknownStorageLocation")}
                 className={onStorageLocationClick ? "cursor-pointer" : undefined}
                 onClick={
-                  onStorageLocationClick
+                  onStorageLocationClick && !isPlacing
                     ? (event) => {
                         event.stopPropagation();
                         onStorageLocationClick(marker.storage_location_id);
@@ -255,7 +258,7 @@ export const FloorPlanViewer = ({
                 aria-label={item?.name ?? t("mapUnknownItem")}
                 className={onItemClick ? "cursor-pointer" : undefined}
                 onClick={
-                  onItemClick
+                  onItemClick && !isPlacing
                     ? (event) => {
                         event.stopPropagation();
                         onItemClick(placement.item_id);

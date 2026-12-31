@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 
+import { roundForDisplay } from "@/types/item";
 import type { ItemConsumptionPace } from "@/types/stats";
 
 interface ItemConsumptionMiniChartProps {
@@ -51,7 +52,10 @@ export const ItemConsumptionMiniChart = ({ pace }: ItemConsumptionMiniChartProps
       </ResponsiveContainer>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-muted-foreground">
         <span data-testid="average-per-month">
-          {t("consumptionPaceAveragePerMonth", { amount: averagePerMonth, unit: unit ?? "" })}
+          {t("consumptionPaceAveragePerMonth", {
+            amount: roundForDisplay(averagePerMonth),
+            unit: unit ?? "",
+          })}
         </span>
         {estimatedWeeksRemaining !== null && (
           <span data-testid="estimated-weeks-remaining">

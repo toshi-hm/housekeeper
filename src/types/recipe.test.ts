@@ -46,7 +46,14 @@ describe("checkRecipeStock", () => {
     const result = checkRecipeStock([{ item_id: "item-1", amount: 15 }], items);
     expect(result.ok).toBe(false);
     expect(result.shortages).toEqual([
-      { item_id: "item-1", item_name: "コーヒー豆", required: 15, available: 5, unit: "g" },
+      {
+        item_id: "item-1",
+        item_name: "コーヒー豆",
+        required: 15,
+        available: 5,
+        unit: "g",
+        content_amount: expect.any(Number),
+      },
     ]);
   });
 
@@ -112,7 +119,14 @@ describe("checkRecipeStock", () => {
     );
     expect(result.ok).toBe(false);
     expect(result.shortages).toEqual([
-      { item_id: "item-1", item_name: "コーヒー豆", required: 2, available: 1, unit: "g" },
+      {
+        item_id: "item-1",
+        item_name: "コーヒー豆",
+        required: 2,
+        available: 1,
+        unit: "g",
+        content_amount: expect.any(Number),
+      },
     ]);
   });
 
@@ -145,7 +159,14 @@ describe("checkRecipeStock", () => {
       const result = checkRecipeStock([{ item_id: "item-1", amount: 100 }], items, fefoLots);
       expect(result.ok).toBe(false);
       expect(result.shortages).toEqual([
-        { item_id: "item-1", item_name: "コーヒー豆", required: 100, available: 50, unit: "g" },
+        {
+          item_id: "item-1",
+          item_name: "コーヒー豆",
+          required: 100,
+          available: 50,
+          unit: "g",
+          content_amount: expect.any(Number),
+        },
       ]);
     });
 

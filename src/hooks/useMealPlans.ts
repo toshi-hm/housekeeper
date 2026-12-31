@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { LOTS_KEY } from "@/hooks/useItemLots";
 import { executeRecipe, type ExecuteRecipeResult, useRecipes } from "@/hooks/useRecipes";
+import { toShortageUnits } from "@/lib/menuShopping";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast-context";
@@ -218,12 +219,10 @@ export const purchasableShortages = (shortages: RecipeShortage[]): RecipeShortag
 
 /**
  * `checkRecipeStock` が返す不足（`RecipeShortage`）1件を、買い物リストへの
- * 追加入力に変換する。`desired_units` は既存のダッシュボード「不足分を買い物
- * リストに追加」（`_auth.index.tsx` の `handleBulkAddToShopping`）と同じく、
- * 内容量ベースの不足分を個数へ換算する仕組みが無いため固定で1とする。
+ * 追加入力に変換する。個数は献立タブの「不足分を買い物リストへ」と同じ換算で求める。
  */
 export const shortageToShoppingItemInput = (shortage: RecipeShortage): UpsertShoppingItemInput => ({
   name: shortage.item_name,
   linked_item_id: shortage.item_id,
-  desired_units: 1,
+  desired_units: toShortageUnits(shortage.required, shortage.available, shortage.content_amount),
 });

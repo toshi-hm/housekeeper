@@ -148,6 +148,14 @@ Deno.test("normalizeLineItem - falls back to quantity 1 when quantity is 0 or ne
   );
 });
 
+Deno.test("normalizeLineItem - keeps at least 1 when a weight is read as the quantity", () => {
+  assert.equal(
+    normalizeLineItem({ name: "豚肉", quantity: 0.312, unitPrice: null, confidence: "high" })
+      .quantity,
+    1,
+  );
+});
+
 Deno.test("normalizeLineItem - rounds a fractional quantity", () => {
   assert.equal(
     normalizeLineItem({ name: "牛乳", quantity: 2.4, unitPrice: null, confidence: "high" })

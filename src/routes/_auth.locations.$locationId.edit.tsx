@@ -1,6 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Spinner } from "@/components/atoms/Spinner";
@@ -46,6 +46,13 @@ export const FloorPlanEditorPage = () => {
   // 競合になり、読み直すかを選べる（#1553）。描く前なら新しい版に差し替えてよい。
   const [editingPlan, setEditingPlan] = useState<FloorPlan | null | undefined>(undefined);
   const [isDirty, setIsDirty] = useState(false);
+  // 保存に成功して画面を離れるときは確認しない。
+  const isSavedRef = useRef(false);
+  const leaveBlocker = useBlocker({
+    shouldBlockFn: () => isDirty && !isSavedRef.current,
+    enableBeforeUnload: () => isDirty && !isSavedRef.current,
+    withResolver: true,
+  });
   const latestPlan = floorPlan ?? null;
   if (
     !floorPlanLoading &&
@@ -86,11 +93,19 @@ export const FloorPlanEditorPage = () => {
         }}
         onCancel={() => setMarkerToDelete(null)}
       />
+      <ConfirmDialog
+        open={leaveBlocker.status === "blocked"}
+        title={t("mapDiscardTitle")}
+        message={t("mapDiscardMessage")}
+        confirmLabel={t("mapDiscardConfirm")}
+        onConfirm={() => leaveBlocker.proceed?.()}
+        onCancel={() => leaveBlocker.reset?.()}
+      />
       <div className="flex items-center gap-4">
         <Button
           variant="ghost"
           size="icon"
-          aria-label={t("goHome")}
+          aria-label={t("back")}
           onClick={() => void navigate({ to: "/locations/$locationId", params: { locationId } })}
         >
           <ArrowLeft className="h-5 w-5" />
@@ -132,6 +147,7 @@ export const FloorPlanEditorPage = () => {
             },
             {
               onSuccess: () => {
+                isSavedRef.current = true;
                 toast(t("saveSuccess"), "success");
                 void navigate({ to: "/locations/$locationId", params: { locationId } });
               },

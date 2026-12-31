@@ -268,7 +268,14 @@ describe("executeRecipe", () => {
 
     expect(result.status).toBe("blocked");
     expect(result.shortages).toEqual([
-      { item_id: "item-1", item_name: "Test Item", required: 3, available: 1, unit: "個" },
+      {
+        item_id: "item-1",
+        item_name: "Test Item",
+        required: 3,
+        available: 1,
+        unit: "個",
+        content_amount: expect.any(Number),
+      },
     ]);
     // Blocked before ever calling consumeItem.
     expect(callLog.some((c) => c.method === "limit")).toBe(false);
@@ -300,7 +307,14 @@ describe("executeRecipe", () => {
 
     expect(result.status).toBe("blocked");
     expect(result.shortages).toEqual([
-      { item_id: "item-1", item_name: "Test Item", required: 3, available: 1, unit: "個" },
+      {
+        item_id: "item-1",
+        item_name: "Test Item",
+        required: 3,
+        available: 1,
+        unit: "個",
+        content_amount: expect.any(Number),
+      },
     ]);
   });
 

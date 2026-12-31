@@ -37,7 +37,13 @@ export const LocationMapPage = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [view, setView] = useState<"photo" | "2d" | "3d">("photo");
-  const [pendingItemId, setPendingItemId] = useState<string | null>(null);
+  // ほかの保管場所へ移っても画面は作り直されないため、選んだ場所と一緒に持つ。
+  const [pendingPlacement, setPendingPlacement] = useState<{
+    itemId: string;
+    locationId: string;
+  } | null>(null);
+  const pendingItemId =
+    pendingPlacement?.locationId === locationId ? pendingPlacement.itemId : null;
   const [removeTargetId, setRemoveTargetId] = useState<string | null>(null);
   // WebGL初期化失敗時、3Dタブに留まらせず2Dビュー(+DOMリスト)へ自動で切り替える
   // (docs/specs/features/floor-plan-map.md「WebGL初期化失敗:
@@ -216,12 +222,12 @@ export const LocationMapPage = () => {
                 items={allItems}
                 unplacedItems={unplacedFloorPlanItems}
                 pendingItemId={pendingItemId}
-                onSelectItemForPlacement={setPendingItemId}
+                onSelectItemForPlacement={(itemId) => setPendingPlacement({ itemId, locationId })}
                 onCanvasClick={(point) => {
                   if (!pendingItemId || !floorPlan) return;
                   upsertPlacement.mutate(
                     { floorPlanId: floorPlan.id, itemId: pendingItemId, x: point.x, y: point.y },
-                    { onSuccess: () => setPendingItemId(null) },
+                    { onSuccess: () => setPendingPlacement(null) },
                   );
                 }}
                 onItemClick={(itemId) =>

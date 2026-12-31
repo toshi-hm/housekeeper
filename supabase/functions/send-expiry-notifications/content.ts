@@ -112,7 +112,17 @@ export const buildMergedNotificationContent = (params: {
   openedAlertItems: readonly OpenedAlertNotificationItem[];
   warrantyItems?: readonly { id: string; name: string; warranty_until: string }[];
 }): MergedNotificationContent | null => {
-  const { language, expiringItems, openedAlertItems, warrantyItems = [] } = params;
+  const { language } = params;
+  // 取得順はページング用の id 順なので、急ぐものから並べてから本文の先頭3件を選ぶ。
+  const expiringItems = params.expiringItems.toSorted((a, b) =>
+    a.expiry_date.localeCompare(b.expiry_date),
+  );
+  const openedAlertItems = params.openedAlertItems.toSorted(
+    (a, b) => b.elapsedDays - a.elapsedDays,
+  );
+  const warrantyItems = (params.warrantyItems ?? []).toSorted((a, b) =>
+    a.warranty_until.localeCompare(b.warranty_until),
+  );
   if (expiringItems.length === 0 && openedAlertItems.length === 0 && warrantyItems.length === 0)
     return null;
 

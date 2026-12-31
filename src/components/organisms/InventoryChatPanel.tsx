@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ChatRateLimitError, useInventoryChat } from "@/hooks/useInventoryChat";
 import { type ChatErrorKind, classifyChatError } from "@/lib/chatErrors";
 import { markMessageFailed, toHistory } from "@/lib/chatHistory";
+import { isImeKeyEvent } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 import type { ChatAgent, ChatMessage } from "@/types/chat";
 
@@ -121,7 +122,7 @@ export const InventoryChatPanel = ({ open, onClose }: InventoryChatPanelProps) =
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        if (!isImeKeyEvent(e)) onClose();
         return;
       }
       if (e.key !== "Tab") return;

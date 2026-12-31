@@ -14,6 +14,7 @@ import * as useTagsModule from "@/hooks/useTags";
 import * as useUserSettingsModule from "@/hooks/useUserSettings";
 import i18n from "@/lib/i18n";
 import { loadItemFormDraft, saveItemFormDraft } from "@/lib/itemFormDraft";
+import { getShelfScanReview, saveShelfScanReview } from "@/lib/shelfScanReview";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 import type { Item, ItemFormValues } from "@/types/item";
 
@@ -242,6 +243,29 @@ describe("NewItemPage - シェルフスキャンからの商品名プリフィ�
     const { getByTestId } = render(<NewItemPage />, { wrapper: Wrapper });
 
     expect(getByTestId("prefill-name").textContent).toBe("");
+  });
+
+  it("棚スキャンの候補を登録したら、その候補を除いて残りの確認に戻る", async () => {
+    const client = new QueryClient();
+    saveShelfScanReview(client, {
+      possiblyConsumed: [],
+      possiblyUnregistered: ["醤油", "味噌"],
+    });
+    const navigate = spyOn(stubRouter, "navigate");
+    const { getByTestId } = render(
+      <QueryClientProvider client={client}>
+        <routerContext.Provider value={stubRouter}>
+          <ToastContext.Provider value={stubToast}>
+            <NewItemPage prefillName="醤油" />
+          </ToastContext.Provider>
+        </routerContext.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(getByTestId("submit-form"));
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/items/shelf-scan" });
+    expect(getShelfScanReview(client)?.possiblyUnregistered).toEqual(["味噌"]);
+    navigate.mockRestore();
   });
 
   it("cloneFrom 指定時は prefillName より clone元の商品名を優先する", () => {

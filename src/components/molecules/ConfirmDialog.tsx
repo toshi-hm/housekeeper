@@ -55,7 +55,10 @@ export const ConfirmDialog = ({
         <h2 id="confirm-dialog-title" className="text-lg font-semibold">
           {title}
         </h2>
-        <p id="confirm-dialog-desc" className="mt-2 text-sm text-muted-foreground">
+        <p
+          id="confirm-dialog-desc"
+          className="mt-2 max-h-[50vh] overflow-y-auto text-sm whitespace-pre-line text-muted-foreground"
+        >
           {message}
         </p>
         <div className="mt-6 flex justify-end gap-4">

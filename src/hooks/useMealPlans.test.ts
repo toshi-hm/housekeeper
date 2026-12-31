@@ -154,7 +154,16 @@ test("削除済みの材料は買い物リストに追加しない (#1549)", () 
 });
 
 describe("shortageToShoppingItemInput", () => {
-  test("不足アイテムを買い物リスト入力に変換する", () => {
+  test("不足量を、内容量で割って切り上げた個数にする", () => {
+    const base = { item_id: "item-1", item_name: "卵", unit: "個" };
+    const units = (required: number, available: number, content_amount: number) =>
+      shortageToShoppingItemInput({ ...base, required, available, content_amount }).desired_units;
+    expect(units(10, 2, 1)).toBe(8);
+    expect(units(11, 0, 10)).toBe(2);
+    expect(units(0.3, 0.1, 0.1)).toBe(2);
+  });
+
+  test("内容量が分からない不足は1個として買い物リスト入力に変換する", () => {
     const shortage: RecipeShortage = {
       item_id: "item-1",
       item_name: "卵",

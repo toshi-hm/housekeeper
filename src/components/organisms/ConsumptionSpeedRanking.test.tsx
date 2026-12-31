@@ -91,4 +91,18 @@ describe("ConsumptionSpeedRanking", () => {
     for (const text of badgeTexts) expect(text).not.toContain("trend.");
     expect(new Set(badgeTexts).size).toBe(4);
   });
+
+  it("割り切れないペースは小数第2位までに丸め、ごく小さい値も0にしない", () => {
+    const { container } = render(
+      <ConsumptionSpeedRanking
+        ranking={[
+          entry({ itemId: "a", dailyRate: 0.6666666667, unit: "個" }),
+          entry({ itemId: "b", dailyRate: 0.0033333333, unit: "kg" }),
+        ]}
+      />,
+      { wrapper },
+    );
+    const rates = bodyRows(container).map((r) => within(r).getAllByRole("cell")[1]?.textContent);
+    expect(rates).toEqual(["0.67 個", "0.01 kg"]);
+  });
 });

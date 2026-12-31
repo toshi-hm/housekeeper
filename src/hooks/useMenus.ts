@@ -263,7 +263,7 @@ export const useUpdateMenuIngredient = () => {
 export interface CookMenuRecipeParams {
   recipe: MenuRecipe;
   itemsById: Record<string, Item | undefined>;
-  /** true の場合、在庫不足があっても足りる分だけ減らす */
+  /** true の場合、在庫不足があっても、足りている食材だけ減らす */
   force?: boolean;
 }
 
