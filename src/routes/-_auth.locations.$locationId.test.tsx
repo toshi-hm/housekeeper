@@ -27,8 +27,12 @@ import type { Item, StorageLocation } from "@/types/item";
 import { routerContext } from "../../node_modules/@tanstack/react-router/dist/esm/routerContext.js";
 import { LocationMapPage, Route } from "./_auth.locations.$locationId";
 
+let setMockView: (view: "photo" | "2d" | "3d") => void = () => {};
 const stubRouter = {
-  navigate: () => Promise.resolve(),
+  navigate: (options: { search?: { view?: "photo" | "2d" | "3d" } }) => {
+    if (options.search?.view) setMockView(options.search.view);
+    return Promise.resolve();
+  },
   buildLocation: () => ({ href: "/" }),
   history: { createHref: (href: string) => href },
   isServer: false,
@@ -83,11 +87,17 @@ const renderPage = () => render(<LocationMapPage />, { wrapper: Wrapper as React
 
 describe("LocationMapPage", () => {
   let paramsspy: ReturnType<typeof spyOn>;
+  let searchSpy: ReturnType<typeof spyOn>;
   let locationsspy: ReturnType<typeof spyOn>;
   let itemsspy: ReturnType<typeof spyOn>;
   let photospy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
+    searchSpy = spyOn(Route, "useSearch").mockImplementation(() => {
+      const [view, setView] = useState<"photo" | "2d" | "3d">("photo");
+      setMockView = setView;
+      return { view };
+    });
     paramsspy = spyOn(Route, "useParams").mockReturnValue({
       locationId: "loc-1",
     } as ReturnType<typeof Route.useParams>);
@@ -113,6 +123,7 @@ describe("LocationMapPage", () => {
 
   afterEach(() => {
     paramsspy.mockRestore();
+    searchSpy.mockRestore();
     locationsspy.mockRestore();
     itemsspy.mockRestore();
     photospy.mockRestore();
@@ -203,6 +214,7 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
   };
 
   let paramsspy: ReturnType<typeof spyOn>;
+  let searchSpy: ReturnType<typeof spyOn>;
   let locationsspy: ReturnType<typeof spyOn>;
   let itemsspy: ReturnType<typeof spyOn>;
   let photospy: ReturnType<typeof spyOn>;
@@ -215,6 +227,11 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
   let toastMock: ReturnType<typeof mock>;
 
   beforeEach(() => {
+    searchSpy = spyOn(Route, "useSearch").mockImplementation(() => {
+      const [view, setView] = useState<"photo" | "2d" | "3d">("photo");
+      setMockView = setView;
+      return { view };
+    });
     paramsspy = spyOn(Route, "useParams").mockReturnValue({
       locationId: "loc-1",
     } as ReturnType<typeof Route.useParams>);
@@ -283,6 +300,7 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
 
   afterEach(() => {
     paramsspy.mockRestore();
+    searchSpy.mockRestore();
     locationsspy.mockRestore();
     itemsspy.mockRestore();
     photospy.mockRestore();
@@ -428,6 +446,7 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
     // 「2D」のタブには <Link> があるため、実際の(メモリ履歴)ルーターで描画する。
     let params = { locationId: "loc-1" };
     paramsspy.mockImplementation(() => params);
+    searchSpy.mockReturnValue({ view: "2d" });
     const Page = () => {
       const [, redraw] = useState(0);
       return (
@@ -448,7 +467,7 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
         </ToastContext.Provider>
       </QueryClientProvider>,
     );
-    fireEvent.click((await findAllByRole("tab"))[1]!);
+    await findAllByRole("tab");
     fireEvent.click(getByText("pick"));
     expect(pending).toBe("item-1");
     params = { locationId: "loc-2" };

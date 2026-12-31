@@ -80,7 +80,7 @@ test.describe("マップタブ", () => {
     await page.getByRole("tab", { name: "2D floor plan" }).click();
     await page.getByRole("button", { name: "Create shared 2D floor plan" }).click();
 
-    await expect(page).toHaveURL(new RegExp(`/locations/${locationId}/edit$`));
+    await expect(page).toHaveURL(new RegExp(`/locations/${locationId}/edit(?:\\?|$)`));
     await expect(page.getByRole("heading", { name: "Edit shared 2D floor plan" })).toBeVisible();
   });
 });

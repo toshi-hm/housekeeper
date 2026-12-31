@@ -269,7 +269,11 @@ export const ItemConsumePage = () => {
         logId: result._logId ?? null,
         autoReorder: result._autoReorder ?? null,
       });
-      void navigate({ to: "/items/$itemId", params: { itemId } });
+      void navigate({
+        to: "/items/$itemId",
+        params: { itemId },
+        search: (prev) => ({ dashboard: prev.dashboard }),
+      });
     } catch {
       // Error toast is handled by useConsumeLot.onError
     }
@@ -296,7 +300,11 @@ export const ItemConsumePage = () => {
         logId: result._logId ?? null,
         autoReorder: result._autoReorder ?? null,
       });
-      void navigate({ to: "/items/$itemId", params: { itemId } });
+      void navigate({
+        to: "/items/$itemId",
+        params: { itemId },
+        search: (prev) => ({ dashboard: prev.dashboard }),
+      });
     } catch {
       setShowConsumeAll(false);
       // Error toast is handled by useConsumeLot.onError
@@ -318,7 +326,13 @@ export const ItemConsumePage = () => {
           variant="ghost"
           size="icon"
           aria-label={t("back")}
-          onClick={() => void navigate({ to: "/items/$itemId", params: { itemId } })}
+          onClick={() =>
+            void navigate({
+              to: "/items/$itemId",
+              params: { itemId },
+              search: (prev) => ({ dashboard: prev.dashboard }),
+            })
+          }
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
@@ -326,7 +340,13 @@ export const ItemConsumePage = () => {
           <p className="font-medium">{t("lotsLoadError")}</p>
           <Button
             variant="outline"
-            onClick={() => void navigate({ to: "/items/$itemId", params: { itemId } })}
+            onClick={() =>
+              void navigate({
+                to: "/items/$itemId",
+                params: { itemId },
+                search: (prev) => ({ dashboard: prev.dashboard }),
+              })
+            }
           >
             {t("back")}
           </Button>
@@ -402,7 +422,13 @@ export const ItemConsumePage = () => {
           variant="ghost"
           size="icon"
           aria-label={t("back")}
-          onClick={() => void navigate({ to: "/items/$itemId", params: { itemId } })}
+          onClick={() =>
+            void navigate({
+              to: "/items/$itemId",
+              params: { itemId },
+              search: (prev) => ({ dashboard: prev.dashboard }),
+            })
+          }
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>

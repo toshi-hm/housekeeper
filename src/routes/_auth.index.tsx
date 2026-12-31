@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { z } from "zod";
 
 import { ViewModeToggle } from "@/components/atoms/ViewModeToggle";
 import { BulkActionBar } from "@/components/molecules/BulkActionBar";
@@ -59,6 +58,7 @@ import { useBudgetStatus, useForecastAlerts } from "@/hooks/useStats";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import { useViewMode } from "@/hooks/useViewMode";
+import { dashboardSearchSchema } from "@/lib/dashboardSearch";
 import {
   type ItemTypeTab,
   itemTypeTabId,
@@ -91,15 +91,6 @@ interface QuickConsumeUndoPayload {
 }
 
 const PAGE_SIZE = 40;
-
-const dashboardSearchSchema = z.object({
-  q: z.string().optional().default(""),
-  cat: z.string().optional().default(""),
-  loc: z.string().optional().default(""),
-  expiry: z.string().optional().default(""),
-  /** 種別タブ（すべて/食料品/日用品）。不正値は parseItemTypeTab で "all" に丸める。 */
-  type: z.string().optional().default("all"),
-});
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -231,6 +222,10 @@ export const DashboardPage = () => {
     type: itemTypeParam,
   } = Route.useSearch();
   const itemTypeTab = parseItemTypeTab(itemTypeParam);
+  const detailDashboardSearch =
+    search || categoryId || locationId || expiryFilter || itemTypeTab !== "all"
+      ? { q: search, cat: categoryId, loc: locationId, expiry: expiryFilter, type: itemTypeTab }
+      : undefined;
 
   const setSearch = (v: string) =>
     void navigate({ to: "/", search: (prev) => ({ ...prev, q: v }), replace: true });
@@ -681,6 +676,7 @@ export const DashboardPage = () => {
                 key={item.id}
                 to="/items/$itemId"
                 params={{ itemId: item.id }}
+                search={{ dashboard: detailDashboardSearch }}
                 className="block text-sm underline"
               >
                 {item.name} ({item.warranty_until})
@@ -717,6 +713,7 @@ export const DashboardPage = () => {
                             className="underline decoration-yellow-800 underline-offset-2 hover:opacity-80"
                             to="/items/$itemId"
                             params={{ itemId: item.id }}
+                            search={{ dashboard: detailDashboardSearch }}
                           >
                             {item.name}
                           </Link>
@@ -746,6 +743,7 @@ export const DashboardPage = () => {
                             className="underline decoration-yellow-800 underline-offset-2 hover:opacity-80"
                             to="/items/$itemId"
                             params={{ itemId: item.id }}
+                            search={{ dashboard: detailDashboardSearch }}
                           >
                             {item.name}
                           </Link>
@@ -801,6 +799,7 @@ export const DashboardPage = () => {
                       className="underline decoration-orange-800 underline-offset-2 hover:opacity-80"
                       to="/items/$itemId"
                       params={{ itemId: item.id }}
+                      search={{ dashboard: detailDashboardSearch }}
                     >
                       {item.name} ({item.units} / {item.minimum_stock})
                     </Link>
@@ -831,6 +830,7 @@ export const DashboardPage = () => {
                       className="underline decoration-blue-800 underline-offset-2 hover:opacity-80"
                       to="/items/$itemId"
                       params={{ itemId: item.id }}
+                      search={{ dashboard: detailDashboardSearch }}
                     >
                       {t("forecastAlertItemLine", {
                         name: item.name,
@@ -864,6 +864,7 @@ export const DashboardPage = () => {
                       className="underline decoration-blue-800 underline-offset-2 hover:opacity-80"
                       to="/items/$itemId"
                       params={{ itemId: item.id }}
+                      search={{ dashboard: detailDashboardSearch }}
                     >
                       {item.name}
                     </Link>
@@ -1105,6 +1106,7 @@ export const DashboardPage = () => {
                   <ItemCard
                     key={item.id}
                     item={item}
+                    dashboardSearch={detailDashboardSearch}
                     categoryName={item.category_id ? categoryMap[item.category_id] : undefined}
                     locationName={
                       item.storage_location_id ? locationMap[item.storage_location_id] : undefined
@@ -1133,6 +1135,7 @@ export const DashboardPage = () => {
                   <ItemListRow
                     key={item.id}
                     item={item}
+                    dashboardSearch={detailDashboardSearch}
                     warningDays={warningDays}
                     openedAlertThresholdDays={resolveOpenedAlertThresholdDays(
                       item,

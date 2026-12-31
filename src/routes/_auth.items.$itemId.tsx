@@ -50,6 +50,7 @@ import { useUpsertShoppingItem } from "@/hooks/useShoppingList";
 import { useItemTagIds, useTags } from "@/hooks/useTags";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { useUserSettings } from "@/hooks/useUserSettings";
+import { dashboardSearchSchema } from "@/lib/dashboardSearch";
 import { parseLocalDate } from "@/lib/dateUtils";
 import { computeInventoryValue } from "@/lib/inventoryValue";
 import { OfflineError } from "@/lib/requireOnline";
@@ -76,6 +77,7 @@ const DetailRow = ({ icon, label, value }: { icon: ReactNode; label: string; val
 );
 
 const tabSchema = z.object({
+  dashboard: dashboardSearchSchema.optional().catch(undefined),
   tab: z.enum(["info", "lots", "history"]).optional().default("info"),
 });
 
@@ -83,8 +85,9 @@ export const ItemDetailPage = () => {
   const { t, i18n } = useTranslation("items");
   const { t: tc } = useTranslation("common");
   const { itemId } = Route.useParams();
-  const { tab: detailTab } = Route.useSearch();
+  const { tab: detailTab, dashboard } = Route.useSearch();
   const navigate = useNavigate();
+  const backToDashboard = () => void navigate({ to: "/", search: dashboard });
   const matches = useRouterState({ select: (s) => s.matches });
   const isChildActive = matches.some(
     (m) =>
@@ -131,7 +134,7 @@ export const ItemDetailPage = () => {
   });
 
   const setDetailTab = (tab: "info" | "lots" | "history") => {
-    void navigate({ to: "/items/$itemId", params: { itemId }, search: { tab } });
+    void navigate({ to: "/items/$itemId", params: { itemId }, search: { tab, dashboard } });
   };
 
   // #632: 実際に表示されているタブのみを対象に矢印キー/Home/Endでのroving tabindex
@@ -182,7 +185,7 @@ export const ItemDetailPage = () => {
       // the toast survives the navigation below since ToastProvider is
       // mounted above the router (#478).
       deleteUndo.start(itemId, { itemId });
-      void navigate({ to: "/" });
+      backToDashboard();
     } catch {
       setShowDeleteConfirm(false);
     }
@@ -218,9 +221,7 @@ export const ItemDetailPage = () => {
   }
 
   if (isError && !item) {
-    return (
-      <ItemLoadError onRetry={() => void refetchItem()} onBack={() => void navigate({ to: "/" })} />
-    );
+    return <ItemLoadError onRetry={() => void refetchItem()} onBack={() => backToDashboard()} />;
   }
 
   if (!item) {
@@ -230,14 +231,14 @@ export const ItemDetailPage = () => {
           variant="ghost"
           size="icon"
           aria-label={tc("back")}
-          onClick={() => void navigate({ to: "/" })}
+          onClick={() => backToDashboard()}
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div className="space-y-4 rounded-lg border border-destructive p-4 text-destructive">
           <p className="font-medium">{t("itemNotFound")}</p>
           <p className="text-sm text-muted-foreground">{t("itemNotFoundDescription")}</p>
-          <Button variant="outline" onClick={() => void navigate({ to: "/" })}>
+          <Button variant="outline" onClick={() => backToDashboard()}>
             {t("backToItems")}
           </Button>
         </div>
@@ -310,7 +311,7 @@ export const ItemDetailPage = () => {
           variant="ghost"
           size="icon"
           aria-label={tc("back")}
-          onClick={() => void navigate({ to: "/" })}
+          onClick={() => backToDashboard()}
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
@@ -323,7 +324,7 @@ export const ItemDetailPage = () => {
               void navigate({
                 to: "/items/$itemId/consume",
                 params: { itemId },
-                search: { lotId: undefined },
+                search: { lotId: undefined, dashboard },
               })
             }
           >
@@ -343,7 +344,13 @@ export const ItemDetailPage = () => {
             variant="outline"
             size="icon"
             aria-label={tc("edit")}
-            onClick={() => void navigate({ to: "/items/$itemId/edit", params: { itemId } })}
+            onClick={() =>
+              void navigate({
+                to: "/items/$itemId/edit",
+                params: { itemId },
+                search: { dashboard },
+              })
+            }
           >
             <Edit className="h-4 w-4" />
           </Button>
@@ -676,7 +683,7 @@ export const ItemDetailPage = () => {
                                 void navigate({
                                   to: "/items/$itemId/consume",
                                   params: { itemId },
-                                  search: { lotId: lot.id },
+                                  search: { lotId: lot.id, dashboard },
                                 })
                               }
                             >
