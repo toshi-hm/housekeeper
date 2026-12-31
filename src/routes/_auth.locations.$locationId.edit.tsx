@@ -106,7 +106,13 @@ export const FloorPlanEditorPage = () => {
           variant="ghost"
           size="icon"
           aria-label={t("back")}
-          onClick={() => void navigate({ to: "/locations/$locationId", params: { locationId } })}
+          onClick={() =>
+            void navigate({
+              to: "/locations/$locationId",
+              params: { locationId },
+              search: { view: "2d" },
+            })
+          }
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
@@ -149,7 +155,11 @@ export const FloorPlanEditorPage = () => {
               onSuccess: () => {
                 isSavedRef.current = true;
                 toast(t("saveSuccess"), "success");
-                void navigate({ to: "/locations/$locationId", params: { locationId } });
+                void navigate({
+                  to: "/locations/$locationId",
+                  params: { locationId },
+                  search: { view: "2d" },
+                });
               },
               onError: (error) => {
                 if (error instanceof FloorPlanConflictError) {

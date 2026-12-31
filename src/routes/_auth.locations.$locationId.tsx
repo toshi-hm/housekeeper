@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tan
 import { ArrowLeft } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { z } from "zod";
 
 import { Spinner } from "@/components/atoms/Spinner";
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
@@ -36,7 +37,14 @@ export const LocationMapPage = () => {
   const { t: ts } = useTranslation("settings");
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [view, setView] = useState<"photo" | "2d" | "3d">("photo");
+  const { view } = Route.useSearch();
+  const setView = (value: "photo" | "2d" | "3d") =>
+    void navigate({
+      to: "/locations/$locationId",
+      params: { locationId },
+      search: { view: value },
+      replace: true,
+    });
   // ほかの保管場所へ移っても画面は作り直されないため、選んだ場所と一緒に持つ。
   const [pendingPlacement, setPendingPlacement] = useState<{
     itemId: string;
@@ -178,7 +186,7 @@ export const LocationMapPage = () => {
               </Button>
             ))}
             {view === "2d" && !isFloorPlanLoadError && (
-              <Link to="/locations/$locationId/edit" params={{ locationId }}>
+              <Link to="/locations/$locationId/edit" params={{ locationId }} search={{ view }}>
                 <Button type="button" size="sm" variant="secondary">
                   {floorPlan ? t("mapEditSharedFloorPlan") : t("mapCreateSharedFloorPlan")}
                 </Button>
@@ -216,6 +224,7 @@ export const LocationMapPage = () => {
                   void navigate({
                     to: "/locations/$locationId",
                     params: { locationId: storageLocationId },
+                    search: { view },
                   })
                 }
                 placements={placements}
@@ -263,6 +272,7 @@ export const LocationMapPage = () => {
                     void navigate({
                       to: "/locations/$locationId",
                       params: { locationId: storageLocationId },
+                      search: { view },
                     })
                   }
                   onWebglUnavailable={handleWebglUnavailable}
@@ -281,4 +291,5 @@ export const LocationMapPage = () => {
 
 export const Route = createFileRoute("/_auth/locations/$locationId")({
   component: LocationMapPage,
+  validateSearch: z.object({ view: z.enum(["photo", "2d", "3d"]).catch("photo").default("photo") }),
 });

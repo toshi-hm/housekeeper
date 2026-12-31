@@ -129,6 +129,20 @@ describe("ItemDetailPage — 存在しないアイテムのエラー画面 (#862
     cleanup();
   });
 
+  it("詳細が見つからない場合もダッシュボードの検索条件を保って戻る (#1587)", () => {
+    const dashboard = { q: "milk", cat: "category", loc: "fridge", expiry: "", type: "food" };
+    const search = spyOn(Route, "useSearch").mockReturnValue({ tab: "info", dashboard });
+    const navigate = spyOn(stubRouter, "navigate");
+    try {
+      const { getByRole } = renderPage();
+      fireEvent.click(getByRole("button", { name: /^back$|戻る|^Back$/i }));
+      expect(navigate).toHaveBeenCalledWith({ to: "/", search: dashboard });
+    } finally {
+      search.mockRestore();
+      navigate.mockRestore();
+    }
+  });
+
   it("アイテムが見つからない画面の戻るボタンにaria-labelが付与されている", () => {
     const { getByRole } = renderPage();
     expect(getByRole("button", { name: /^back$|戻る|^Back$/i })).toBeDefined();

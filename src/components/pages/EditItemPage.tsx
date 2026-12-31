@@ -156,7 +156,11 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
           // Item was updated but lot update failed — show warning and navigate
           toast(t("lotUpdateFailed"), "warning");
           await qc.invalidateQueries({ queryKey: ["items"] });
-          void navigate({ to: "/items/$itemId", params: { itemId } });
+          void navigate({
+            to: "/items/$itemId",
+            params: { itemId },
+            search: (prev) => ({ dashboard: prev.dashboard }),
+          });
           return;
         }
       } else if (needsNewLot) {
@@ -176,7 +180,11 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
           // Item was updated but lot creation failed — show warning and navigate
           toast(t("lotCreateFailed"), "warning");
           await qc.invalidateQueries({ queryKey: ["items"] });
-          void navigate({ to: "/items/$itemId", params: { itemId } });
+          void navigate({
+            to: "/items/$itemId",
+            params: { itemId },
+            search: (prev) => ({ dashboard: prev.dashboard }),
+          });
           return;
         }
       }
@@ -194,7 +202,11 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
             err instanceof OfflineError ? "error" : "warning",
           );
           await qc.invalidateQueries({ queryKey: ["items"] });
-          void navigate({ to: "/items/$itemId", params: { itemId } });
+          void navigate({
+            to: "/items/$itemId",
+            params: { itemId },
+            search: (prev) => ({ dashboard: prev.dashboard }),
+          });
           return;
         }
       } else if (oldImagePath && !values.image_path) {
@@ -208,7 +220,11 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
       }
       toast(t("updateSuccess"), "success");
       await qc.invalidateQueries({ queryKey: ["items"] });
-      void navigate({ to: "/items/$itemId", params: { itemId } });
+      void navigate({
+        to: "/items/$itemId",
+        params: { itemId },
+        search: (prev) => ({ dashboard: prev.dashboard }),
+      });
     } catch {
       // error is handled by the mutation's onError
     } finally {
@@ -226,7 +242,10 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
 
   if (isError && !item) {
     return (
-      <ItemLoadError onRetry={() => void refetchItem()} onBack={() => void navigate({ to: "/" })} />
+      <ItemLoadError
+        onRetry={() => void refetchItem()}
+        onBack={() => void navigate({ to: "/", search: (prev) => prev.dashboard ?? {} })}
+      />
     );
   }
 
@@ -236,7 +255,7 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => void navigate({ to: "/" })}
+          onClick={() => void navigate({ to: "/", search: (prev) => prev.dashboard ?? {} })}
           aria-label={t("back")}
         >
           <ArrowLeft className="h-5 w-5" />
@@ -244,7 +263,10 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
         <div className="space-y-4 rounded-lg border border-destructive p-4 text-destructive">
           <p className="font-medium">{t("itemNotFound")}</p>
           <p className="text-sm text-muted-foreground">{t("itemNotFoundDescription")}</p>
-          <Button variant="outline" onClick={() => void navigate({ to: "/" })}>
+          <Button
+            variant="outline"
+            onClick={() => void navigate({ to: "/", search: (prev) => prev.dashboard ?? {} })}
+          >
             {t("backToItems")}
           </Button>
         </div>
@@ -273,7 +295,13 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => void navigate({ to: "/items/$itemId", params: { itemId } })}
+          onClick={() =>
+            void navigate({
+              to: "/items/$itemId",
+              params: { itemId },
+              search: (prev) => ({ dashboard: prev.dashboard }),
+            })
+          }
           aria-label={t("back")}
         >
           <ArrowLeft className="h-5 w-5" />

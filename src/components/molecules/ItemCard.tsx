@@ -10,12 +10,14 @@ import { OpenedAlertBadge } from "@/components/atoms/OpenedAlertBadge";
 import { Spinner } from "@/components/atoms/Spinner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import type { DashboardSearch } from "@/lib/dashboardSearch";
 import { parseLocalDate } from "@/lib/dateUtils";
 import { cn } from "@/lib/utils";
 import { formatRemaining, getExpiryStatus, type Item } from "@/types/item";
 
 interface ItemCardProps {
   item: Item;
+  dashboardSearch?: DashboardSearch;
   categoryName?: string | undefined;
   locationName?: string | undefined;
   warningDays?: number;
@@ -38,6 +40,7 @@ interface ItemCardProps {
 
 export const ItemCard = ({
   item,
+  dashboardSearch,
   categoryName,
   locationName,
   warningDays,
@@ -190,6 +193,7 @@ export const ItemCard = ({
       <Link
         to="/items/$itemId"
         params={{ itemId: item.id }}
+        search={{ dashboard: dashboardSearch }}
         aria-label={item.name}
         className="absolute inset-0 z-0"
       />
