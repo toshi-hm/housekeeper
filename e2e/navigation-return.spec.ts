@@ -72,20 +72,41 @@ test("dashboard search survives in-app back, including edit, consume and tabs", 
   await expect(page.getByRole("heading", { name: ITEM_NAME })).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(search).toHaveValue("");
+});
 
-  // Missing-item exits must use the same validated dashboard origin.
-  const dashboard = encodeURIComponent(
-    JSON.stringify({ q: "Return Test", cat: categoryId, loc: locationId }),
-  );
-  for (const child of ["edit", "consume"]) {
+for (const child of ["edit", "consume"]) {
+  test(`missing item ${child} returns to the filtered dashboard`, async ({ page }) => {
+    const store = await installSupabaseMock(page);
+    const categoryId = String(store.categories[0]?.id);
+    const locationId = String(store.storage_locations[0]?.id);
+    await loginAsFakeUser(page);
+    // Simulate the item disappearing after navigation. PostgREST .single()
+    // returns a 406 for zero rows, rather than the mock's generic null object.
+    await page.route("**/rest/v1/items?**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get("id") === "eq.10000000-0000-4000-8000-000000000099") {
+        await route.fulfill({
+          status: 406,
+          contentType: "application/json",
+          body: JSON.stringify({ code: "PGRST116", message: "Item does not exist" }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+    const dashboard = encodeURIComponent(
+      JSON.stringify({ q: "Return Test", cat: categoryId, loc: locationId }),
+    );
     await page.goto(
       "/items/10000000-0000-4000-8000-000000000099/" + child + "?dashboard=" + dashboard,
     );
+    await expect(page.getByText("Failed to load the item. Please try again later.")).toBeVisible();
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(search).toHaveValue("Return Test");
+    await expect(page.getByPlaceholder("Search by name or barcode")).toHaveValue("Return Test");
     await expect(page).toHaveURL(new RegExp("loc=" + locationId));
-  }
-});
+    await expect(page).toHaveURL(new RegExp("cat=" + categoryId));
+  });
+}
 
 test("2D view survives opening item details and browser back", async ({ page }) => {
   const store = await installSupabaseMock(page);
