@@ -1,4 +1,4 @@
-import { normalizeLineItem, normalizeStoreName, isValidReceiptScanResult } from "./validation.ts";
+import { normalizeLineItems, normalizeStoreName, isValidReceiptScanResult } from "./validation.ts";
 import type {
   GeminiReceiptResult,
   GeminiRequest,
@@ -129,7 +129,7 @@ export const queryGeminiReceiptScan = async (
     }
 
     const response: ReceiptScanResponse = {
-      items: parsed.items.map(normalizeLineItem),
+      items: normalizeLineItems(parsed.items),
       storeName: normalizeStoreName(parsed.storeName),
     };
     console.log("[receipt-scan] Gemini success:", GEMINI_MODEL, "items:", response.items.length);

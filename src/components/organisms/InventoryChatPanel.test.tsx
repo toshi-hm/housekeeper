@@ -95,6 +95,24 @@ describe("InventoryChatPanel", () => {
     expect(retryCallArgs.body.message).toBe("牛乳ある？");
     await waitFor(() => expect(getByText("牛乳は2本あります")).toBeTruthy());
   });
+
+  test("再試行の回答を待つ間は、もう一度再試行できない (#1600)", async () => {
+    const user = userEvent.setup();
+    invokeMock
+      .mockImplementationOnce(() => Promise.reject(new Error("network error")))
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const { getByLabelText, findByRole, queryByRole } = render(
+      <InventoryChatPanel open onClose={() => {}} />,
+      { wrapper },
+    );
+    await user.type(getByLabelText(i18n.t("chat:inputLabel")), "牛乳ある？");
+    await user.click(getByLabelText(i18n.t("chat:send")));
+    await user.click(await findByRole("button", { name: i18n.t("chat:retry") }));
+
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledTimes(2));
+    expect(queryByRole("button", { name: i18n.t("chat:retry") })).toBeNull();
+  });
+
   test("献立タブでは meal-plan-chat を呼び、会話は在庫タブと分離される", async () => {
     const user = userEvent.setup();
     invokeMock

@@ -28,14 +28,15 @@ const isValidLineItem = (item: unknown): item is ReceiptLineItem => {
   );
 };
 
+/** 1 行も使えなければ false。形式に合わない行は {@link normalizeLineItems} が除く（#1603）。 */
 export const isValidReceiptScanResult = (
   data: unknown,
-): data is { items: ReceiptLineItem[]; storeName: string | null } => {
+): data is { items: unknown[]; storeName: string | null } => {
   if (!data || typeof data !== "object") return false;
   const d = data as Record<string, unknown>;
   return (
     Array.isArray(d.items) &&
-    d.items.every(isValidLineItem) &&
+    (d.items.length === 0 || d.items.some(isValidLineItem)) &&
     (d.storeName === null || d.storeName === undefined || typeof d.storeName === "string")
   );
 };
@@ -62,3 +63,7 @@ export const normalizeStoreName = (storeName: string | null | undefined): string
   const trimmed = storeName.trim();
   return trimmed.length > 0 ? trimmed : null;
 };
+
+/** 商品名が空など、形式に合わない行だけを除いて正規化する（#1603）。 */
+export const normalizeLineItems = (items: unknown[]): ReceiptLineItem[] =>
+  items.filter(isValidLineItem).map(normalizeLineItem);

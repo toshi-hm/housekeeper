@@ -713,14 +713,15 @@ describe("SettingsPage 取得エラー表示 (#1259)", () => {
     await i18n.changeLanguage("en");
   });
 
-  const setup = (opts: { settingsError: boolean; unitsError: boolean }) => {
+  const setup = (opts: { settingsError: boolean; unitsError: boolean; refetchError?: boolean }) => {
     refetchSettings = mock(async () => {});
     refetchUnits = mock(async () => {});
     spies = [
       spyOn(useUserSettingsModule, "useUserSettings").mockReturnValue({
         data: opts.settingsError ? undefined : { expiry_warning_days: 3, language: "ja" },
         isLoading: false,
-        isError: opts.settingsError,
+        isError: opts.settingsError || opts.refetchError === true,
+        isLoadingError: opts.settingsError,
         refetch: refetchSettings,
       } as unknown as ReturnType<typeof useUserSettingsModule.useUserSettings>),
       spyOn(useUserSettingsModule, "useUpdateUserSettings").mockReturnValue({
@@ -763,6 +764,15 @@ describe("SettingsPage 取得エラー表示 (#1259)", () => {
     expect(alert.textContent).toContain("設定の読み込みに失敗しました");
     fireEvent.click(within(alert).getByRole("button", { name: "再試行" }));
     expect(refetchSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("読み込み済みの設定があれば、再取得に失敗しても表示を続ける (#1592)", () => {
+    setup({ settingsError: false, unitsError: false, refetchError: true });
+    const { stub } = makeToastStub();
+    const { container, queryByText } = render(<SettingsPage />, { wrapper: Wrapper(stub) });
+
+    expect(queryByText("設定の読み込みに失敗しました")).toBeNull();
+    expect(container.querySelector<HTMLInputElement>("#expiry_warning_days")?.value).toBe("3");
   });
 
   it("カスタム単位の取得に失敗したら「カスタム単位がありません」ではなくエラーを表示する", () => {

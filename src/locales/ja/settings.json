@@ -28,6 +28,8 @@
   "deleteCustomUnitConfirm": "「{{name}}」を削除しますか？",
   "deleteLocation": "保管場所を削除",
   "deleteLocationConfirm": "この保管場所を削除しますか？",
+  "deleteLocationPhoto": "収納写真を削除",
+  "deleteLocationPhotoConfirm": "「{{name}}」の収納写真を削除しますか？元に戻せません。",
   "deleteTag": "タグを削除",
   "deleteTagConfirm": "このタグを削除しますか？すべてのアイテムから外れます。",
   "deleteTagConfirmWithCount_other": "このタグを削除しますか？{{count}}件のアイテムから外れます。",

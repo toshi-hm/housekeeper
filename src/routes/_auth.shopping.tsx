@@ -261,7 +261,8 @@ export const ShoppingPage = () => {
     // 画像（あれば）を取り出してアップロードする。handlePurchase 内のオンライン即時
     // 購入時の画像アップロード（#453）と同じガード・エラーハンドリングを踏襲する。
     afterPurchaseReplayed: async (result, actionId, input) => {
-      await saveMergedTags(result.id, input);
+      if (result._alreadyPurchased) toast(t("purchaseAlreadyDone"), "warning");
+      else await saveMergedTags(result.id, input);
       const file = await takePendingPurchaseImage(actionId);
       if (!file || !acceptsPurchaseImage(result)) return;
       try {
@@ -456,7 +457,7 @@ export const ShoppingPage = () => {
       }
       const newItem = outcome.result;
 
-      await saveMergedTags(newItem.id, purchaseInput);
+      if (!newItem._alreadyPurchased) await saveMergedTags(newItem.id, purchaseInput);
 
       // 購入で作成したアイテムに、ダイアログで選択された画像をアップロードする (#453)。
       // NewItemPage と同じく、アイテム作成後に itemId 指定で uploadItemImage する。
@@ -493,7 +494,8 @@ export const ShoppingPage = () => {
       setPendingPurchaseId(null);
       // 購入確定されたアイテムの「カートに入れた」チェック状態も消す（#983）
       cartCheckOff.clear(id);
-      toast(t("purchaseSuccess"), "success");
+      if (newItem._alreadyPurchased) toast(t("purchaseAlreadyDone"), "warning");
+      else toast(t("purchaseSuccess"), "success");
     } catch {
       // Error toast is handled by usePurchaseShoppingItem.onError
     }

@@ -140,6 +140,63 @@ describe("ReceiptReviewPanel remove (#923)", () => {
   });
 });
 
+describe("ReceiptReviewPanel — 商品名のない行 (#1597)", () => {
+  afterEach(() => {
+    mock.restore();
+  });
+
+  const renderPanel = (drafts: ReceiptDraftItem[]) => {
+    const empty = { data: [] };
+    spyOn(useMasterDataModule, "useCategories").mockReturnValue(
+      empty as unknown as ReturnType<typeof useMasterDataModule.useCategories>,
+    );
+    spyOn(useMasterDataModule, "useStorageLocations").mockReturnValue(
+      empty as unknown as ReturnType<typeof useMasterDataModule.useStorageLocations>,
+    );
+    spyOn(useItemLotsModule, "useStoreNameSuggestions").mockReturnValue(
+      empty as unknown as ReturnType<typeof useItemLotsModule.useStoreNameSuggestions>,
+    );
+    spyOn(useReceiptPriceHistoryModule, "useReceiptPriceHistory").mockReturnValue(
+      empty as unknown as ReturnType<typeof useReceiptPriceHistoryModule.useReceiptPriceHistory>,
+    );
+    const mutateAsync = mock(async () => {});
+    spyOn(useItemsModule, "useCreateItem").mockReturnValue({
+      mutateAsync,
+    } as unknown as ReturnType<typeof useItemsModule.useCreateItem>);
+    const onDone = mock(() => {});
+    const view = render(
+      <ReceiptReviewPanel
+        drafts={drafts}
+        storeName={null}
+        onDraftsChange={() => {}}
+        onStoreNameChange={() => {}}
+        onDone={onDone}
+      />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(
+      view.getByRole("button", { name: i18n.t("bulkRegister", { ns: "receiptScan", count: 1 }) }),
+    );
+    return { ...view, mutateAsync, onDone };
+  };
+
+  test("入力のある行に名前がなければ、エラーを出して登録しない", () => {
+    const view = renderPanel([draft, { ...draft, id: "d2", name: "", unitPrice: 398 }]);
+    expect(view.getByRole("alert").textContent).toBe(i18n.t("nameRequired", { ns: "receiptScan" }));
+    expect(view.mutateAsync).not.toHaveBeenCalled();
+    expect(view.onDone).not.toHaveBeenCalled();
+  });
+
+  test("何も入力していない行と、登録対象から外した行は無視する", async () => {
+    const view = renderPanel([
+      draft,
+      { ...draft, id: "d2", name: "", unitPrice: null },
+      { ...draft, id: "d3", name: "", included: false },
+    ]);
+    await waitFor(() => expect(view.onDone).toHaveBeenCalledWith({ succeeded: 1, failed: 0 }));
+  });
+});
+
 // #941: ReceiptReviewPanel wires each row's price-increase alert from
 // useReceiptPriceHistory + computeReceiptPriceIncreaseAlert (exact item name
 // x current store name match, mirroring #697's "2件以上のデータ" gate).

@@ -260,4 +260,48 @@ describe("FloorPlanEditorPage — オフライン保存(#1007)", () => {
       await saved.findByText("location page");
     });
   });
+
+  it("読み込み済みなら、再取得に失敗しても編集画面を残す (#1593)", () => {
+    const query = { data: { id: "plan-1", name: "間取り", revision: 1, document: {} } };
+    floorPlanSpy.mockReturnValue({
+      ...query,
+      isLoading: false,
+      isError: true,
+      isLoadingError: false,
+    });
+    saveFloorPlanSpy = spyOn(useFloorPlansModule, "useUpsertFloorPlan").mockReturnValue({
+      mutate: () => {},
+      isPending: false,
+    } as unknown as ReturnType<typeof useFloorPlansModule.useUpsertFloorPlan>);
+    editorSpy.mockImplementation((() => (
+      <p>editor</p>
+    )) as unknown as typeof FloorPlanEditorModule.FloorPlanEditor);
+
+    const { getByText, queryByRole } = renderPage();
+
+    expect(getByText("editor")).toBeDefined();
+    expect(queryByRole("alert")).toBeNull();
+  });
+
+  it("初回の読み込みに失敗したら、再試行と戻るを出す (#1593)", () => {
+    const refetch = mock(() => Promise.resolve());
+    const refetchLocations = mock(() => Promise.resolve());
+    locationsSpy.mockReturnValue({ data: [baseLocation], refetch: refetchLocations });
+    floorPlanSpy.mockReturnValue({
+      isLoading: false,
+      isError: true,
+      isLoadingError: true,
+      refetch,
+    });
+    saveFloorPlanSpy = spyOn(useFloorPlansModule, "useUpsertFloorPlan").mockReturnValue({
+      mutate: () => {},
+      isPending: false,
+    } as unknown as ReturnType<typeof useFloorPlansModule.useUpsertFloorPlan>);
+
+    const { getByRole } = renderPage();
+    expect(getByRole("button", { name: i18n.t("common:back") })).toBeDefined();
+    fireEvent.click(getByRole("button", { name: i18n.t("common:retry") }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetchLocations).toHaveBeenCalledTimes(1);
+  });
 });

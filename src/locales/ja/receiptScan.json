@@ -8,6 +8,7 @@
   "includeRow": "この行を登録対象にする",
   "itemNamePlaceholder": "商品名",
   "lowConfidenceHint": "読み取りに自信がありません。内容を確認してください。",
+  "nameRequired": "商品名を入力してください",
   "noItemsFound": "レシートから商品を読み取れませんでした。手動で行を追加してください。",
   "offlineError": "オフラインのため実行できません",
   "priceIncreaseBadge": "値上がり +{{percent}}%",

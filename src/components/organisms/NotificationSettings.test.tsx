@@ -266,6 +266,15 @@ describe("NotificationSettings", () => {
     expect(mutateAsync).toHaveBeenCalledWith({ timezone: "America/Los_Angeles" });
   });
 
+  it("タイムゾーンの保存に失敗したら、保存済みの値に戻す (#1599)", async () => {
+    mutateAsync.mockImplementationOnce(() => Promise.reject(new Error("failed")));
+    const { getByLabelText } = render(<NotificationSettings />, { wrapper });
+    const select = getByLabelText(/タイムゾーン|Timezone/i) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: "America/Los_Angeles" } });
+    expect(select.value).toBe("America/Los_Angeles");
+    await waitFor(() => expect(select.value).toBe("Asia/Tokyo"));
+  });
+
   it("通知日数に不正な値を入力してフォーカスアウトすると表示値が保存済みの値に戻りaria-invalidになる (#918)", () => {
     setPrefs({});
     const { getByLabelText } = render(<NotificationSettings />, { wrapper });

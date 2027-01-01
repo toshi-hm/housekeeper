@@ -51,6 +51,16 @@ it("opens the signed receipt and deletes the correct photo", async () => {
       name: i18n.t("items:deleteWarrantyPhoto", { name: i18n.t("items:receiptPhoto") }),
     }),
   );
+  // 元に戻せないため、確認してから消す（#1598）
+  expect(mutateAsync).not.toHaveBeenCalled();
+  fireEvent.click(getByRole("button", { name: i18n.t("common:cancel") }));
+  expect(mutateAsync).not.toHaveBeenCalled();
+  fireEvent.click(
+    within(receipt).getByRole("button", {
+      name: i18n.t("items:deleteWarrantyPhoto", { name: i18n.t("items:receiptPhoto") }),
+    }),
+  );
+  fireEvent.click(getByRole("button", { name: i18n.t("common:delete") }));
   await waitFor(() =>
     expect(mutateAsync).toHaveBeenCalledWith({
       kind: "receipt",
@@ -83,5 +93,6 @@ it("offers signed URL retry and reports a failed save", async () => {
       name: i18n.t("items:deleteWarrantyPhoto", { name: i18n.t("items:receiptPhoto") }),
     }),
   );
+  fireEvent.click(getByRole("button", { name: i18n.t("common:delete") }));
   await waitFor(() => expect(getAllByRole("alert").length).toBe(3));
 });

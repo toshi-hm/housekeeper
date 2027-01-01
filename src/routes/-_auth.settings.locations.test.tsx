@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 
+import * as useLocationPhotoModule from "@/hooks/useLocationPhoto";
 import * as useMasterDataModule from "@/hooks/useMasterData";
+import i18n from "@/lib/i18n";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 
 // Import routerContext via relative path (not in public package exports) to provide
@@ -169,5 +171,51 @@ describe("LocationsPage — 削除ボタンの使用中バッジ・disabled事�
     const deleteButton = getByRole("button", { name: /^delete$|削除|^Delete$/i });
     expect(deleteButton.hasAttribute("disabled")).toBe(true);
     expect(deleteButton.getAttribute("title")).not.toBeNull();
+  });
+});
+
+describe("LocationsPage — 収納写真の削除 (#1598)", () => {
+  it("確認してから削除する", async () => {
+    const idle = { mutateAsync: mock(async () => {}), isPending: false };
+    const deletePhoto = mock(async () => {});
+    const spies = [
+      spyOn(useMasterDataModule, "useStorageLocations").mockReturnValue({
+        data: [{ id: "loc-1", name: "冷蔵庫", photo_path: "h1/loc-1.webp" }],
+        isLoading: false,
+      } as unknown as ReturnType<typeof useMasterDataModule.useStorageLocations>),
+      spyOn(useMasterDataModule, "useStorageLocationUsageCounts").mockReturnValue({
+        data: { "loc-1": 1 },
+      } as unknown as ReturnType<typeof useMasterDataModule.useStorageLocationUsageCounts>),
+      spyOn(useMasterDataModule, "useCreateStorageLocation").mockReturnValue(
+        idle as unknown as ReturnType<typeof useMasterDataModule.useCreateStorageLocation>,
+      ),
+      spyOn(useMasterDataModule, "useUpdateStorageLocation").mockReturnValue(
+        idle as unknown as ReturnType<typeof useMasterDataModule.useUpdateStorageLocation>,
+      ),
+      spyOn(useMasterDataModule, "useDeleteStorageLocation").mockReturnValue(
+        idle as unknown as ReturnType<typeof useMasterDataModule.useDeleteStorageLocation>,
+      ),
+      spyOn(useLocationPhotoModule, "useSignedLocationPhoto").mockReturnValue({
+        data: "https://example.com/loc-1.webp",
+      } as unknown as ReturnType<typeof useLocationPhotoModule.useSignedLocationPhoto>),
+      spyOn(useLocationPhotoModule, "deleteLocationPhoto").mockImplementation(deletePhoto),
+    ];
+
+    const { getAllByRole, getByRole } = renderPage();
+    fireEvent.click(getByRole("button", { name: i18n.t("settings:locationPhoto") }));
+    const deleteName = { name: i18n.t("common:delete") };
+    // 使用中の保管場所の削除ボタンは押せないため、押せるのは写真の削除だけ
+    const photoDelete = getAllByRole("button", deleteName).find(
+      (button) => !(button as HTMLButtonElement).disabled,
+    );
+    fireEvent.click(photoDelete as HTMLElement);
+    expect(deletePhoto).not.toHaveBeenCalled();
+
+    const dialog = getByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", deleteName));
+    await waitFor(() => expect(deletePhoto).toHaveBeenCalledTimes(1));
+
+    for (const spy of spies) spy.mockRestore();
+    cleanup();
   });
 });

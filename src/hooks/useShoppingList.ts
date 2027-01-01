@@ -401,16 +401,10 @@ export const useDeleteAllPurchasedItems = () => {
  * `purchaseShoppingItem` の既存アイテム統合4パス（linked_item_id一致/バーコード一致 ×
  * アクティブ/削除済み復活）共通の冪等化ガード（#912）。
  *
- * `createLot` が成功した後に、shopping 行の `created_item_id` を対象アイテムへ
- * 予約する（新規作成パスの「ロット作成後に存在チェックする」冪等化パターン、
- * Fix #211 と同様、完了を示すマーカーは作業が終わってから立てる）。
- * `syncItemAggregate`/`markShoppingItemPurchased` がネットワーク瞬断等で失敗
- * すると shopping 行は `planned` のまま残るため、同じ購入操作がリトライされ
- * 得る。その際、直前の試行で既にこの対象アイテムへ予約済み（＝ロット作成まで
- * 完了していた）と分かれば `createLot` をスキップし、在庫ロットの二重作成を
- * 防ぐ。新規作成パス（既存ロット有無チェック、Fix #211）と異なり、統合先
- * アイテムは既存ロットを持ち得るため「ロットの有無」では判定できず、
- * `created_item_id` の予約を目印にする。
+ * ロットは買い物行と対象アイテムから決まる ID で作るため（#1404）、`syncItemAggregate` や
+ * `markShoppingItemPurchased` の失敗後に同じ購入をやり直しても二重にならない。予約済みでも
+ * 毎回 `createLot` を呼び、やり直しの前に直した個数や期限を反映する（#1595）。
+ * `created_item_id` の予約は、ロットを作った後に 1 回だけ行う。
  */
 const reserveAndCreateLot = async (
   shoppingItemId: string,
@@ -419,10 +413,8 @@ const reserveAndCreateLot = async (
   alreadyReservedItemId: string | null,
   lot: ReturnType<typeof lotValuesFromForm>,
 ): Promise<void> => {
-  if (alreadyReservedItemId === targetItemId) return;
-  // #1404: ロット作成と予約の間で通信が切れてキューから再送されても、決まった ID で
-  // 作るため二重にならない。
   await createLot(userId, targetItemId, lot, await purchaseLotIdFor(shoppingItemId, targetItemId));
+  if (alreadyReservedItemId === targetItemId) return;
   const { error: reserveError } = await supabase
     .from("shopping_list_items")
     .update({ created_item_id: targetItemId })
@@ -521,20 +513,16 @@ const createItemForPurchase = async (
     if (reserveError) throw reserveError;
   }
 
-  // Fix #211: ロットが未作成の場合のみ追加（リトライ時の重複を防ぐ）
+  // Fix #211: ロットが未作成の場合のみ追加（リトライ時の重複を防ぐ）。この購入で作った
+  // ロットだけがあるときは、createLot が最後の入力に揃える（#1595）。
+  const lotId = await purchaseLotIdFor(shoppingItemId, newItem.id);
   const { data: existingLots, error: existingLotsError } = await supabase
     .from("item_lots")
     .select("id")
-    .eq("item_id", newItemId)
-    .limit(1);
+    .eq("item_id", newItemId);
   if (existingLotsError) throw existingLotsError;
-  if (!existingLots || existingLots.length === 0) {
-    await createLot(
-      userId,
-      newItem.id,
-      lotValuesFromForm(itemValues),
-      await purchaseLotIdFor(shoppingItemId, newItem.id),
-    );
+  if (!existingLots || existingLots.every((lot) => lot.id === lotId)) {
+    await createLot(userId, newItem.id, lotValuesFromForm(itemValues), lotId);
   }
 
   await syncItemAggregate(newItem.id);
@@ -549,6 +537,8 @@ export type PurchasedItem = Item & {
   _revived?: boolean;
   /** 今の値をダイアログに表示していたアイテムへ加算したとき true。 */
   _prefilled?: boolean;
+  /** ほかの端末やメンバーが先に購入済みにしていたため、何も書き込まなかったとき true（#1596）。 */
+  _alreadyPurchased?: boolean;
   /** 加算する前の画像。差し替えたときに古いファイルを消すために使う。 */
   _previousImagePath?: string | null;
 };
@@ -574,7 +564,7 @@ export const purchaseShoppingItem = async ({
   // パス（#912）の両方でリトライ時の冪等化予約チェックに使う。
   const { data: shoppingRowForLink, error: shoppingRowForLinkError } = await supabase
     .from("shopping_list_items")
-    .select("linked_item_id, created_item_id")
+    .select("linked_item_id, created_item_id, status")
     .eq("id", shoppingItemId)
     .maybeSingle();
   if (shoppingRowForLinkError) throw shoppingRowForLinkError;
@@ -588,6 +578,26 @@ export const purchaseShoppingItem = async ({
   // 作成済みのアイテムを「既存アイテム」として拾い、スタック扱い（画像を
   // アップロードしない）になったり、ロットを二重に作ったりする。
   const derivedItemId = await purchaseItemIdFor(shoppingItemId);
+
+  // #1596: 先に購入済みになった行は、購入後に編集されていることがある。古い入力で上書きしない。
+  if (shoppingRowForLink?.status === "purchased" && reservedItemId) {
+    const { data: purchasedItem, error: purchasedItemError } = await supabase
+      .from("items")
+      .select("*")
+      .eq("id", reservedItemId)
+      .maybeSingle();
+    if (purchasedItemError) throw purchasedItemError;
+    if (purchasedItem) {
+      const item = purchasedItem as Item;
+      return {
+        ...item,
+        _alreadyPurchased: true,
+        // この購入で作ったアイテムに写真がなければ、選んだ写真を付けてよい（応答だけ失われた場合）。
+        _stacked: item.id !== derivedItemId || !!item.image_path,
+      };
+    }
+  }
+
   if (!reservedItemId) {
     const { data: resumableItem, error: resumableItemError } = await supabase
       .from("items")

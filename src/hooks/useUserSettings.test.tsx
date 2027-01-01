@@ -88,13 +88,19 @@ beforeEach(() => {
 });
 
 describe("useUserSettings", () => {
-  test("未認証のときは null を返し、DB を参照しない", async () => {
-    user = null;
-
+  test("ユーザーを確認できないときは失敗にし、読み込み済みの設定を残す (#1592)", async () => {
+    response = { data: { language: "ja", monthly_budget: 50000 }, error: null };
     const { result } = renderHook(() => useUserSettings(), { wrapper: makeWrapper() });
-
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toBeNull();
+    fromMock.mockClear();
+
+    // getUser() は通信に失敗しても user: null を返す
+    user = null;
+    await act(async () => void (await result.current.refetch()));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.isLoadingError).toBe(false);
+    expect(result.current.data).toMatchObject({ monthly_budget: 50000 });
     expect(fromMock).not.toHaveBeenCalled();
   });
 

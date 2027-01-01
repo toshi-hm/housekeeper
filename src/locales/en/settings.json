@@ -30,6 +30,8 @@
   "deleteCustomUnitConfirm": "Delete \"{{name}}\"?",
   "deleteLocation": "Delete Location",
   "deleteLocationConfirm": "Delete this location?",
+  "deleteLocationPhoto": "Delete storage photo",
+  "deleteLocationPhotoConfirm": "Delete the storage photo of “{{name}}”? This can't be undone.",
   "deleteTag": "Delete Tag",
   "deleteTagConfirm": "Delete this tag? It will be removed from all items.",
   "deleteTagConfirmWithCount_one": "Delete this tag? It will be removed from {{count}} item.",

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
+import { requireAuthenticatedUser } from "@/hooks/useShoppingList";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast-context";
@@ -10,12 +11,13 @@ import type { UserSettings } from "@/types/item";
 const SETTINGS_KEY = ["settings"] as const;
 
 const fetchUserSettings = async (): Promise<UserSettings | null> => {
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return null;
+  // getUser() は通信に失敗しても user: null を返す。null を返すと「未設定」として成功扱いになり、
+  // 保存済みの設定が既定値に置き換わるため、失敗として投げる。
+  const user = await requireAuthenticatedUser();
   const { data, error } = await supabase
     .from("user_settings")
     .select("*")
-    .eq("user_id", userData.user.id)
+    .eq("user_id", user.id)
     .single();
   if (error && error.code !== "PGRST116") throw error;
   return (data as UserSettings) ?? null;

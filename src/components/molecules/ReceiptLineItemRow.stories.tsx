@@ -72,3 +72,8 @@ export const PriceIncreaseAlert: Story = {
 export const WaitingInBulkRegistration: Story = {
   args: { draft: baseDraft, disabled: true },
 };
+
+// #1597: 名前のない行は黙って除かず、エラーを出す
+export const MissingName: Story = {
+  args: { draft: { ...baseDraft, name: "" }, nameError: "商品名を入力してください" },
+};

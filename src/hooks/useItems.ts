@@ -401,7 +401,8 @@ export const createItem = async ({
     expiry_date: values.expiry_date || null,
     store_name: values.store_name ?? null,
   };
-  const lot = await createLot(
+  // 前回の試行でロットができていても、createLot が最後の入力に揃える。
+  await createLot(
     userData.user.id,
     itemId,
     lotValues,
@@ -410,11 +411,6 @@ export const createItem = async ({
   if (!resuming) return data as Item;
 
   // 再試行の前に入力を直していても、最後の入力で保存する。
-  const { error: lotError } = await supabase
-    .from("item_lots")
-    .update({ ...lotValues, purchased_units: lotValues.units })
-    .eq("id", lot.id);
-  if (lotError) throw lotError;
   const { units: _units, opened_remaining: _opened, expiry_date: _expiry, ...fields } = normalized;
   const { error: itemError } = await supabase.from("items").update(fields).eq("id", itemId);
   if (itemError) throw itemError;

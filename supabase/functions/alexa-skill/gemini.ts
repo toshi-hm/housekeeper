@@ -228,8 +228,8 @@ export const buildCheckInventoryPrompt = (query: string): string =>
 export const buildCheckExpiryPrompt = (query: string): string =>
   `「${query}」に関連する在庫アイテムを見つけて、賞味期限を教えてください。expiry_dateフィールドを使用してください。`;
 
-export const buildListByLocationPrompt = (location: string): string =>
-  `保管場所「${location}」にあるすべてのアイテムを列挙してください。storage_locationフィールドで絞り込んでください。`;
+export const buildListByLocationPrompt = (locationNames: string[]): string =>
+  `保管場所「${locationNames.join("」「")}」にあるすべてのアイテムを列挙してください。storage_locationフィールドで絞り込んでください。`;
 
 export const buildCheckLocationPrompt = (query: string): string =>
   `「${query}」に関連する在庫アイテムを見つけて、保管場所を教えてください。storage_locationフィールドを使用してください。`;

@@ -71,7 +71,8 @@ export const SettingsPage = () => {
   const {
     data: settings,
     isLoading,
-    isError: isSettingsError,
+    // 読み込み済みの設定があれば、再取得に失敗しても表示を続ける（#1592）。
+    isLoadingError: isSettingsError,
     refetch: refetchSettings,
   } = useUserSettings();
   const updateSettings = useUpdateUserSettings();

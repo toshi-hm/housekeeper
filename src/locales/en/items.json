@@ -95,6 +95,7 @@
   "defaultContentUnit": "piece",
   "deleteConfirm": "Delete this item? Consumption history will also be deleted.",
   "deleteItemTitle": "Delete Item",
+  "deletePhotoConfirm": "Delete this photo? This can't be undone.",
   "deleteWarrantyPhoto": "Delete {{name}}",
   "deletionReasonConsumed": "Used up",
   "deletionReasonExpiredWaste": "Expired / discarded",

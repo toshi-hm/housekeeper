@@ -10,10 +10,6 @@ export { formatExpiryDate, formatTotalRemaining } from "./inventory-formatters.t
 const ITEM_SELECT =
   "id, name, category_id, storage_location_id, units, content_amount, content_unit, opened_remaining, expiry_date, deleted_at, item_type, categories(name, kind), storage_locations(name)";
 
-// !inner forces an INNER JOIN so only items with a matching storage_location row are returned.
-const LOCATION_ITEM_SELECT =
-  "id, name, category_id, storage_location_id, units, content_amount, content_unit, opened_remaining, expiry_date, deleted_at, item_type, categories(name, kind), storage_locations!inner(name)";
-
 const itemTypeSchema = z.enum(["food", "daily_goods"]).nullable();
 const categorySchema = z.object({ name: z.string(), kind: itemTypeSchema });
 const storageLocationSchema = z.object({ name: z.string() });
@@ -140,28 +136,52 @@ export const fetchRecentlyConsumedItems = async (
   return result;
 };
 
+const normalizeLocationName = (name: string): string =>
+  name.normalize("NFKC").toLowerCase().replace(/\s+/gu, "");
+
+/**
+ * 聞き取った言葉に合う保管場所の名前を返す（#1602）。全角・半角と空白の違いは無視する。
+ * 完全一致があればそれだけ、なければ「冷蔵庫」→「冷蔵庫（上段）」のような部分一致をすべて返す。
+ */
+export const matchLocationNames = (names: string[], spoken: string): string[] => {
+  const target = normalizeLocationName(spoken);
+  if (!target) return [];
+  const exact = names.filter((name) => normalizeLocationName(name) === target);
+  if (exact.length > 0) return exact;
+  return names.filter((name) => {
+    const candidate = normalizeLocationName(name);
+    return candidate !== "" && (candidate.includes(target) || target.includes(candidate));
+  });
+};
+
+export interface LocationItems {
+  /** 聞き取った言葉に合った保管場所の名前。なければ空。 */
+  locationNames: string[];
+  items: InventoryItem[];
+}
+
 export const fetchItemsByLocation = async (
   supabase: SupabaseClient,
-  locationName: string,
-): Promise<InventoryItem[] | null> => {
-  try {
-    // #695: mirrors the #669 fix — page through instead of a single
-    // unbounded select.
-    const items = await fetchAllPages(async (from, to) => {
-      const { data, error } = await supabase
-        .from("items")
-        .select(LOCATION_ITEM_SELECT)
-        .is("deleted_at", null)
-        .eq("storage_locations.name", locationName)
-        .order("id", { ascending: true })
-        .range(from, to);
-      if (error) throw error;
-      return z.array(inventoryItemSchema).parse(data ?? []);
-    });
-    // #966: mirrors fetchAllItems's daily_goods expiry_date scrub.
-    return dropExpiryForDailyGoods(items);
-  } catch (error) {
+  spokenLocation: string,
+): Promise<LocationItems | null> => {
+  const { data, error } = await supabase.from("storage_locations").select("name");
+  if (error) {
     console.error("[inventory] fetchItemsByLocation error:", error);
     return null;
   }
+  const names = z
+    .array(storageLocationSchema)
+    .parse(data ?? [])
+    .map((row) => row.name);
+  const locationNames = matchLocationNames(names, spokenLocation);
+  if (locationNames.length === 0) return { locationNames, items: [] };
+
+  const items = await fetchAllItems(supabase);
+  if (!items) return null;
+  return {
+    locationNames,
+    items: items.filter(
+      (item) => item.storage_locations && locationNames.includes(item.storage_locations.name),
+    ),
+  };
 };

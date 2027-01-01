@@ -49,6 +49,7 @@
   "offlineQueueReplaySuccess_one": "Synced {{count}} offline action",
   "offlineQueueReplaySuccess_other": "Synced {{count}} offline actions",
   "offlineQueueRetry": "Retry sync",
+  "purchaseAlreadyDone": "Already purchased, so this entry wasn't saved. Check the quantity in your inventory",
   "purchaseDialog": "Mark Purchased — Add to Inventory",
   "purchaseSuccess": "Added to inventory",
   "restock": "Restock",

@@ -65,6 +65,16 @@ export const createBlankDraftItem = (): ReceiptDraftItem => ({
 export const isReceiptDraftValid = (draft: ReceiptDraftItem): boolean =>
   draft.included && draft.name.trim().length > 0 && draft.quantity >= 1;
 
+/** 登録対象なのに商品名がない行か。何も入力していない手動追加行は無視する（#1597）。 */
+export const isReceiptDraftMissingName = (draft: ReceiptDraftItem): boolean =>
+  draft.included &&
+  draft.name.trim().length === 0 &&
+  (draft.quantity !== 1 ||
+    draft.unitPrice !== null ||
+    draft.categoryId !== null ||
+    draft.storageLocationId !== null ||
+    draft.expiryDate !== null);
+
 /**
  * ドラフト行を既存 `useCreateItem`（`createItem`）にそのまま渡せる
  * `ItemFormValues` に変換する。バーコードは読み取らないため常に未設定

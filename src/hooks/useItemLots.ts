@@ -36,6 +36,53 @@ const fetchLots = async (itemId: string): Promise<ItemLot[]> => {
   return (data ?? []) as ItemLot[];
 };
 
+type NewLotRow = Pick<
+  ItemLot,
+  "user_id" | "item_id" | "units" | "opened_remaining" | "unit_price"
+> & {
+  purchased_units: number;
+  purchase_date: string | null;
+  expiry_date: string | null;
+  store_name: string | null;
+};
+
+/**
+ * 前回の試行で作ったロットを、直した入力に揃える（#1595）。
+ *
+ * `purchased_units` は UPDATE しても DB のトリガーが元の値に戻すため、同じ ID で作り直す。
+ * 作った後に消費・編集・冷凍などがあった（`updated_at` が進んだ）ロットは、その操作を
+ * 取り消さないよう変えない。
+ */
+const reviseCreatedLot = async (existing: ItemLot, row: NewLotRow): Promise<ItemLot> => {
+  const isSame =
+    existing.units === row.units &&
+    (existing.opened_remaining ?? null) === row.opened_remaining &&
+    (existing.unit_price ?? null) === row.unit_price &&
+    (existing.purchase_date ?? null) === row.purchase_date &&
+    (existing.expiry_date ?? null) === row.expiry_date &&
+    (existing.store_name ?? null) === row.store_name;
+  if (isSame || existing.updated_at !== existing.created_at) return existing;
+
+  const { data: removed, error: removeError } = await supabase
+    .from("item_lots")
+    .delete()
+    .eq("id", existing.id)
+    .eq("updated_at", existing.updated_at)
+    .select("id");
+  if (removeError) throw removeError;
+  // 読んだ直後にほかの端末で消費などがあった。その操作を残す。
+  if (!removed || removed.length === 0) return existing;
+
+  // ここで失敗しても、次の再試行が同じ ID で作り直す。
+  const { data, error } = await supabase
+    .from("item_lots")
+    .insert({ ...row, id: existing.id })
+    .select()
+    .single();
+  if (error) throw error;
+  return data as ItemLot;
+};
+
 export const createLot = async (
   userId: string,
   itemId: string,
@@ -49,26 +96,23 @@ export const createLot = async (
   },
   /**
    * 再送しても二重に作らないための決まった ID（#1404）。指定時、同じ ID のロットが
-   * 既にあれば（一意制約違反 23505）新しく作らず既存のロットを返す。
+   * 既にあれば（一意制約違反 23505）新しく作らず、{@link reviseCreatedLot} で最後の入力に揃える。
    */
   lotId?: string,
 ): Promise<ItemLot> => {
-  const { data, error } = await supabase
-    .from("item_lots")
-    .insert({
-      ...(lotId ? { id: lotId } : {}),
-      user_id: userId,
-      item_id: itemId,
-      units: lot.units,
-      purchased_units: lot.units,
-      opened_remaining: lot.opened_remaining ?? null,
-      unit_price: lot.unit_price ?? null,
-      purchase_date: lot.purchase_date ?? null,
-      expiry_date: lot.expiry_date ?? null,
-      store_name: normalizeStoreName(lot.store_name),
-    })
-    .select()
-    .single();
+  const row = {
+    ...(lotId ? { id: lotId } : {}),
+    user_id: userId,
+    item_id: itemId,
+    units: lot.units,
+    purchased_units: lot.units,
+    opened_remaining: lot.opened_remaining ?? null,
+    unit_price: lot.unit_price ?? null,
+    purchase_date: lot.purchase_date ?? null,
+    expiry_date: lot.expiry_date ?? null,
+    store_name: normalizeStoreName(lot.store_name),
+  };
+  const { data, error } = await supabase.from("item_lots").insert(row).select().single();
   if (error) {
     // 前回の試行でこのロットは作成済み（応答だけ失われた等）。upsert にすると
     // ON CONFLICT DO UPDATE が作成者変更の禁止トリガーに触れうるため、既存行を読み直す。
@@ -79,7 +123,7 @@ export const createLot = async (
         .eq("id", lotId)
         .single();
       if (existingError) throw existingError;
-      return existing as ItemLot;
+      return reviseCreatedLot(existing as ItemLot, row);
     }
     throw error;
   }

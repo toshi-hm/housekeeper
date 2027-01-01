@@ -534,12 +534,35 @@ describe("purchaseShoppingItem (新規作成パスの途中失敗からの再開
   });
 });
 
+describe("purchaseShoppingItem — 先に購入済みになった行 (#1596)", () => {
+  const purchased = async (imagePath: string | null) => {
+    const itemId = await purchaseItemIdFor("shopping-1");
+    responseQueues.shopping_list_items = [
+      { data: { linked_item_id: null, created_item_id: itemId, status: "purchased" }, error: null },
+    ];
+    responseQueues.items = [
+      { data: { id: itemId, notes: "B のメモ", image_path: imagePath }, error: null },
+    ];
+    return purchaseShoppingItem({ shoppingItemId: "shopping-1", itemValues: makeFormValues() });
+  };
+
+  test("アイテムもロットも書き換えず、写真の差し替えも受け付けない", async () => {
+    const result = await purchased("h1/photo.webp");
+    expect(result).toMatchObject({ notes: "B のメモ", _alreadyPurchased: true, _stacked: true });
+    expect(callLog.filter((c) => ["insert", "update", "delete"].includes(c.method))).toEqual([]);
+  });
+
+  test("写真がまだなければ、応答だけ失われた購入の写真を付けられる", async () => {
+    expect(await purchased(null)).toMatchObject({ _alreadyPurchased: true, _stacked: false });
+  });
+});
+
 describe("purchaseShoppingItem (#912: 既存アイテム統合パスの冪等化)", () => {
   // markShoppingItemPurchased がネットワーク瞬断等で失敗すると shopping 行は
   // planned のまま残り、同じ購入操作がリトライされ得る。createLot 成功後に
-  // 予約された created_item_id が既に対象アイテムを指していれば、リトライ時に
-  // createLot(ロット作成)をスキップし、在庫ロットの二重作成を防ぐ。
-  test("linked_item_id一致でcreated_item_idが既に対象アイテムへ予約済みなら、createLotをスキップする(リトライ時の二重作成防止)", async () => {
+  // 予約済みでも、決まった ID でロットを作るため二重にならない。作成済みのロットは、
+  // createLot が最後の入力に揃える（#1595）。
+  test("linked_item_id一致でcreated_item_idが既に対象アイテムへ予約済みでも、同じIDでロットを作り、予約はやり直さない", async () => {
     responseQueues.shopping_list_items = [
       // 直前の試行で createLot/syncItemAggregate まで成功済み
       // (created_item_id が既に linkedActiveItem を指している)
@@ -558,15 +581,16 @@ describe("purchaseShoppingItem (#912: 既存アイテム統合パスの冪等化
     });
 
     expect(result._stacked).toBe(true);
-    // 予約済みなので item_lots への insert(createLot)は発生しない
-    // (syncItemAggregateによるselectは冪等化ガードに関係なく常に走るため対象外)
-    expect(callLog.filter((c) => c.table === "item_lots" && c.method === "insert")).toHaveLength(0);
+    const lotInserts = callLog.filter((c) => c.table === "item_lots" && c.method === "insert");
+    expect(lotInserts.map((c) => c.args[0])).toEqual([
+      expect.objectContaining({ id: await purchaseLotIdFor("shopping-1", "item-1") }),
+    ]);
     expect(
       callLog.filter((c) => c.table === "shopping_list_items" && c.method === "update"),
     ).toHaveLength(1);
   });
 
-  test("バーコード一致でcreated_item_idが既に対象アイテムへ予約済みなら、createLotをスキップする(リトライ時の二重作成防止)", async () => {
+  test("バーコード一致でcreated_item_idが既に対象アイテムへ予約済みでも、同じIDでロットを作り、予約はやり直さない", async () => {
     responseQueues.shopping_list_items = [
       { data: { linked_item_id: null, created_item_id: "item-2" }, error: null }, // shoppingRowForLink
       { data: null, error: null }, // markShoppingItemPurchased
@@ -583,7 +607,10 @@ describe("purchaseShoppingItem (#912: 既存アイテム統合パスの冪等化
     });
 
     expect(result._stacked).toBe(true);
-    expect(callLog.filter((c) => c.table === "item_lots" && c.method === "insert")).toHaveLength(0);
+    const lotInserts = callLog.filter((c) => c.table === "item_lots" && c.method === "insert");
+    expect(lotInserts.map((c) => c.args[0])).toEqual([
+      expect.objectContaining({ id: await purchaseLotIdFor("shopping-1", "item-2") }),
+    ]);
   });
 
   test("created_item_idが別アイテムを指す場合(初回購入)は、予約updateしてからcreateLotする", async () => {

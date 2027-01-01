@@ -690,6 +690,77 @@ describe("createLot", () => {
   });
 });
 
+describe("createLot — 前回の試行で作ったロットがある場合 (#1595)", () => {
+  const lotId = "22222222-2222-4222-8222-222222222222";
+  const created = {
+    id: lotId,
+    user_id: "user-1",
+    item_id: "item-1",
+    units: 1,
+    opened_remaining: null,
+    unit_price: null,
+    purchase_date: null,
+    expiry_date: null,
+    store_name: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+  const duplicate = { data: null, error: { code: "23505", message: "duplicate key" } };
+  const methods = () => callLog.filter((c) => c.table === "item_lots").map((c) => c.method);
+
+  beforeEach(() => {
+    callLog = [];
+  });
+
+  test("入力を直していれば、同じ ID で作り直して purchased_units も揃える", async () => {
+    responseQueues.item_lots = [
+      duplicate,
+      { data: created, error: null },
+      { data: [{ id: lotId }], error: null },
+      { data: { ...created, units: 3, unit_price: 200 }, error: null },
+    ];
+    const lot = await createLot("user-1", "item-1", { units: 3, unit_price: 200 }, lotId);
+
+    expect(lot).toMatchObject({ id: lotId, units: 3, unit_price: 200 });
+    const inserts = callLog.filter((c) => c.method === "insert").map((c) => c.args[0]);
+    expect(inserts.at(-1)).toMatchObject({
+      id: lotId,
+      units: 3,
+      purchased_units: 3,
+      unit_price: 200,
+    });
+    // 読んだ後に変わったロットは消さない
+    expect(callLog).toContainEqual({
+      table: "item_lots",
+      method: "eq",
+      args: ["updated_at", created.updated_at],
+    });
+  });
+
+  test("同じ入力なら、そのまま返す", async () => {
+    responseQueues.item_lots = [duplicate, { data: created, error: null }];
+    expect(await createLot("user-1", "item-1", { units: 1 }, lotId)).toMatchObject({ units: 1 });
+    expect(methods()).not.toContain("delete");
+  });
+
+  test("作った後に消費や編集があったロットは変えない", async () => {
+    const consumed = { ...created, units: 0, updated_at: "2026-01-02T00:00:00Z" };
+    responseQueues.item_lots = [duplicate, { data: consumed, error: null }];
+    expect(await createLot("user-1", "item-1", { units: 3 }, lotId)).toMatchObject({ units: 0 });
+    expect(methods()).not.toContain("delete");
+  });
+
+  test("読んだ直後にほかの端末で変わったときも、作り直さない", async () => {
+    responseQueues.item_lots = [
+      duplicate,
+      { data: created, error: null },
+      { data: [], error: null },
+    ];
+    await createLot("user-1", "item-1", { units: 3 }, lotId);
+    expect(methods().filter((m) => m === "insert")).toHaveLength(1);
+  });
+});
+
 describe("useUpdateLot", () => {
   test("成功時、更新値をitem_lotsに反映しsyncItemAggregateでitemsも再集計する", async () => {
     responseQueues.item_lots = [
