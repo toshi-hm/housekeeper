@@ -115,3 +115,5 @@ export const supabase = {
       }),
   },
 };
+
+export const createPasswordRecoveryClient = () => supabase;

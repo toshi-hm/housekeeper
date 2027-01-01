@@ -248,6 +248,11 @@ otp_expiry = 3600
 # subject = "Your password has been changed"
 # content_path = "./templates/password_changed_notification.html"
 
+# 本番はダッシュボードで設定する。このファイルが文面の正本（docs/specs/features/auth.md）。
+[auth.email.template.recovery]
+subject = "【Housekeeper】パスワードの再設定 / Reset your password"
+content_path = "./supabase/templates/recovery.html"
+
 [auth.sms]
 # Allow/disallow new user signups via SMS to your project.
 enable_signup = false
