@@ -185,6 +185,9 @@ describe("ReceiptReviewPanel — 商品名のない行 (#1597)", () => {
     expect(view.getByRole("alert").textContent).toBe(i18n.t("nameRequired", { ns: "receiptScan" }));
     expect(view.mutateAsync).not.toHaveBeenCalled();
     expect(view.onDone).not.toHaveBeenCalled();
+    // 行が多いと画面外になるため、エラーの行へ移る。
+    const nameFields = view.getAllByRole("textbox", { name: i18n.t("name", { ns: "items" }) });
+    expect(document.activeElement).toBe(nameFields[1] ?? null);
   });
 
   test("何も入力していない行と、登録対象から外した行は無視する", async () => {
