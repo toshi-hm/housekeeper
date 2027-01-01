@@ -23,6 +23,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
@@ -31,7 +36,11 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install Playwright browser (chromium)
-        run: bunx playwright install --with-deps chromium
+        # The test runner may resolve a different Playwright version than E2E.
+        # Install its locked Chromium revision to preserve the VRT browser.
+        run: |
+          playwright_package=$(node -p 'require.resolve("playwright/package.json", { paths: [require.resolve("@storybook/test-runner/package.json")] })')
+          node "$(dirname "$playwright_package")/cli.js" install --with-deps chromium
 
       - name: Download Storybook build
         uses: actions/download-artifact@v8
@@ -50,14 +59,14 @@ jobs:
 
       # VRT差分（意図しない見た目変更 or 意図的な変更のベースライン未更新）
       # が発生した場合、diff/actual画像をjest-image-snapshotがカレント
-      # ディレクトリ直下に書き出すので、レビュー用にアーティファクトとして
+      # .storybook/__image_snapshots__/__diff_output__/ に書き出すので、レビュー用にアーティファクトとして
       # 保存する（#807）。ベースライン更新方法は docs/specs/storybook.md 参照。
       - name: Upload visual regression diffs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: vrt-diffs
-          path: |
-            **/__diff_output__/**
+          path: .storybook/__image_snapshots__/__diff_output__/*-diff.png
+          include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore

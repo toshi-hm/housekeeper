@@ -5,13 +5,15 @@ import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { useBulkItemAction } from "@/hooks/useItems";
-import type { ShelfScanMatchItem } from "@/lib/shelfScanMatch";
+import type { ShelfScanMatchItem, ShelfScanMatchResult } from "@/lib/shelfScanMatch";
 
 export interface ShelfScanReviewPanelProps {
   /** システム上にあるが、写真に写っていなかった既存アイテム（食べきった？候補）。 */
   possiblyConsumed: ShelfScanMatchItem[];
   /** 写真に写っていたが、システムに未登録の商品名候補。 */
   possiblyUnregistered: string[];
+  /** 登録画面へ移る直前に、まだ確認していない残りの候補を渡す。 */
+  onLeaveToRegister?: (rest: ShelfScanMatchResult) => void;
 }
 
 /**
@@ -32,6 +34,7 @@ export interface ShelfScanReviewPanelProps {
 export const ShelfScanReviewPanel = ({
   possiblyConsumed,
   possiblyUnregistered,
+  onLeaveToRegister,
 }: ShelfScanReviewPanelProps) => {
   const { t } = useTranslation("shelfScan");
   const bulkAction = useBulkItemAction();
@@ -152,7 +155,16 @@ export const ShelfScanReviewPanel = ({
                 className="flex items-center justify-between gap-4 rounded-lg border p-4"
               >
                 <span className="text-sm">{name}</span>
-                <Link to="/items/new" search={{ prefillName: name }}>
+                <Link
+                  to="/items/new"
+                  search={{ prefillName: name }}
+                  onClick={() =>
+                    onLeaveToRegister?.({
+                      possiblyConsumed: visibleConsumedCandidates,
+                      possiblyUnregistered,
+                    })
+                  }
+                >
                   <Button size="sm" variant="outline">
                     {t("registerNew")}
                   </Button>

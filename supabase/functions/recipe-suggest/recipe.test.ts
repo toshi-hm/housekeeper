@@ -243,6 +243,55 @@ Deno.test(
 );
 
 Deno.test(
+  "fetchRecipeSuggestions asks for medium and small categories by their full path",
+  async () => {
+    const rankingIds: (string | null)[] = [];
+    const fetchImpl = ((input: string | URL | Request) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.pathname !== "/list") {
+        rankingIds.push(url.searchParams.get("categoryId"));
+        return Promise.resolve(Response.json({ result: [] }));
+      }
+      const page = (path: string) => `https://recipe.rakuten.co.jp/category/${path}/`;
+      return Promise.resolve(
+        Response.json({
+          result: {
+            large: [{ categoryId: "10", categoryName: "お肉", categoryUrl: page("10") }],
+            medium: [
+              {
+                categoryId: 275,
+                categoryName: "牛肉",
+                categoryUrl: page("10-275"),
+                parentCategoryId: "10",
+              },
+              // Without a page there is no usable ID, and the bare number would be another category.
+              { categoryId: 999, categoryName: "牛肉", parentCategoryId: "10" },
+            ],
+            small: [
+              {
+                categoryId: 516,
+                categoryName: "牛肉薄切り",
+                categoryUrl: page("10-275-516"),
+                parentCategoryId: "275",
+              },
+            ],
+          },
+        }),
+      );
+    }) as typeof fetch;
+
+    await fetchRecipeSuggestions(["牛肉"], {
+      ...credentials,
+      fetchImpl,
+      categoryListUrl: "https://example.test/list",
+      rankingUrl: "https://example.test/ranking",
+    });
+
+    assert.deepStrictEqual(rankingIds, ["10-275", "10-275-516"]);
+  },
+);
+
+Deno.test(
   "fetchRecipeSuggestions falls back to overall ranking when category names do not match",
   async () => {
     const requestedUrls: URL[] = [];

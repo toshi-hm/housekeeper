@@ -78,13 +78,13 @@ import {
 } from "@/lib/shoppingView";
 import { useToast } from "@/lib/toast-context";
 import {
+  acceptsPurchaseImage,
   DEFAULT_LOW_STOCK_FORECAST_DAYS,
   dropExpiryForDailyGoods,
   getExpiryStatus,
   type ItemFormValues,
-  targetsExistingItem,
 } from "@/types/item";
-import type { ShoppingItem, ShoppingTemplateWithItems } from "@/types/shopping";
+import type { PurchaseInput, ShoppingItem, ShoppingTemplateWithItems } from "@/types/shopping";
 
 import { PurchaseDialog } from "../components/molecules/PurchaseDialog";
 
@@ -167,13 +167,13 @@ export const ShoppingPage = () => {
   const {
     data: items = [],
     isLoading,
-    isError: itemsListIsError,
+    isLoadingError: itemsListIsError,
     refetch: refetchShoppingList,
   } = useShoppingList(tab);
   const {
     data: plannedItems = [],
     isLoading: plannedItemsLoading,
-    isError: plannedItemsIsError,
+    isLoadingError: plannedItemsIsError,
     refetch: refetchPlannedItems,
   } = useShoppingList("planned");
   const { data: templates = [] } = useShoppingTemplates();
@@ -182,18 +182,19 @@ export const ShoppingPage = () => {
   const {
     data: inventoryItems = [],
     isLoading: inventoryItemsLoading,
-    isError: inventoryItemsIsError,
+    isLoadingError: inventoryItemsIsError,
     refetch: refetchInventoryItems,
   } = useItems();
   const {
     data: categories = [],
     isLoading: categoriesLoading,
-    isError: categoriesIsError,
+    isLoadingError: categoriesIsError,
     refetch: refetchCategories,
   } = useCategories();
   // #1094: 買い物リスト画面はLoading/Empty/Content止まりで、フェッチ失敗（isError）を
   // どこにも反映していなかった。取得元別に検知し、タブ表示・買い物中モードそれぞれで
   // エラーカード + 再試行導線を出す（_auth.stats.tsx と同じパターン）。
+  // #1558: 裏での再取得だけが失敗したときは、取得済みの一覧を出し続ける（isLoadingError）。
   const shoppingTabIsError = itemsListIsError || inventoryItemsIsError || categoriesIsError;
   const shoppingModeIsError = plannedItemsIsError || inventoryItemsIsError || categoriesIsError;
   const retryShoppingTab = () => {
@@ -216,7 +217,10 @@ export const ShoppingPage = () => {
   const deleteItem = useDeleteShoppingItem();
   const purchase = usePurchaseShoppingItem();
   const queuedPurchase = usePurchaseShoppingItem({ suppressQueueableErrorToast: true });
-  const queuedUpsert = useUpsertShoppingItem({ suppressQueueableErrorToast: true });
+  const queuedUpsert = useUpsertShoppingItem({
+    suppressQueueableErrorToast: true,
+    fromAlert: true,
+  });
   const isPurchasePending = purchase.isPending || queuedPurchase.isPending;
   const { data: currentHouseholdId } = useCurrentHouseholdId();
   const clearPurchased = useDeleteAllPurchasedItems();
@@ -227,6 +231,20 @@ export const ShoppingPage = () => {
   // 「カートに入れた」軽量チェックオフ（#983）。端末内 localStorage のみで管理し、
   // 購入確定・削除されたアイテムのチェック状態は下の handlePurchase / handleDelete で消す。
   const cartCheckOff = useCartCheckOff();
+  // 既存アイテムへ統合した場合のみ、ダイアログで編集されたタグを反映する。
+  // タグの保存失敗で購入自体を失敗扱いにしないよう、警告トーストに留める。
+  const saveMergedTags = async (itemId: string, input: PurchaseInput) => {
+    if (!input.applyMergeFields || !input.tagIds) return;
+    try {
+      await setItemTags(itemId, input.tagIds);
+      await qc.invalidateQueries({ queryKey: ITEM_TAGS_KEY });
+    } catch (err) {
+      toast(
+        err instanceof OfflineError ? t("common:offlineError") : t("common:unknownError"),
+        err instanceof OfflineError ? "error" : "warning",
+      );
+    }
+  };
   // 買い物中モードのオフライン耐性強化（#981）。「購入確定」「アラートから買い物リストへ
   // 追加」の2アクションだけをオフライン対応でラップする（docs/specs/features/pwa.md の
   // 「編集系はオフライン時にエラー表示で抑止」という既存方針に対する、この画面だけの例外）。
@@ -242,11 +260,17 @@ export const ShoppingPage = () => {
     // #1020: キューに積まれた購入確定が再接続後にリプレイ成功した直後、保存しておいた
     // 画像（あれば）を取り出してアップロードする。handlePurchase 内のオンライン即時
     // 購入時の画像アップロード（#453）と同じガード・エラーハンドリングを踏襲する。
-    afterPurchaseReplayed: async (result, actionId) => {
+    afterPurchaseReplayed: async (result, actionId, input) => {
+      await saveMergedTags(result.id, input);
       const file = await takePendingPurchaseImage(actionId);
-      if (!file || targetsExistingItem(result)) return;
+      if (!file || !acceptsPurchaseImage(result)) return;
       try {
-        await uploadItemImage({ itemId: result.id, file, queryClient: qc });
+        await uploadItemImage({
+          itemId: result.id,
+          file,
+          oldImagePath: result._previousImagePath,
+          queryClient: qc,
+        });
         await qc.invalidateQueries({ queryKey: ["items"] });
       } catch (err) {
         toast(
@@ -277,9 +301,12 @@ export const ShoppingPage = () => {
     },
   });
 
+  const isAddingRef = useRef(false);
   const handleAdd = async () => {
     const name = addName.trim();
-    if (!name) return;
+    // Enter の連打で同じ商品を二重に足さない（isPending は再描画まで変わらないため ref で見る）
+    if (!name || isAddingRef.current) return;
+    isAddingRef.current = true;
     try {
       await upsert.mutateAsync({ name, note: addNote || null });
       toast(t("addSuccess"), "success");
@@ -290,6 +317,8 @@ export const ShoppingPage = () => {
       setCooccurrenceFor(name);
     } catch {
       // Error toast is handled by useUpsertShoppingItem.onError
+    } finally {
+      isAddingRef.current = false;
     }
   };
 
@@ -298,12 +327,16 @@ export const ShoppingPage = () => {
   // handleAdd と同様、失敗時は状態を変更せずチップを残してリトライできるようにする
   // （エラートーストは useUpsertShoppingItem.onError が表示する）。
   const handleAddSuggested = async (name: string) => {
+    if (isAddingRef.current) return;
+    isAddingRef.current = true;
     try {
       await upsert.mutateAsync({ name, note: null });
       toast(t("addSuccess"), "success");
       setCooccurrenceFor(null);
     } catch {
       // Error toast is handled by useUpsertShoppingItem.onError
+    } finally {
+      isAddingRef.current = false;
     }
   };
 
@@ -383,7 +416,13 @@ export const ShoppingPage = () => {
   ) => {
     if (!pendingPurchaseId) return;
     const id = pendingPurchaseId;
-    const purchaseInput = { shoppingItemId: id, itemValues: values, applyMergeFields };
+    const purchaseInput = {
+      shoppingItemId: id,
+      itemValues: values,
+      applyMergeFields,
+      tagIds,
+      linkedItemId: plannedItems.find((row) => row.id === id)?.linked_item_id ?? null,
+    };
     // #1020: キューへ積む場合、ダイアログで選択・撮影されたローカル画像（あれば）は
     // 一緒にIndexedDBへ保存してリプレイ後にアップロードする。バーコード提案画像等の
     // 外部URLはオフラインでは取得できないため対象外（下のトースト分岐で明示的に警告する）。
@@ -417,33 +456,29 @@ export const ShoppingPage = () => {
       }
       const newItem = outcome.result;
 
-      // 既存アイテムへ統合した場合のみ、ダイアログで編集されたタグを反映する。
-      // タグの保存失敗で購入自体を失敗扱いにしないよう、警告トーストに留める。
-      if (applyMergeFields && tagIds) {
-        try {
-          await setItemTags(newItem.id, tagIds);
-          await qc.invalidateQueries({ queryKey: ITEM_TAGS_KEY });
-        } catch (err) {
-          toast(
-            err instanceof OfflineError ? t("common:offlineError") : t("common:unknownError"),
-            err instanceof OfflineError ? "error" : "warning",
-          );
-        }
-      }
+      await saveMergedTags(newItem.id, purchaseInput);
 
       // 購入で作成したアイテムに、ダイアログで選択された画像をアップロードする (#453)。
       // NewItemPage と同じく、アイテム作成後に itemId 指定で uploadItemImage する。
       // 既存アイテムへのスタック(_stacked)・復活(_revived)時はアップロードしない。既存アイテムの
       // 画像を選択画像で上書きしてしまうため（NewItemPage.tsx と同じガード、#650）。
+      // ただし、今の画像をダイアログに表示していた場合は、選んだ画像に差し替える（#1559）。
       const pendingFile = pendingPurchaseFileRef.current;
-      const pendingImageUrl = pendingPurchaseImageUrlRef.current;
-      if ((pendingFile || pendingImageUrl) && !targetsExistingItem(newItem)) {
+      // 商品情報から自動で付く画像では、今の写真を置き換えない。
+      const keepsCurrentImage = newItem._prefilled === true && !!values.image_path;
+      const pendingImageUrl = keepsCurrentImage ? null : pendingPurchaseImageUrlRef.current;
+      if ((pendingFile || pendingImageUrl) && acceptsPurchaseImage(newItem)) {
         try {
           const file =
             pendingFile ??
             (pendingImageUrl ? await downloadExternalImageAsFile(pendingImageUrl) : null);
           if (file) {
-            await uploadItemImage({ itemId: newItem.id, file, queryClient: qc });
+            await uploadItemImage({
+              itemId: newItem.id,
+              file,
+              oldImagePath: newItem._previousImagePath,
+              queryClient: qc,
+            });
             await qc.invalidateQueries({ queryKey: ["items"] });
           }
         } catch (err) {
@@ -987,6 +1022,7 @@ export const ShoppingPage = () => {
       {/* #1009: 直前に追加したアイテムと一緒に買われることが多い商品のサジェスト */}
       <CooccurrenceSuggestion
         suggestions={cooccurrenceSuggestions}
+        isAdding={upsert.isPending}
         onAdd={(name) => {
           void handleAddSuggested(name);
         }}

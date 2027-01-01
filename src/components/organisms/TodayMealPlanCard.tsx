@@ -13,6 +13,7 @@ import { LOTS_KEY } from "@/hooks/useItemLots";
 import { useItems } from "@/hooks/useItems";
 import { useCategories } from "@/hooks/useMasterData";
 import {
+  purchasableShortages,
   shortageToShoppingItemInput,
   useExecuteMealPlan,
   useMealPlans,
@@ -39,7 +40,8 @@ export const TodayMealPlanCard = () => {
   const { toast } = useToast();
   const today = toLocalDateKey(new Date());
 
-  const { data: rawItems = [] } = useItems();
+  const { data: loadedItems } = useItems();
+  const rawItems = loadedItems ?? [];
   const { data: categories = [] } = useCategories();
   const { slots, isLoading, error } = useMealPlans([today]);
   const executeMealPlan = useExecuteMealPlan();
@@ -68,14 +70,16 @@ export const TodayMealPlanCard = () => {
     staleTime: 30_000,
   });
 
-  const stockCheck = recipe ? checkRecipeStock(recipe.items, itemsById, fefoLotByItemId) : null;
+  // アイテムを取得するまでは、全材料が「削除済み」に見えてしまう。
+  const stockCheck =
+    recipe && loadedItems ? checkRecipeStock(recipe.items, itemsById, fefoLotByItemId) : null;
 
   const handleAddMissingToShoppingList = async (shortages: RecipeShortage[]) => {
     setIsAddingToShoppingList(true);
     // ベストエフォート方針（`WeeklyMealPlanner`と同じ）: 1件の失敗が他の追加を
     // ブロックしないよう並列実行する。
     const results = await Promise.allSettled(
-      shortages.map((shortage) =>
+      purchasableShortages(shortages).map((shortage) =>
         upsertShoppingItem.mutateAsync(shortageToShoppingItemInput(shortage)),
       ),
     );
@@ -106,6 +110,14 @@ export const TodayMealPlanCard = () => {
       setPendingShortages(null);
       if (result.failedItemIds.length > 0) {
         toast(t("executeFailed", { count: result.failedItemIds.length }), "warning");
+      } else if (result.skippedItemIds.length > 0) {
+        toast(
+          t("executePartial", {
+            consumed: result.consumedItemIds.length,
+            skipped: result.skippedItemIds.length,
+          }),
+          "warning",
+        );
       } else {
         toast(t("executeSuccess"), "success");
       }
@@ -155,13 +167,16 @@ export const TodayMealPlanCard = () => {
               </Badge>
             )}
           </div>
-          <MealPlanStockWarning
-            shortages={stockCheck?.shortages ?? []}
-            isAdding={isAddingToShoppingList}
-            onAddMissingToShoppingList={() =>
-              void handleAddMissingToShoppingList(stockCheck?.shortages ?? [])
-            }
-          />
+          {/* 実行後の在庫は使った後の数なので、不足として案内しない（#1552）。 */}
+          {stockCheck && !plan?.executed_at && (
+            <MealPlanStockWarning
+              shortages={stockCheck.shortages}
+              isAdding={isAddingToShoppingList}
+              onAddMissingToShoppingList={() =>
+                void handleAddMissingToShoppingList(stockCheck.shortages)
+              }
+            />
+          )}
           <Button
             size="sm"
             className="w-full"

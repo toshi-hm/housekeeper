@@ -147,7 +147,8 @@ export const ReceiptLineItemRow = ({
             placeholder="—"
             onChange={(e) =>
               onChange({
-                unitPrice: e.target.value === "" ? null : Math.max(0, Number(e.target.value)),
+                unitPrice:
+                  e.target.value === "" ? null : Math.max(0, Math.round(Number(e.target.value))),
               })
             }
             disabled={isBusy}

@@ -47,11 +47,23 @@ const minimalPurchaseFormValues: ItemFormValues = {
 const StubItemFormForPurchase = ({
   onSubmit,
   onPendingFileChange,
+  onPendingImageUrlChange,
 }: {
   onSubmit: (values: ItemFormValues) => void;
   onPendingFileChange?: (file: File | null) => void;
+  onPendingImageUrlChange?: (url: string | null) => void;
 }) => (
   <div>
+    <button
+      type="button"
+      data-testid="scan-with-current-image"
+      onClick={() => {
+        onPendingImageUrlChange?.("https://example.com/product.jpg");
+        onSubmit({ ...minimalPurchaseFormValues, image_path: "h1/item-1.png" });
+      }}
+    >
+      scan and submit
+    </button>
     <button
       type="button"
       data-testid="select-pending-file"
@@ -261,12 +273,32 @@ describe("ShoppingPage - クエリのエラー状態表示 (#1094)", () => {
     cleanup();
   });
 
+  it("通常モードのタブは日本語・英語とも翻訳された名前で表示する", async () => {
+    localStorage.removeItem("shopping.mode");
+    const originalLanguage = i18n.language;
+    try {
+      await i18n.changeLanguage("ja");
+      const view = renderPage();
+      expect(view.getByRole("tab", { name: "購入予定" })).toBeDefined();
+      expect(view.getByRole("tab", { name: "購入済み" })).toBeDefined();
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+      expect(view.getByRole("tab", { name: "Planned" })).toBeDefined();
+      expect(view.getByRole("tab", { name: "Purchased" })).toBeDefined();
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(originalLanguage);
+    }
+  });
+
   it("通常モードで買い物リストの取得に失敗した場合、空リストではなくエラーカードを表示する", () => {
     localStorage.removeItem("shopping.mode");
     shoppingListSpy.mockReturnValue({
       data: [],
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch: refetchShoppingList,
     } as unknown as ReturnType<typeof useShoppingListModule.useShoppingList>);
 
@@ -279,12 +311,48 @@ describe("ShoppingPage - クエリのエラー状態表示 (#1094)", () => {
     expect(refetchShoppingList).toHaveBeenCalled();
   });
 
+  it.each(["", "1"])(
+    "取得済みの一覧は、裏での再取得に失敗しても表示し続ける (#1558, 買い物中モード=%p)",
+    (mode) => {
+      if (mode) localStorage.setItem("shopping.mode", mode);
+      else localStorage.removeItem("shopping.mode");
+      shoppingListSpy.mockReturnValue({
+        data: [
+          {
+            id: "s1",
+            user_id: "u1",
+            name: "牛乳",
+            desired_units: 1,
+            note: null,
+            linked_item_id: null,
+            auto_added: false,
+            status: "planned",
+            purchased_at: null,
+            created_item_id: null,
+            created_at: "2026-09-01T00:00:00Z",
+            updated_at: "2026-09-01T00:00:00Z",
+          },
+        ],
+        isLoading: false,
+        isError: true,
+        isLoadingError: false,
+        refetch: refetchShoppingList,
+      } as unknown as ReturnType<typeof useShoppingListModule.useShoppingList>);
+
+      const { getByText, queryByText } = renderPage();
+
+      expect(getByText("牛乳")).toBeDefined();
+      expect(queryByText(i18n.t("common:unknownError"))).toBeNull();
+    },
+  );
+
   it("買い物中モードで在庫アイテムの取得に失敗した場合、「確認することはありません」ではなくエラーカードを表示する", () => {
     localStorage.setItem("shopping.mode", "1");
     itemsSpy.mockReturnValue({
       data: [],
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch: refetchItems,
     } as unknown as ReturnType<typeof useItemsModule.useItems>);
 
@@ -739,6 +807,53 @@ describe("ShoppingPage - オフラインキュー経由の購入確定で画像�
     expect(readOfflineActionQueue()).toHaveLength(0);
   });
 
+  it.each([
+    { name: "今の画像を表示していた既存アイテム", prefilled: true, uploads: 1 },
+    { name: "今の画像を表示していない既存アイテム", prefilled: false, uploads: 0 },
+  ])("$name への購入では、画像の保存が $uploads 回 (#1559)", async ({ prefilled, uploads }) => {
+    purchaseMutateAsync.mockImplementation(async () => ({
+      id: "item-1",
+      _stacked: true,
+      _prefilled: prefilled,
+      _previousImagePath: "h1/item-1.png",
+    }));
+    const { getByRole, findByRole, queryByRole } = renderPage();
+    fireEvent.click(getByRole("button", { name: /在庫に追加|add to inventory/i }));
+    const dialog = await findByRole("dialog");
+    fireEvent.click(within(dialog).getByTestId("select-pending-file"));
+    fireEvent.click(within(dialog).getByTestId("submit-purchase-form"));
+
+    await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+    expect(uploadItemImageSpy).toHaveBeenCalledTimes(uploads);
+    if (uploads > 0) {
+      expect(uploadItemImageSpy.mock.calls[0]?.[0]).toMatchObject({
+        itemId: "item-1",
+        oldImagePath: "h1/item-1.png",
+      });
+    }
+  });
+
+  it("商品情報から自動で付く画像では、既存アイテムの写真を置き換えない (#1559)", async () => {
+    const downloadSpy = spyOn(useItemImageModule, "downloadExternalImageAsFile").mockResolvedValue(
+      new File(["x"], "product.jpg", { type: "image/jpeg" }),
+    );
+    purchaseMutateAsync.mockImplementation(async () => ({
+      id: "item-1",
+      _stacked: true,
+      _prefilled: true,
+      _previousImagePath: "h1/item-1.png",
+    }));
+    const { getByRole, findByRole, queryByRole } = renderPage();
+    fireEvent.click(getByRole("button", { name: /在庫に追加|add to inventory/i }));
+    const dialog = await findByRole("dialog");
+    fireEvent.click(within(dialog).getByTestId("scan-with-current-image"));
+
+    await waitFor(() => expect(queryByRole("dialog")).toBeNull());
+    expect(downloadSpy).not.toHaveBeenCalled();
+    expect(uploadItemImageSpy).not.toHaveBeenCalled();
+    downloadSpy.mockRestore();
+  });
+
   it("オフラインで画像を選択せずに購入確定した場合、再接続後もuploadItemImageは呼ばれない", async () => {
     setOnline(false);
     const { getByRole, findByRole } = renderPage();
@@ -918,5 +1033,15 @@ describe("ShoppingPage - 一緒に買われることが多いもののサジェ�
     // 失敗時はサジェスト行の状態を変更しない（handleAdd と同じ規約）ので、
     // チップは残ったまま再タップでリトライできる。
     expect(await page.findByRole("button", { name: /パン/ })).toBeTruthy();
+  });
+
+  it("送信中に Enter を続けて押しても、追加は 1 回だけ", async () => {
+    upsertMutateAsync.mockImplementationOnce(() => new Promise(() => {}));
+    const { getByRole, getByLabelText } = renderPage();
+    const user = userEvent.setup();
+    await user.click(getByRole("button", { name: /^追加$|^add$/i }));
+    await user.type(getByLabelText(/商品名|item name/i), "牛乳{Enter}{Enter}");
+
+    expect(upsertMutateAsync).toHaveBeenCalledTimes(1);
   });
 });

@@ -44,7 +44,6 @@ import { Select } from "@/components/ui/select";
 import { useCreateCustomUnit, useCustomUnits, useDeleteCustomUnit } from "@/hooks/useCustomUnits";
 import { useUpdateUserSettings, useUserSettings } from "@/hooks/useUserSettings";
 import { isImeKeyEvent } from "@/lib/ime";
-import { OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
 import {
   CONTENT_UNITS,
@@ -85,6 +84,12 @@ export const SettingsPage = () => {
   const createCustomUnit = useCreateCustomUnit();
   const deleteCustomUnit = useDeleteCustomUnit();
   const { toast } = useToast();
+  const defaultUnit = settings?.default_unit ?? "mL";
+  // ItemForm の単位選択と同じく、カスタム単位も選べるようにする。削除済みの単位を
+  // デフォルトにしていても、現在の値は表示し続ける（#1506）。
+  const defaultUnitOptions = [
+    ...new Set([...CONTENT_UNITS, ...customUnits.map((unit) => unit.name), defaultUnit]),
+  ];
   const [warningDays, setWarningDays] = useState<string | null>(null);
   // #1203: 数値入力の検証エラー（フィールド単位のインライン表示用）
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<NumericField, string>>>({});
@@ -126,10 +131,8 @@ export const SettingsPage = () => {
     try {
       await updateSettings.mutateAsync({ language: lang });
       toast(t("saveSuccess"), "success");
-    } catch (error) {
-      if (!(error instanceof OfflineError)) {
-        toast(t("common:unknownError"), "error");
-      }
+    } catch {
+      // エラーのトーストは useUpdateUserSettings の onError が出す（#1507）
     }
   };
 
@@ -137,10 +140,8 @@ export const SettingsPage = () => {
     try {
       await updateSettings.mutateAsync({ default_unit: unit });
       toast(t("saveSuccess"), "success");
-    } catch (error) {
-      if (!(error instanceof OfflineError)) {
-        toast(t("common:unknownError"), "error");
-      }
+    } catch {
+      // エラーのトーストは useUpdateUserSettings の onError が出す（#1507）
     }
   };
 
@@ -160,10 +161,8 @@ export const SettingsPage = () => {
       await updateSettings.mutateAsync({ expiry_warning_days: days });
       setWarningDays(null);
       toast(t("saveSuccess"), "success");
-    } catch (error) {
-      if (!(error instanceof OfflineError)) {
-        toast(t("common:unknownError"), "error");
-      }
+    } catch {
+      // エラーのトーストは useUpdateUserSettings の onError が出す（#1507）
     }
   };
 
@@ -176,10 +175,8 @@ export const SettingsPage = () => {
       });
       setAutoArchiveDays(null);
       toast(t("saveSuccess"), "success");
-    } catch (error) {
-      if (!(error instanceof OfflineError)) {
-        toast(t("common:unknownError"), "error");
-      }
+    } catch {
+      // エラーのトーストは useUpdateUserSettings の onError が出す（#1507）
     }
   };
 
@@ -199,10 +196,8 @@ export const SettingsPage = () => {
       await updateSettings.mutateAsync({ auto_archive_after_days: days });
       setAutoArchiveDays(null);
       toast(t("saveSuccess"), "success");
-    } catch (error) {
-      if (!(error instanceof OfflineError)) {
-        toast(t("common:unknownError"), "error");
-      }
+    } catch {
+      // エラーのトーストは useUpdateUserSettings の onError が出す（#1507）
     }
   };
 
@@ -222,10 +217,8 @@ export const SettingsPage = () => {
       await updateSettings.mutateAsync({ low_stock_forecast_days: days });
       setForecastDays(null);
       toast(t("saveSuccess"), "success");
-    } catch (error) {
-      if (!(error instanceof OfflineError)) {
-        toast(t("common:unknownError"), "error");
-      }
+    } catch {
+      // エラーのトーストは useUpdateUserSettings の onError が出す（#1507）
     }
   };
 
@@ -250,10 +243,8 @@ export const SettingsPage = () => {
       await updateSettings.mutateAsync({ monthly_budget: amount });
       setMonthlyBudget(null);
       toast(t("saveSuccess"), "success");
-    } catch (error) {
-      if (!(error instanceof OfflineError)) {
-        toast(t("common:unknownError"), "error");
-      }
+    } catch {
+      // エラーのトーストは useUpdateUserSettings の onError が出す（#1507）
     }
   };
 
@@ -284,10 +275,8 @@ export const SettingsPage = () => {
     try {
       await updateSettings.mutateAsync({ stocktake_alert_enabled: enabled });
       toast(t("saveSuccess"), "success");
-    } catch (error) {
-      if (!(error instanceof OfflineError)) {
-        toast(t("common:unknownError"), "error");
-      }
+    } catch {
+      // エラーのトーストは useUpdateUserSettings の onError が出す（#1507）
     }
   };
 
@@ -307,10 +296,8 @@ export const SettingsPage = () => {
       await updateSettings.mutateAsync({ stocktake_alert_days: days });
       setStocktakeAlertDays(null);
       toast(t("saveSuccess"), "success");
-    } catch (error) {
-      if (!(error instanceof OfflineError)) {
-        toast(t("common:unknownError"), "error");
-      }
+    } catch {
+      // エラーのトーストは useUpdateUserSettings の onError が出す（#1507）
     }
   };
 
@@ -499,12 +486,12 @@ export const SettingsPage = () => {
             </h2>
             <Select
               className="w-32"
-              value={settings?.default_unit ?? "mL"}
+              value={defaultUnit}
               onChange={(e) => {
                 void handleDefaultUnitChange(e.target.value);
               }}
             >
-              {CONTENT_UNITS.map((unit) => (
+              {defaultUnitOptions.map((unit) => (
                 <option key={unit} value={unit}>
                   {unit}
                 </option>

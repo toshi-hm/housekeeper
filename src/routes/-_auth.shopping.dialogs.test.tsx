@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { type ReactNode, useState } from "react";
 import { I18nextProvider } from "react-i18next";
@@ -9,7 +10,10 @@ import * as useBarcodeLookupModule from "@/hooks/useBarcodeLookup";
 import * as useItemLotsModule from "@/hooks/useItemLots";
 import * as useItemsModule from "@/hooks/useItems";
 import * as useMasterDataModule from "@/hooks/useMasterData";
+import * as useOfflineActionQueueModule from "@/hooks/useOfflineActionQueue";
+import * as usePurchaseHistoryModule from "@/hooks/usePurchaseHistory";
 import * as useShoppingListModule from "@/hooks/useShoppingList";
+import * as useStatsModule from "@/hooks/useStats";
 import * as useTagsModule from "@/hooks/useTags";
 import i18n from "@/lib/i18n";
 import { ToastContext } from "@/lib/toast-context";
@@ -74,6 +78,7 @@ describe("ShoppingPage のダイアログ", () => {
 
   afterEach(() => {
     cleanup();
+    window.localStorage.removeItem("shopping.mode");
     for (const spy of spies.splice(0)) spy.mockRestore();
   });
 
@@ -150,5 +155,56 @@ describe("ShoppingPage のダイアログ", () => {
       resolveLookup({ product: { name: "お茶" } });
     });
     expect(view.queryByRole("dialog")).toBeNull();
+  });
+
+  it("オフラインで積んだ購入が再送されたら、変えたタグも保存する (#1503)", async () => {
+    const setItemTags = mock((_itemId: string, _tagIds: string[]) => Promise.resolve());
+    const tagsSpy = spyOn(useTagsModule, "setItemTags").mockImplementation(setItemTags);
+    const queueSpy = spyOn(useOfflineActionQueueModule, "useOfflineActionQueue");
+    spies.push(tagsSpy, queueSpy);
+    stub(useTagsModule, "useItemTagIds", { data: ["tag-1"], isSuccess: true });
+    stub(useItemsModule, "useItems", { data: [milk], isLoading: false });
+    stub(useStatsModule, "useForecastAlerts", { alerts: [], isLoading: false });
+    const queuePurchase = mock((_: PurchaseInput) => Promise.resolve({ status: "queued" }));
+    queueSpy.mockReturnValue({
+      queuedActions: [],
+      queuePurchase,
+    } as unknown as ReturnType<typeof useOfflineActionQueueModule.useOfflineActionQueue>);
+    window.localStorage.setItem("shopping.mode", "1");
+    const view = render(<ShoppingPage />, { wrapper: Wrapper });
+    openPurchase(view);
+    fireEvent.submit(view.getByRole("dialog").querySelector("form")!);
+    await waitFor(() => expect(queuePurchase).toHaveBeenCalledTimes(1));
+
+    const input = queuePurchase.mock.calls[0]![0];
+    expect(input.tagIds).toEqual(["tag-1"]);
+    await act(async () => {
+      await queueSpy.mock.calls
+        .at(-1)![0]
+        .afterPurchaseReplayed?.({ ...milk, _stacked: true } as never, "action-1", input);
+    });
+    expect(setItemTags).toHaveBeenCalledWith("item-1", ["tag-1"]);
+  });
+
+  it("一緒に買われる候補を続けて押しても、追加は 1 回だけ (#1504)", async () => {
+    const archived = ["牛乳", "パン"].map((name, i) => ({
+      id: `a${i}`,
+      name,
+      archived_at: "2026-07-01T10:00:00Z",
+    }));
+    stub(usePurchaseHistoryModule, "usePurchaseHistory", { data: archived });
+    stub(useShoppingListModule, "useShoppingList", { data: [], isLoading: false });
+    stub(useItemsModule, "useItems", { data: [], isLoading: false });
+    const upsert = mock((_: { name: string }) => Promise.resolve({}));
+    stub(useShoppingListModule, "useUpsertShoppingItem", { mutateAsync: upsert });
+    const view = render(<ShoppingPage />, { wrapper: Wrapper });
+    fireEvent.click(view.getAllByRole("button", { name: i18n.t("shopping:addItem") })[0]!);
+    await userEvent.type(view.getByLabelText(i18n.t("shopping:itemName")), "牛乳{Enter}");
+    const chip = await view.findByRole("button", { name: "パン" });
+
+    fireEvent.click(chip);
+    fireEvent.click(chip);
+    await waitFor(() => expect(view.queryByRole("button", { name: "パン" })).toBeNull());
+    expect(upsert.mock.calls.filter(([input]) => input.name === "パン")).toHaveLength(1);
   });
 });

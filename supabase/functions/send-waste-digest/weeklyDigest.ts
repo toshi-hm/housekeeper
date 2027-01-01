@@ -93,3 +93,13 @@ export const computeWeeklyWasteDigest = (
     topWasted,
   };
 };
+
+/** `weekStart`（月曜、"YYYY-MM-DD"）から 7 日間の廃棄件数（#1563）。 */
+export const countWasteInWeek = (
+  items: RawWasteDigestItem[],
+  weekStart: string,
+  toInstant?: (localMidnight: Date) => Date,
+): number => {
+  const nextWeekStart = new Date(Date.parse(weekStart) + 7 * MS_PER_DAY);
+  return computeWeeklyWasteDigest(items, nextWeekStart, toInstant).currentWeekCount;
+};

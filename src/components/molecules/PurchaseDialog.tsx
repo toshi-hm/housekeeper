@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { useItemLots } from "@/hooks/useItemLots";
 import { useCreateTag, useItemTagIds, useTags } from "@/hooks/useTags";
+import { toLocalDateKey } from "@/lib/dateUtils";
 import type { Item, ItemFormValues } from "@/types/item";
 
 interface PurchaseDialogProps {
@@ -89,13 +90,18 @@ const PurchaseDialogContent = ({
   // #830: 既存アイテムへ統合される場合、フォームの初期値をそのアイテムの現在値で
   // 埋める。空欄のまま保存すると入力済みの値が消えたように見えるのを防ぐ。
   const initialUnits = resolveInitialUnits(defaultUnits);
+  // 購入日が空だと支出の集計に入らないため、今日を初期値にする（#1562）。
+  const today = toLocalDateKey(new Date());
   const lastStoreName =
     [...(lotsQuery.data ?? [])].reverse().find((lot) => lot.store_name)?.store_name ?? null;
   const defaultValues: Partial<ItemFormValues> = existingItem
     ? {
         name: itemName ?? existingItem.name,
+        barcode: existingItem.barcode ?? "",
         category_id: existingItem.category_id ?? null,
         storage_location_id: existingItem.storage_location_id ?? null,
+        pin_x: existingItem.pin_x ?? null,
+        pin_y: existingItem.pin_y ?? null,
         notes: existingItem.notes ?? "",
         minimum_stock: existingItem.minimum_stock ?? null,
         auto_reorder: existingItem.auto_reorder ?? false,
@@ -113,8 +119,9 @@ const PurchaseDialogContent = ({
         content_unit: existingItem.content_unit,
         image_path: existingItem.image_path ?? "",
         units: initialUnits,
+        purchase_date: today,
       }
-    : { name: itemName ?? "", units: initialUnits };
+    : { name: itemName ?? "", units: initialUnits, purchase_date: today };
 
   return (
     <div

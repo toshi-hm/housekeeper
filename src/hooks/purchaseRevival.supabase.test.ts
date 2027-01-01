@@ -168,14 +168,14 @@ beforeEach(() => {
 });
 
 for (const path of ["registration", "barcode purchase", "linked purchase"] as const) {
-  const purchase = async () => {
-    if (path === "registration") return createItem({ values });
+  const purchase = async (itemValues = values) => {
+    if (path === "registration") return createItem({ values: itemValues });
     tables.shopping_list_items.push({
       id: "shopping-1",
       linked_item_id: path === "linked purchase" ? "old" : null,
       created_item_id: null,
     });
-    return purchaseShoppingItem({ shoppingItemId: "shopping-1", itemValues: values });
+    return purchaseShoppingItem({ shoppingItemId: "shopping-1", itemValues });
   };
   describe(`${path}: history preservation (#1389)`, () => {
     for (const reason of [null, "consumed", "other"] as const) {
@@ -197,6 +197,20 @@ for (const path of ["registration", "barcode purchase", "linked purchase"] as co
           800, 600,
         ]);
         expect(computeStorePriceComparisons(lots, { old: "Milk" })[0]?.stores).toHaveLength(2);
+      });
+    }
+    for (const state of ["active", "archived"] as const) {
+      test(`saves an entered warranty and keeps the old one otherwise: ${state} (#1502)`, async () => {
+        seed(null);
+        Object.assign(tables.items[0], {
+          warranty_until: "2026-12-31",
+          ...(state === "active" ? { deleted_at: null } : {}),
+        });
+        await purchase({ ...values, warranty_until: "" });
+        expect(tables.items[0].warranty_until).toBe("2026-12-31");
+        tables.shopping_list_items = [];
+        await purchase({ ...values, warranty_until: "2028-01-31" });
+        expect(tables.items[0].warranty_until).toBe("2028-01-31");
       });
     }
     test("adds to existing active stock without clearing its lots", async () => {
@@ -295,6 +309,57 @@ describe("barcode variants during purchase (#1414)", () => {
     expect(result.id).toBe("newer");
     expect(tables.items).toHaveLength(2);
     expect(tables.item_lots.at(-1)).toMatchObject({ item_id: "newer", units: 2 });
+  });
+
+  test("saves the pin with the location, and keeps it when the input has none (#1523)", async () => {
+    seed(null);
+    Object.assign(tables.items[0], {
+      deleted_at: null,
+      storage_location_id: "loc-1",
+      pin_x: 0.3,
+      pin_y: 0.4,
+    });
+    const purchase = (itemValues: ItemFormValues) => {
+      tables.shopping_list_items = [
+        { id: "shopping-pin", linked_item_id: "old", created_item_id: null },
+      ];
+      return purchaseShoppingItem({
+        shoppingItemId: "shopping-pin",
+        itemValues,
+        applyMergeFields: true,
+      });
+    };
+
+    await purchase({ ...values, storage_location_id: "loc-1" });
+    expect(tables.items[0]).toMatchObject({ pin_x: 0.3, pin_y: 0.4 });
+
+    await purchase({ ...values, storage_location_id: "loc-2", pin_x: null, pin_y: null });
+    expect(tables.items[0]).toMatchObject({
+      storage_location_id: "loc-2",
+      pin_x: null,
+      pin_y: null,
+    });
+
+    await purchase({ ...values, storage_location_id: "loc-2", pin_x: 0.8, pin_y: 0.9 });
+    expect(tables.items[0]).toMatchObject({ pin_x: 0.8, pin_y: 0.9 });
+  });
+
+  test("revives the most recently updated archived item, as registration does (#1502)", async () => {
+    seed(null);
+    tables.items[0].updated_at = "2026-11-01T00:00:00Z";
+    tables.items.push({ ...tables.items[0], id: "newer", updated_at: "2026-12-01T00:00:00Z" });
+    tables.shopping_list_items.push({
+      id: "shopping-archived",
+      linked_item_id: null,
+      created_item_id: null,
+    });
+
+    const result = await purchaseShoppingItem({
+      shoppingItemId: "shopping-archived",
+      itemValues: values,
+    });
+
+    expect(result.id).toBe("newer");
   });
 
   for (const scanned of barcodes) {

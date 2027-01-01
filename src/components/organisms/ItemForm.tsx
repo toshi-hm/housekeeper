@@ -55,6 +55,11 @@ interface ItemFormProps {
    * ほかの入力には触れない (#1462)。
    */
   lateStoreName?: string | null;
+  /**
+   * 編集中のロットの ID。変わったら数量・日付・価格などロットの項目だけを defaultValues から
+   * 読み直し、名前・メモ・選んだ写真などアイテムの入力は残す。
+   */
+  lotKey?: string;
   onSubmit: (values: ItemFormValues) => void;
   isSubmitting?: boolean;
   submitLabel?: string;
@@ -67,6 +72,8 @@ interface ItemFormProps {
     defaults?: Partial<ItemFormValues>,
     tagIds?: string[],
   ) => void;
+  /** 読み取りや検索ではなく、手入力でバーコードが変わったときに呼ぶ（#1524）。 */
+  onBarcodeEdited?: () => void;
   /** true のとき、DB ヒットした過去商品の設定を値へ引き継ぐ（新規登録フロー専用, #1106） */
   prefillFromBarcode?: boolean;
   /** Called when the name field loses focus with a non-empty value (#735) */
@@ -87,6 +94,8 @@ interface ItemFormProps {
    * defaultValuesに実データが入っているため対象外）。
    */
   draftKey?: string;
+  /** 前の下書きが、復元か破棄を選ばれないまま残っているか。変わるたびに呼ぶ（#1560）。 */
+  onPendingDraftChange?: (isPending: boolean) => void;
   /**
    * #814: バーコード一致 or 商品名一致で過去に登録した同一商品があれば、
    * その直近の保管場所を保管場所セレクトに事前選択する（「再登録」の手間削減）。
@@ -119,17 +128,20 @@ const VALIDATED_FIELD_ORDER = [
 export const ItemForm = ({
   defaultValues,
   lateStoreName,
+  lotKey,
   onSubmit,
   isSubmitting,
   submitLabel,
   onPendingFileChange,
   onPendingImageUrlChange,
   onBarcodeScanned,
+  onBarcodeEdited,
   prefillFromBarcode = false,
   onNameBlur,
   extraFields,
   disableContentAmount = false,
   draftKey,
+  onPendingDraftChange,
   enableLocationSuggestion = false,
   enableSimilarItemSuggestion = false,
   onViewSimilarItem,
@@ -176,6 +188,9 @@ export const ItemForm = ({
     pin_x: defaultValues?.pin_x ?? null,
     pin_y: defaultValues?.pin_y ?? null,
   });
+  const [initialValues] = useState(values);
+  /** 直前のバーコード読み取りで自動入力した値。次の読み取りで、触っていない項目を戻す。 */
+  const barcodePrefillRef = useRef<Partial<ItemFormValues>>({});
   const [storeNameSettled, setStoreNameSettled] = useState(false);
   if (lateStoreName && !storeNameSettled) {
     setStoreNameSettled(true);
@@ -198,6 +213,23 @@ export const ItemForm = ({
   const [expiryDateError, setExpiryDateError] = useState("");
   // 送信を試みた後だけ、送信ボタン直上に不備のある項目の一覧を出す。
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [shownLotKey, setShownLotKey] = useState(lotKey);
+  if (lotKey !== shownLotKey) {
+    setShownLotKey(lotKey);
+    setValues({
+      ...values,
+      units: defaultValues?.units ?? 1,
+      opened_remaining: defaultValues?.opened_remaining ?? null,
+      unit_price: defaultValues?.unit_price ?? null,
+      store_name: defaultValues?.store_name ?? null,
+      purchase_date: defaultValues?.purchase_date ?? "",
+      expiry_date: defaultValues?.expiry_date ?? "",
+    });
+    setUnitsRaw(String(defaultValues?.units ?? 1));
+    setUnitsError("");
+    setUnitPriceError("");
+    setExpiryDateError("");
+  }
   const formRef = useRef<HTMLFormElement>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [barcodeImageUrl, setBarcodeImageUrl] = useState<string | null>(null);
@@ -220,6 +252,11 @@ export const ItemForm = ({
     }, DRAFT_SAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [draftKey, pendingDraft, values, unitsRaw, contentAmountRaw]);
+
+  const hasPendingDraft = pendingDraft !== null;
+  useEffect(() => {
+    onPendingDraftChange?.(hasPendingDraft);
+  }, [hasPendingDraft, onPendingDraftChange]);
 
   const restoreDraft = () => {
     if (!pendingDraft) return;
@@ -303,6 +340,25 @@ export const ItemForm = ({
     }
   };
 
+  // 前の商品から自動で入った値を、別の商品に残さない（#1544）。
+  const resetBarcodePrefill = () => {
+    const prefill = barcodePrefillRef.current;
+    barcodePrefillRef.current = {};
+    const untouched = (previous: ItemFormValues) =>
+      Object.fromEntries(
+        (Object.keys(prefill) as (keyof ItemFormValues)[])
+          .filter((key) => previous[key] === prefill[key])
+          .map((key) => [key, initialValues[key]]),
+      ) as Partial<ItemFormValues>;
+    setValues((previous) => ({ ...previous, ...untouched(previous) }));
+    const amount = prefill.content_amount;
+    if (amount !== undefined) {
+      setContentAmountRaw((raw) =>
+        raw === String(amount) ? String(initialValues.content_amount) : raw,
+      );
+    }
+  };
+
   const handleBarcodeScan = async (barcode: string) => {
     setShowScanner(false);
     set("barcode", barcode);
@@ -314,9 +370,15 @@ export const ItemForm = ({
       const result = await lookup(barcode);
       setLookupResult(result.product);
       setLookupSource(result.source);
-      if (result.product?.name) set("name", result.product.name);
+      if (prefillFromBarcode) resetBarcodePrefill();
+      if (result.product?.name) {
+        set("name", result.product.name);
+        barcodePrefillRef.current = { name: result.product.name };
+      }
       if (prefillFromBarcode && result.itemDefaults) {
-        setValues((previous) => ({ ...previous, ...result.itemDefaults, units: previous.units }));
+        const { units: _units, ...defaults } = result.itemDefaults;
+        barcodePrefillRef.current = { ...barcodePrefillRef.current, ...defaults };
+        setValues((previous) => ({ ...previous, ...defaults }));
         if (result.itemDefaults.content_amount !== undefined) {
           setContentAmountRaw(String(result.itemDefaults.content_amount));
         }
@@ -330,6 +392,7 @@ export const ItemForm = ({
       }
       onBarcodeScanned?.(barcode, result.source, result.itemDefaults, result.tagIds);
     } catch {
+      if (prefillFromBarcode) resetBarcodePrefill();
       setLookupResult(null);
       toast(t("barcodeLookupError"), "error");
       onBarcodeScanned?.(barcode, null);
@@ -531,6 +594,9 @@ export const ItemForm = ({
     onSubmit({
       ...values,
       units: parsedUnits,
+      // 0 個なら開封中の点も無い。残量を残すと DB の制約（item_lots_opened_requires_unit）に
+      // 反して保存できない（#1501）。
+      opened_remaining: parsedUnits === 0 ? null : values.opened_remaining,
       content_amount: parsedContentAmount,
       storage_location_id: effectiveStorageLocationId,
       barcode: values.barcode || undefined,
@@ -606,6 +672,7 @@ export const ItemForm = ({
                 // バーコードを消して商品名だけで入力し直しても、名前ベースのフォール
                 // バックが一生ブロックされたままになる。
                 setBarcodeForSuggestion(null);
+                onBarcodeEdited?.();
               }}
               placeholder={t("barcodePlaceholder")}
               onKeyDown={(e) => {

@@ -16,6 +16,14 @@ Deno.test("recipe-suggest response - reports a missing Rakuten access key", () =
   });
 });
 
+Deno.test("recipe-suggest response - tells a failure apart from no results (#1568)", () => {
+  assert.deepStrictEqual(toRecipeSuggestPayload({ kind: "error" }), {
+    recipes: [],
+    reason: "error",
+  });
+  assert.deepStrictEqual(toRecipeSuggestPayload({ kind: "ok", recipes: [] }), { recipes: [] });
+});
+
 Deno.test("recipe-suggest handler - responds to preflight", async () => {
   const response = await handler(new Request("https://example.test", { method: "OPTIONS" }));
   assert.strictEqual(response.status, 200);

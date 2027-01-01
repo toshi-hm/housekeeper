@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
@@ -80,10 +80,13 @@ const makeWrapper = (toastCalls: ToastCall[], dismissedIds: string[]) => {
 describe("useSwUpdatePrompt (#785)", () => {
   const originalServiceWorker = navigator.serviceWorker;
   let cleanupSW: (() => void) | undefined;
+  let reloadSpy: ReturnType<typeof spyOn> | undefined;
 
   afterEach(() => {
     cleanupSW?.();
     cleanupSW = undefined;
+    reloadSpy?.mockRestore();
+    reloadSpy = undefined;
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
       value: originalServiceWorker,
@@ -141,11 +144,8 @@ describe("useSwUpdatePrompt (#785)", () => {
     renderHook(() => useSwUpdatePrompt(), { wrapper: Wrapper });
     const worker = fireUpdate();
 
-    const reload = mock(() => {});
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...window.location, reload },
-    });
+    const reload = spyOn(window.location, "reload").mockImplementation(() => {});
+    reloadSpy = reload;
 
     toastCalls[0]?.options?.action?.onClick();
     expect(worker.postMessage).toHaveBeenCalledTimes(1);

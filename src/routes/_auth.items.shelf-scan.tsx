@@ -1,6 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Camera } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Spinner } from "@/components/atoms/Spinner";
@@ -13,6 +14,11 @@ import { fetchItems } from "@/hooks/useItems";
 import { useCategories, useStorageLocations } from "@/hooks/useMasterData";
 import { ShelfScanError, shelfScanErrorMessageKey, useShelfScan } from "@/hooks/useShelfScan";
 import { matchShelfScanCandidates, type ShelfScanMatchResult } from "@/lib/shelfScanMatch";
+import {
+  clearShelfScanReview,
+  getShelfScanReview,
+  saveShelfScanReview,
+} from "@/lib/shelfScanReview";
 import { useToast } from "@/lib/toast-context";
 
 type CaptureStep =
@@ -38,7 +44,13 @@ export const ShelfScanCapturePage = () => {
 
   const [categoryId, setCategoryId] = useState("");
   const [storageLocationId, setStorageLocationId] = useState("");
-  const [step, setStep] = useState<CaptureStep>({ kind: "selecting" });
+  const qc = useQueryClient();
+  // 候補を登録しに行って戻ったときは、残りの候補から続ける。
+  const [step, setStep] = useState<CaptureStep>(() => {
+    const matches = getShelfScanReview(qc);
+    return matches ? { kind: "review", matches } : { kind: "selecting" };
+  });
+  useEffect(() => clearShelfScanReview(qc), [qc]);
   // receipt-scanの#923対応と同じく、Edge Functionの待ち時間中にキャンセルできる
   // よう、進行中リクエストをAbortControllerで識別する。
   const activeScanRef = useRef<AbortController | null>(null);
@@ -168,6 +180,7 @@ export const ShelfScanCapturePage = () => {
         <ShelfScanReviewPanel
           possiblyConsumed={step.matches.possiblyConsumed}
           possiblyUnregistered={step.matches.possiblyUnregistered}
+          onLeaveToRegister={(rest) => saveShelfScanReview(qc, rest)}
         />
       )}
     </div>

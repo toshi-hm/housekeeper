@@ -152,3 +152,25 @@ describe("MealSlot #872: 実行済み枠の解除・変更ガード", () => {
     expect(onStartEdit).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("MealSlot #1552: 実行済みの枠の在庫不足", () => {
+  const shortages = [{ item_id: "i1", item_name: "卵", required: 1, available: 0, unit: "個" }];
+  const renderSlot = (executed_at: string | null) =>
+    render(
+      <MealSlot
+        {...baseProps}
+        stockCheck={{ ok: false, shortages }}
+        plan={{ ...basePlan, executed_at }}
+        onUnassign={() => {}}
+      />,
+      { wrapper },
+    );
+
+  it("未実行なら不足を案内し、実行済みなら出さない", () => {
+    const label = i18n.t("mealPlan:addMissingToShoppingList");
+    const pending = renderSlot(null);
+    expect(pending.queryByRole("button", { name: label })).not.toBeNull();
+    pending.unmount();
+    expect(renderSlot("2026-08-12T18:00:00Z").queryByRole("button", { name: label })).toBeNull();
+  });
+});

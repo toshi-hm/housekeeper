@@ -101,18 +101,18 @@ test.describe("献立タブ", () => {
     await loginAsFakeUser(page);
 
     await page.goto(`/menu?date=${DAY}`);
-    await expect(page.getByText("Grilled salmon")).toBeVisible();
+    await expect(page.getByText("Grilled salmon", { exact: true })).toBeVisible();
 
     // 翌日は献立が無い
     await page.getByRole("button", { name: "Next day" }).click();
     await expect(page).toHaveURL(new RegExp(`date=${NEXT_DAY}`));
     await expect(page.getByText("No menu for this day yet.", { exact: false })).toBeVisible();
-    await expect(page.getByText("Grilled salmon")).toHaveCount(0);
+    await expect(page.getByText("Grilled salmon", { exact: true })).toHaveCount(0);
 
     // 前日に戻ると元の献立が出る
     await page.getByRole("button", { name: "Previous day" }).click();
     await expect(page).toHaveURL(new RegExp(`date=${DAY}`));
-    await expect(page.getByText("Grilled salmon")).toBeVisible();
+    await expect(page.getByText("Grilled salmon", { exact: true })).toBeVisible();
   });
 
   test("JSON を取り込むと、取り込んだ日へ移動して表示する", async ({ page }) => {
@@ -147,7 +147,7 @@ test.describe("献立タブ", () => {
 
     await expect(dialog).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`date=${NEXT_DAY}`));
-    await expect(page.getByText("Miso soup")).toBeVisible();
+    await expect(page.getByText("Miso soup", { exact: true })).toBeVisible();
   });
 
   test("「作った」で在庫を減らし、toast の「元に戻す」で戻せる", async ({ page }) => {

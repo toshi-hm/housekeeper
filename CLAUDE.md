@@ -163,8 +163,8 @@ bun fmt && bun run check
   } as const satisfies Record<MyUnion, string>;
   t(labelKey[value]);
   ```
-- **重要**: i18next-parser は `t()` の文字列リテラルしか抽出できず、Key Map / 変数経由のキーは
-  抽出できない。よって `i18next-parser.config.ts` は `keepRemoved: true`（生きたキーを消さない）。
+- **重要**: i18next-cli は文字列リテラルと一部の Key Map を抽出できるが、すべての動的参照を解決できるとは限らない。
+  よって `i18next.config.ts` は `removeUnusedKeys: false`（生きたキーを消さない）。
   動的参照キーや、保存先と実行時 namespace が異なるキーは**手動で管理**する。デッドキーの掃除も手動。
 
 ### TypeScript 記法ルール（lintで強制）

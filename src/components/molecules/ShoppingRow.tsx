@@ -125,7 +125,7 @@ export const ShoppingRow = ({
           aria-invalid={nameError}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !isImeKeyEvent(e)) handleSave();
-            if (e.key === "Escape") handleCancel();
+            if (e.key === "Escape" && !isImeKeyEvent(e)) handleCancel();
           }}
         />
         {nameError && <p className="mt-0.5 text-xs text-destructive">{t("nameRequired")}</p>}

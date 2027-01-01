@@ -32,6 +32,9 @@ export const StorageLocationMap = ({
   onItemClick,
 }: StorageLocationMapProps) => {
   const { t } = useTranslation("settings");
+  // 写真がなければピンを出せないので、位置を指定したアイテムも一覧に出す（#1529）。
+  const listsPinned = !photoUrl && pinnedItems.length > 0;
+  const listedItems = listsPinned ? [...pinnedItems, ...unpinnedItems] : unpinnedItems;
 
   return (
     <div className="space-y-4">
@@ -52,11 +55,13 @@ export const StorageLocationMap = ({
         <p className="text-sm text-muted-foreground">{t("locationMapNoPhoto")}</p>
       )}
 
-      {unpinnedItems.length > 0 && (
+      {listedItems.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">{t("locationMapUnpinnedItems")}</p>
+          {!listsPinned && (
+            <p className="text-xs text-muted-foreground">{t("locationMapUnpinnedItems")}</p>
+          )}
           <ul className="divide-y rounded-lg border">
-            {unpinnedItems.map((item) => (
+            {listedItems.map((item) => (
               <li key={item.id}>
                 <button
                   type="button"

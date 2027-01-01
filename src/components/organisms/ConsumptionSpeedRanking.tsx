@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
 import type { ConsumptionSpeedRankingEntry } from "@/hooks/useStats";
+import { roundForDisplay } from "@/types/item";
 
 type TrendBadgeVariant = "warning" | "secondary" | "outline";
 
@@ -54,7 +55,7 @@ export const ConsumptionSpeedRanking = ({ ranking, limit = 8 }: ConsumptionSpeed
             <tr key={entry.itemId} className="border-b last:border-0">
               <td className="py-2 pr-2">{entry.name}</td>
               <td className="py-2 pr-2 tabular-nums">
-                {entry.dailyRate} {entry.unit}
+                {roundForDisplay(entry.dailyRate)} {entry.unit}
               </td>
               <td className="py-2">
                 <Badge variant={trendVariant[entry.trend]}>{t(trendLabelKey[entry.trend])}</Badge>

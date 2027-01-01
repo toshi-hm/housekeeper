@@ -102,7 +102,7 @@ interface ChatResponse {
 ### 3.3 i18n
 
 - 新名前空間 `chat`（`src/locales/{ja,en}/chat.json`）を追加し `src/lib/i18n.ts` に登録。
-- すべての文言は `t()` の文字列リテラルで参照（i18next-parser で抽出可能に保つ）。
+- すべての文言は `t()` の文字列リテラルで参照（i18next-cli で抽出可能に保つ）。
 
 ## 4. セキュリティ
 

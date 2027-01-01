@@ -45,6 +45,38 @@ describe("parseConsumeSpeech", () => {
     });
   });
 
+  it("略号の大文字・小文字を区別しない", () => {
+    expect(parseConsumeSpeech("牛乳を200ml使った", ["mL", "L"])).toEqual({
+      amount: 200,
+      unit: "mL",
+    });
+    expect(parseConsumeSpeech("200 ML使った", ["mL", "L"])).toEqual({ amount: 200, unit: "mL" });
+    expect(parseConsumeSpeech("1.5Lつかった", ["mL", "L"])).toEqual({ amount: 1.5, unit: "L" });
+  });
+
+  it("英語の単位を認識し、単語の一部の g や l には一致しない", () => {
+    expect(parseConsumeSpeech("used 1 kilogram", ["g", "kg"])).toEqual({ amount: 1, unit: "kg" });
+    expect(parseConsumeSpeech("used 200 milliliters", ["mL", "L"])).toEqual({
+      amount: 200,
+      unit: "mL",
+    });
+    expect(parseConsumeSpeech("used 3 eggs", ["g", "kg"])).toEqual({ amount: 3, unit: null });
+  });
+
+  it("桁区切りのカンマを数値の一部として読む", () => {
+    expect(parseConsumeSpeech("1,000ミリリットル使った", ["mL", "L"])).toEqual({
+      amount: 1000,
+      unit: "mL",
+    });
+    expect(parseConsumeSpeech("12,500グラム", ["g"])).toEqual({ amount: 12500, unit: "g" });
+  });
+
+  it("百・千の漢数字を解釈する", () => {
+    expect(parseConsumeSpeech("二百グラム", ["g"])).toEqual({ amount: 200, unit: "g" });
+    expect(parseConsumeSpeech("千五百ミリ", ["mL"])).toEqual({ amount: 1500, unit: "mL" });
+    expect(parseConsumeSpeech("三百二十五グラム", ["g"])).toEqual({ amount: 325, unit: "g" });
+  });
+
   it("数量・単位のどちらも見つからない場合はnullを返す", () => {
     expect(parseConsumeSpeech("よくわからない発話", ["個", "mL"])).toEqual({
       amount: null,

@@ -1,6 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Spinner } from "@/components/atoms/Spinner";
@@ -19,6 +19,7 @@ import { FloorPlanConflictError, OfflineError } from "@/lib/requireOnline";
 import { useToast } from "@/lib/toast-context";
 import {
   createEmptyFloorPlanDocument,
+  type FloorPlan,
   type FloorPlanStorageLocationMarker,
 } from "@/types/floorPlan";
 
@@ -41,6 +42,26 @@ export const FloorPlanEditorPage = () => {
   const saveFloorPlan = useUpsertFloorPlan();
   const saveStorageLocationMarker = useUpsertFloorPlanStorageLocationMarker();
   const deleteStorageLocationMarker = useDeleteFloorPlanStorageLocationMarker();
+  // 描いている間は、ほかの端末で保存されても編集を始めた版のままにする。保存すると版の違いで
+  // 競合になり、読み直すかを選べる（#1553）。描く前なら新しい版に差し替えてよい。
+  const [editingPlan, setEditingPlan] = useState<FloorPlan | null | undefined>(undefined);
+  const [isDirty, setIsDirty] = useState(false);
+  // 保存に成功して画面を離れるときは確認しない。
+  const isSavedRef = useRef(false);
+  const leaveBlocker = useBlocker({
+    shouldBlockFn: () => isDirty && !isSavedRef.current,
+    enableBeforeUnload: () => isDirty && !isSavedRef.current,
+    withResolver: true,
+  });
+  const latestPlan = floorPlan ?? null;
+  if (
+    !floorPlanLoading &&
+    (editingPlan === undefined ||
+      (!isDirty &&
+        (latestPlan?.id !== editingPlan?.id || latestPlan?.revision !== editingPlan?.revision)))
+  ) {
+    setEditingPlan(latestPlan);
+  }
   const location = locations.find((item) => item.id === locationId);
 
   if (locationsLoading || floorPlanLoading || markersLoading) {
@@ -72,12 +93,26 @@ export const FloorPlanEditorPage = () => {
         }}
         onCancel={() => setMarkerToDelete(null)}
       />
+      <ConfirmDialog
+        open={leaveBlocker.status === "blocked"}
+        title={t("mapDiscardTitle")}
+        message={t("mapDiscardMessage")}
+        confirmLabel={t("mapDiscardConfirm")}
+        onConfirm={() => leaveBlocker.proceed?.()}
+        onCancel={() => leaveBlocker.reset?.()}
+      />
       <div className="flex items-center gap-4">
         <Button
           variant="ghost"
           size="icon"
-          aria-label={t("goHome")}
-          onClick={() => void navigate({ to: "/locations/$locationId", params: { locationId } })}
+          aria-label={t("back")}
+          onClick={() =>
+            void navigate({
+              to: "/locations/$locationId",
+              params: { locationId },
+              search: { view: "2d" },
+            })
+          }
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
@@ -87,9 +122,10 @@ export const FloorPlanEditorPage = () => {
         </div>
       </div>
       <FloorPlanEditor
-        key={`${floorPlan?.id ?? "new"}:${floorPlan?.revision ?? 0}`}
-        initialDocument={floorPlan?.document ?? createEmptyFloorPlanDocument()}
+        key={`${editingPlan?.id ?? "new"}:${editingPlan?.revision ?? 0}`}
+        initialDocument={editingPlan?.document ?? createEmptyFloorPlanDocument()}
         isSaving={saveFloorPlan.isPending}
+        onDirtyChange={setIsDirty}
         storageLocationMarkers={storageLocationMarkers}
         storageLocations={locations}
         selectedStorageLocationId={selectedStorageLocationId}
@@ -110,15 +146,20 @@ export const FloorPlanEditorPage = () => {
         onSave={(document) => {
           saveFloorPlan.mutate(
             {
-              id: floorPlan?.id,
-              name: floorPlan?.name ?? t("mapSharedFloorPlanName"),
+              id: editingPlan?.id,
+              name: editingPlan?.name ?? t("mapSharedFloorPlanName"),
               document,
-              revision: floorPlan?.revision,
+              revision: editingPlan?.revision,
             },
             {
               onSuccess: () => {
+                isSavedRef.current = true;
                 toast(t("saveSuccess"), "success");
-                void navigate({ to: "/locations/$locationId", params: { locationId } });
+                void navigate({
+                  to: "/locations/$locationId",
+                  params: { locationId },
+                  search: { view: "2d" },
+                });
               },
               onError: (error) => {
                 if (error instanceof FloorPlanConflictError) {
@@ -126,7 +167,9 @@ export const FloorPlanEditorPage = () => {
                     action: {
                       label: t("mapReloadFloorPlan"),
                       onClick: () => {
-                        void refetchFloorPlan();
+                        void refetchFloorPlan().then(({ data, isSuccess }) => {
+                          if (isSuccess) setEditingPlan(data ?? null);
+                        });
                       },
                     },
                   });

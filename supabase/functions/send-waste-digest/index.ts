@@ -8,8 +8,13 @@ import {
   computeNextWasteStreak,
   shouldEvaluateWasteWeek,
   type WasteStreakState,
+  skippedWasteWeeks,
 } from "./streak.ts";
-import { computeWeeklyWasteDigest, targetWeekStartDateString } from "./weeklyDigest.ts";
+import {
+  computeWeeklyWasteDigest,
+  countWasteInWeek,
+  targetWeekStartDateString,
+} from "./weeklyDigest.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -187,9 +192,8 @@ export const handler = async (req: Request): Promise<Response> => {
 
       // #1396: 週の境界は利用者のタイムゾーンの「月曜 0 時」。UTC の 0 時で区切ると、
       // 送信直後〜UTC の月曜 0 時の廃棄がどの週にも数えられなかった。
-      const digest = computeWeeklyWasteDigest(wasteItems, weekReference, (localMidnight) =>
-        localMidnightToInstant(timezone, localMidnight),
-      );
+      const toInstant = (localMidnight: Date) => localMidnightToInstant(timezone, localMidnight);
+      const digest = computeWeeklyWasteDigest(wasteItems, weekReference, toInstant);
 
       // ストリーク評価は対象週ごとに1回だけ・週次バッチ実行時のみ更新し、
       // クライアント側では再計算しない(spec「やらないこと」、複数デバイスでの
@@ -197,7 +201,15 @@ export const handler = async (req: Request): Promise<Response> => {
       // 実際の廃棄行動の記録は継続する)。
       let nextStreak = prevStreak;
       if (!alreadyEvaluatedThisWeek) {
-        nextStreak = computeNextWasteStreak(prevStreak, digest.currentWeekCount);
+        // #1563: 評価されなかった週も廃棄の記録から数え直す。飛ばして加算すると、
+        // その間に廃棄があっても「連続」が続いてしまう。
+        const skippedWeekCounts = skippedWasteWeeks(lastEvaluatedWeek, targetWeekStart).map(
+          (week) => countWasteInWeek(wasteItems, week, toInstant),
+        );
+        nextStreak = [...skippedWeekCounts, digest.currentWeekCount].reduce(
+          computeNextWasteStreak,
+          prevStreak,
+        );
         const { error: streakError } = await supabase.from("waste_streaks").upsert({
           user_id: pref.user_id,
           current_streak_weeks: nextStreak.current_streak_weeks,

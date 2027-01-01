@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { computeNextWasteStreak, shouldEvaluateWasteWeek } from "./streak.ts";
+import { computeNextWasteStreak, shouldEvaluateWasteWeek, skippedWasteWeeks } from "./streak.ts";
 
 Deno.test("computeNextWasteStreak - increments current streak on a zero-waste week", () => {
   const next = computeNextWasteStreak({ current_streak_weeks: 2, longest_streak_weeks: 5 }, 0);
@@ -43,3 +43,17 @@ Deno.test(
     assert.strictEqual(shouldEvaluateWasteWeek("2026-08-31", "2026-09-07"), true);
   },
 );
+
+Deno.test("skippedWasteWeeks (#1563) - 前回の翌週から対象週の前週までを返す", () => {
+  assert.deepStrictEqual(skippedWasteWeeks("2026-08-31", "2026-09-28"), [
+    "2026-09-07",
+    "2026-09-14",
+    "2026-09-21",
+  ]);
+});
+
+Deno.test("skippedWasteWeeks (#1563) - 連続した週・初回・評価済みの週では空", () => {
+  assert.deepStrictEqual(skippedWasteWeeks("2026-08-31", "2026-09-07"), []);
+  assert.deepStrictEqual(skippedWasteWeeks(null, "2026-09-07"), []);
+  assert.deepStrictEqual(skippedWasteWeeks("2026-09-07", "2026-09-07"), []);
+});

@@ -134,6 +134,19 @@ describe("DailyMenuView", () => {
     expect(getByText("親子丼")).toBeDefined();
   });
 
+  it("調理済みのカードも表示ラベルと操作をアクセシブルネームに含める", () => {
+    const { getByRole } = renderView();
+    const visibleName = `親子丼 ${i18n.t("menu:cooked")} Muse`;
+    const expandName = `${visibleName} ${i18n.t("menu:expand", { name: "親子丼" })}`;
+    const collapseName = `${visibleName} ${i18n.t("menu:collapse", { name: "親子丼" })}`;
+    const toggle = getByRole("button", { name: expandName });
+    expect(toggle.hasAttribute("aria-label")).toBe(false);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(getByRole("button", { name: collapseName })).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("その日に不足食材の候補があれば、まとめて買い物リストへ追加するボタンを出す (#1347)", async () => {
     // 鮭の在庫を 1 切れにして不足させる（鮭の塩焼きは 2 切れ使う）
     itemsState = menuFixtureItems.map((item) =>
@@ -206,7 +219,13 @@ describe("DailyMenuView", () => {
 
   it("入力欄から始まった横ドラッグ（テキスト選択）では切り替えない", () => {
     const { getByRole, onDateChange } = renderView();
-    fireEvent.click(getByRole("button", { name: i18n.t("menu:expand", { name: "鮭の塩焼き" }) }));
+    fireEvent.click(
+      getByRole("button", {
+        name: (name) =>
+          name.startsWith("鮭の塩焼き") &&
+          name.includes(i18n.t("menu:expand", { name: "鮭の塩焼き" })),
+      }),
+    );
     fireEvent.click(getByRole("button", { name: i18n.t("menu:editQuantity", { name: "鮭" }) }));
     swipe(getByRole("textbox", { name: i18n.t("menu:quantity") }), -120, 0);
     expect(onDateChange).not.toHaveBeenCalled();
@@ -214,7 +233,13 @@ describe("DailyMenuView", () => {
 
   it("確認ダイアログの背景（オーバーレイ）で横に払っても切り替えない (#1367)", () => {
     const { getByRole, onDateChange } = renderView();
-    fireEvent.click(getByRole("button", { name: i18n.t("menu:expand", { name: "鮭の塩焼き" }) }));
+    fireEvent.click(
+      getByRole("button", {
+        name: (name) =>
+          name.startsWith("鮭の塩焼き") &&
+          name.includes(i18n.t("menu:expand", { name: "鮭の塩焼き" })),
+      }),
+    );
     fireEvent.click(getByRole("button", { name: i18n.t("menu:delete") }));
     const dialog = getByRole("alertdialog");
     // 背景は role を持たない兄弟要素（ダイアログ本体の外）

@@ -164,7 +164,7 @@ export const LoginPage = ({ returnTo }: { returnTo?: string }) => {
         answerHash,
       });
     } catch (sqError) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
       throw new Error(
         sqError instanceof OfflineError ? t("common:offlineError") : t("accountSetupFailed"),
         { cause: sqError },
@@ -194,7 +194,7 @@ export const LoginPage = ({ returnTo }: { returnTo?: string }) => {
   };
 
   const handleMfaCancel = async () => {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     setMfaFactorId(null);
     setMfaCode("");
     setPassword("");

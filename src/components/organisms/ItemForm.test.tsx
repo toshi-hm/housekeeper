@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 
+import * as BarcodeScannerModule from "@/components/organisms/BarcodeScanner";
+import * as useBarcodeLookupModule from "@/hooks/useBarcodeLookup";
 import * as useCustomUnitsModule from "@/hooks/useCustomUnits";
 import * as useItemLotsModule from "@/hooks/useItemLots";
 import * as useItemsModule from "@/hooks/useItems";
@@ -13,6 +15,7 @@ import * as useSuggestedLocationModule from "@/hooks/useSuggestedLocation";
 import i18n from "@/lib/i18n";
 import { loadItemFormDraft, saveItemFormDraft } from "@/lib/itemFormDraft";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
+import type { BarcodeLookupResult } from "@/types/barcode";
 import type { ItemFormValues } from "@/types/item";
 
 // NewItemPage.test.tsx uses module mocks for ItemForm. Restore them before this
@@ -117,6 +120,25 @@ describe("ItemForm — aria-describedby / aria-invalid (#621)", () => {
     fireEvent.submit(container.querySelector("form")!);
     expect(queryByRole("alert")).toBeNull();
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("ロットを切り替えると、ロットの項目だけを読み直し、名前などの入力は残す", async () => {
+    const form = (lotKey: string, units: number) => (
+      <ItemForm
+        lotKey={lotKey}
+        defaultValues={{ name: "牛乳", units, expiry_date: `2027-01-0${units}` }}
+        onSubmit={() => {}}
+      />
+    );
+    const { container, rerender } = render(form("lot-1", 1), { wrapper });
+    const value = (id: string) => container.querySelector<HTMLInputElement>(`#${id}`)?.value;
+    await userEvent.type(container.querySelector("#name")!, "（低脂肪）");
+
+    rerender(form("lot-2", 5));
+
+    expect(value("name")).toBe("牛乳（低脂肪）");
+    expect(value("units")).toBe("5");
+    expect(value("expiry_date")).toBe("2027-01-05");
   });
 
   it("自動補充 OFF なら、非表示の補充欄の不正値で送信を止めず、値は null にして渡す", () => {
@@ -229,6 +251,23 @@ describe("ItemForm — aria-describedby / aria-invalid (#621)", () => {
     fireEvent.keyDown(barcodeInput, { key: "Enter" });
 
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("バーコードを手で変えると onBarcodeEdited を呼ぶ (#1524)", async () => {
+    let edited = 0;
+    const { container } = render(
+      <ItemForm
+        onSubmit={() => {}}
+        defaultValues={{ barcode: "4901234567890" }}
+        onBarcodeEdited={() => {
+          edited += 1;
+        }}
+      />,
+      { wrapper },
+    );
+    expect(edited).toBe(0);
+    await userEvent.type(container.querySelector("#barcode")!, "1");
+    expect(edited).toBe(1);
   });
 });
 
@@ -526,6 +565,33 @@ describe("ItemForm — 下書き保存/復元 (#672)", () => {
     });
     const { container } = render(<ItemForm onSubmit={() => {}} />, { wrapper });
     expect(container.textContent).not.toContain(i18n.t("items:draftRestorePrompt"));
+  });
+
+  it("前の下書きの復元・破棄が未選択かどうかを親に知らせる (#1560)", () => {
+    saveItemFormDraft("new-item", {
+      values: { name: "前の下書き", units: 1, content_amount: 1, content_unit: "個" },
+      unitsRaw: "1",
+      contentAmountRaw: "1",
+    });
+    const states: boolean[] = [];
+    const onPendingDraftChange = (isPending: boolean) => {
+      states.push(isPending);
+    };
+    const { container } = render(
+      <ItemForm
+        onSubmit={() => {}}
+        draftKey="new-item"
+        onPendingDraftChange={onPendingDraftChange}
+      />,
+      { wrapper },
+    );
+    expect(states.at(-1)).toBe(true);
+
+    const discard = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes(i18n.t("items:draftDiscard")),
+    );
+    fireEvent.click(discard!);
+    expect(states.at(-1)).toBe(false);
   });
 
   it("draftKey指定時、入力後しばらくするとlocalStorageに下書き保存される", async () => {
@@ -1150,6 +1216,26 @@ describe("ItemForm — アイテム種別（食料品 / 日用品）", () => {
     expect(onSubmit.mock.calls[1]?.[0]).toMatchObject({ warranty_until: undefined });
   });
 
+  it("個数を 0 にしたら、開封中の残量を空にして送る (#1501)", async () => {
+    const onSubmit = mock((_: ItemFormValues) => {});
+    const { container } = render(
+      <ItemForm
+        onSubmit={onSubmit}
+        defaultValues={{ name: "牛乳", units: 1, content_amount: 1000, opened_remaining: 300 }}
+      />,
+      { wrapper },
+    );
+    const form = container.querySelector("form")!;
+    fireEvent.submit(form);
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ units: 1, opened_remaining: 300 });
+
+    const units = container.querySelector("#units")!;
+    await userEvent.clear(units);
+    await userEvent.type(units, "0");
+    fireEvent.submit(form);
+    expect(onSubmit.mock.calls[1]?.[0]).toMatchObject({ units: 0, opened_remaining: null });
+  });
+
   it("既存アイテム編集時は defaultValues.item_type が反映される", () => {
     const { getByRole } = render(
       <ItemForm
@@ -1185,4 +1271,74 @@ const emptyValues = () => ({
   reorder_threshold: null,
   pin_x: null,
   pin_y: null,
+});
+
+describe("ItemForm — 続けてバーコードを読み取る (#1544)", () => {
+  const milk: BarcodeLookupResult = {
+    product: { name: "牛乳" },
+    source: "db",
+    itemDefaults: { content_amount: 1000, content_unit: "mL", notes: "低脂肪", unit_price: 200 },
+  };
+  let lookupSpy: ReturnType<typeof spyOn>;
+  let scannerSpy: ReturnType<typeof spyOn>;
+  let code = "";
+  let results: Record<string, BarcodeLookupResult> = {};
+
+  beforeEach(() => {
+    lookupSpy = spyOn(useBarcodeLookupModule, "useBarcodeLookup").mockImplementation(() => ({
+      lookup: async (barcode: string) => results[barcode] ?? { product: null, source: null },
+      isLoading: false,
+      error: null,
+    }));
+    scannerSpy = spyOn(BarcodeScannerModule, "BarcodeScanner").mockImplementation((({
+      onScan,
+    }: {
+      onScan: (barcode: string) => void;
+    }) => (
+      <button type="button" data-testid="scan" onClick={() => onScan(code)}>
+        scan
+      </button>
+    )) as unknown as typeof BarcodeScannerModule.BarcodeScanner);
+  });
+  afterEach(() => {
+    lookupSpy.mockRestore();
+    scannerSpy.mockRestore();
+  });
+
+  const scan = async (view: ReturnType<typeof render>, barcode: string) => {
+    code = barcode;
+    fireEvent.click(view.getByRole("button", { name: i18n.t("items:scanBarcode") }));
+    fireEvent.click(await view.findByTestId("scan"));
+    await waitFor(() =>
+      expect((view.container.querySelector("#barcode") as HTMLInputElement).value).toBe(barcode),
+    );
+    await act(async () => {});
+  };
+  const field = (view: ReturnType<typeof render>, id: string) =>
+    (view.container.querySelector(`#${id}`) as HTMLInputElement).value;
+
+  it("前の商品から自動で入った値を消す", async () => {
+    results = { A: milk, B: { product: { name: "電池" }, source: "api" } };
+    const view = render(<ItemForm onSubmit={() => {}} prefillFromBarcode />, { wrapper });
+    await scan(view, "A");
+    expect(field(view, "notes")).toBe("低脂肪");
+    await scan(view, "B");
+    expect(field(view, "name")).toBe("電池");
+    expect(field(view, "notes")).toBe("");
+    expect(field(view, "unit_price")).toBe("");
+    expect(field(view, "content_amount")).toBe("1");
+  });
+
+  it("見つからない商品では品名も消し、自分で入力した値は残す", async () => {
+    results = { A: milk };
+    const view = render(<ItemForm onSubmit={() => {}} prefillFromBarcode />, { wrapper });
+    await scan(view, "A");
+    const price = view.container.querySelector("#unit_price") as HTMLInputElement;
+    await userEvent.clear(price);
+    await userEvent.type(price, "300");
+    await scan(view, "C");
+    expect(field(view, "name")).toBe("");
+    expect(field(view, "notes")).toBe("");
+    expect(field(view, "unit_price")).toBe("300");
+  });
 });

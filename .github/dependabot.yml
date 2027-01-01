@@ -1,6 +1,7 @@
 version: 2
 updates:
-  - package-ecosystem: "npm"
+  # bun.lock は "npm" では更新できず、ジョブ全体が失敗する。
+  - package-ecosystem: "bun"
     directory: "/"
     schedule:
       interval: "weekly"

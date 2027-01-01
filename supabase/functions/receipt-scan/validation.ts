@@ -47,7 +47,8 @@ export const isValidReceiptScanResult = (
  */
 export const normalizeLineItem = (item: ReceiptLineItem): ReceiptLineItem => ({
   name: item.name.trim(),
-  quantity: Number.isFinite(item.quantity) && item.quantity > 0 ? Math.round(item.quantity) : 1,
+  // 量り売りの重量（0.312 など）は四捨五入で0になり、登録時に黙って除外されるため1を下限とする。
+  quantity: Number.isFinite(item.quantity) ? Math.max(1, Math.round(item.quantity)) : 1,
   unitPrice: item.unitPrice !== null && item.unitPrice >= 0 ? Math.round(item.unitPrice) : null,
   confidence: item.confidence,
 });

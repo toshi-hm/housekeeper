@@ -5,6 +5,8 @@ import {
   dequeueOfflineAction,
   enqueueOfflineAction,
   hasQueuedDuplicate,
+  latestOfflineActionQueue,
+  OFFLINE_ACTION_QUEUE_CHANGED_EVENT,
   type OfflineQueuedAction,
   readOfflineActionQueue,
 } from "@/lib/offlineActionQueue";
@@ -47,7 +49,11 @@ export interface UseOfflineActionQueueOptions<TPurchaseResult, TAddAlertResult> 
    * （`_auth.shopping.tsx`）はここで `takePendingPurchaseImage` を使って画像を取り出し、
    * アップロードする。失敗しても購入確定自体のリプレイ成功は取り消さない。
    */
-  afterPurchaseReplayed?: (result: TPurchaseResult, actionId: string) => Promise<void> | void;
+  afterPurchaseReplayed?: (
+    result: TPurchaseResult,
+    actionId: string,
+    input: PurchaseInput,
+  ) => Promise<void> | void;
 }
 
 export interface UseOfflineActionQueueResult<TPurchaseResult, TAddAlertResult> {
@@ -137,15 +143,23 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
       setHouseholdMismatch(false);
       void clearAllPendingPurchaseImages();
     };
+    // 同じタブの、すでに離れた画面が積んだ・取り除いた分も反映する（#1542）。
+    const handleQueueChanged = (event: Event) => {
+      const next = (event as CustomEvent<OfflineQueuedAction[]>).detail;
+      queueRef.current = next;
+      setQueue(next);
+    };
     const handleStorage = (event: StorageEvent) => {
       if (event.key === "shopping.offlineActionQueue" && event.newValue === null) {
         handleQueueCleared();
       }
     };
     window.addEventListener("housekeeper:offline-action-queue-cleared", handleQueueCleared);
+    window.addEventListener(OFFLINE_ACTION_QUEUE_CHANGED_EVENT, handleQueueChanged);
     window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("housekeeper:offline-action-queue-cleared", handleQueueCleared);
+      window.removeEventListener(OFFLINE_ACTION_QUEUE_CHANGED_EVENT, handleQueueChanged);
       window.removeEventListener("storage", handleStorage);
     };
   }, []);
@@ -159,13 +173,19 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
       householdId: string,
       id?: string,
     ) => {
-      setQueue((prev) => enqueueOfflineAction(prev, action, householdId, id));
+      // state の更新関数の中で保存すると、応答を待つ間に画面を離れたとき実行されない（#1542）。
+      queueRef.current = enqueueOfflineAction(
+        latestOfflineActionQueue(queueRef.current),
+        action,
+        householdId,
+        id,
+      );
     },
     [],
   );
 
   const dequeue = useCallback((id: string) => {
-    setQueue((prev) => dequeueOfflineAction(prev, id));
+    queueRef.current = dequeueOfflineAction(latestOfflineActionQueue(queueRef.current), id);
   }, []);
 
   // #1020: 手動破棄・恒久的エラー・楽観的排他の競合など、リプレイされずに諦める
@@ -207,7 +227,7 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
             // #1020: 画像アップロード等の後処理失敗は、購入確定自体のリプレイ成功を
             // 取り消さない（キューへ戻さない）。エラー通知は呼び出し元に委ねる。
             try {
-              await optionsRef.current.afterPurchaseReplayed?.(result, action.id);
+              await optionsRef.current.afterPurchaseReplayed?.(result, action.id, action.payload);
             } catch {
               // 後処理側で握り潰されなかった想定外の失敗も、ここで無視して継続する。
             }
@@ -321,7 +341,13 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
         const householdId = optionsRef.current.householdId;
         if (!householdId) return false;
         // #1379: 同じ行の購入確定がすでに送信待ちなら積み直さない（二重購入を防ぐ）。
-        if (hasQueuedDuplicate(queueRef.current, { kind: "purchase", payload: input })) return true;
+        if (
+          hasQueuedDuplicate(latestOfflineActionQueue(queueRef.current), {
+            kind: "purchase",
+            payload: input,
+          })
+        )
+          return true;
         const id = crypto.randomUUID();
         if (pendingImageFile) await storePendingPurchaseImage(id, pendingImageFile);
         enqueue({ kind: "purchase", payload: input }, householdId, id);
@@ -350,7 +376,13 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
   // upsertShoppingItem が数量を足し込むため、重複を積むと数量が増えてしまう。
   const enqueueAddAlert = useCallback(
     (input: UpsertShoppingItemInput, householdId: string) => {
-      if (hasQueuedDuplicate(queueRef.current, { kind: "add-alert", payload: input })) return;
+      if (
+        hasQueuedDuplicate(latestOfflineActionQueue(queueRef.current), {
+          kind: "add-alert",
+          payload: input,
+        })
+      )
+        return;
       enqueue({ kind: "add-alert", payload: input }, householdId);
     },
     [enqueue],

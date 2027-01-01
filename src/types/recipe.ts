@@ -38,10 +38,15 @@ export type RecipeStockItem = Pick<
 
 export interface RecipeShortage {
   item_id: string;
+  /** 削除済みのアイテムは空文字。表示では `is_deleted` を見て言い換える。 */
   item_name: string;
+  /** アイテムが削除されていて、品名も単位も分からない（#1549）。 */
+  is_deleted?: boolean;
   required: number;
   available: number;
   unit: string;
+  /** 1個あたりの内容量。不足量を買う個数に換算する。 */
+  content_amount?: number;
 }
 
 export interface RecipeStockCheckResult {
@@ -109,10 +114,11 @@ export const checkRecipeStock = (
     if (available < required) {
       shortages.push({
         item_id: itemId,
-        item_name: item?.name ?? itemId,
+        item_name: item?.name ?? "",
         required,
         available,
         unit: item?.content_unit ?? "",
+        ...(item ? { content_amount: item.content_amount } : { is_deleted: true }),
       });
     }
   }

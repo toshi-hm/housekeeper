@@ -125,4 +125,28 @@ describe("RecipeForm", () => {
     fireEvent.click(getByText(i18n.t("common:save")));
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it("marks a deleted item instead of showing the first one, and blocks saving until reselected", () => {
+    const onSubmit = mock(() => {});
+    const { getByRole, getByText } = render(
+      <RecipeForm
+        availableItems={availableItems}
+        defaultValues={{ name: "朝食", items: [{ item_id: "deleted", amount: 2 }] }}
+        onSubmit={onSubmit}
+        onCancel={() => {}}
+      />,
+      { wrapper },
+    );
+    const select = getByRole("combobox") as HTMLSelectElement;
+    expect(select.selectedOptions[0]?.textContent).toBe(i18n.t("recipes:recipeItemDeleted"));
+    fireEvent.click(getByText(i18n.t("common:save")));
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(select, { target: { value: "item-1" } });
+    fireEvent.click(getByText(i18n.t("common:save")));
+    expect(onSubmit).toHaveBeenCalledWith({
+      name: "朝食",
+      items: [{ item_id: "item-1", amount: 2 }],
+    });
+  });
 });

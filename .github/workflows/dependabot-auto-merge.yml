@@ -8,8 +8,12 @@ name: Dependabot Auto-merge
 # otherwise `gh pr merge --auto` will queue the merge but it won't actually
 # land until those are set up. See PR description for the manual setup step.
 
+# Uses `pull_request`: GitHub blocks `pull_request_target` by default in public
+# repositories (every run ended in startup_failure). The `permissions` below
+# still apply, since Dependabot branches live in this repository.
+
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions:
@@ -20,7 +24,7 @@ jobs:
   auto-merge:
     name: Enable auto-merge for patch/minor Dependabot PRs
     runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]'
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
       - name: Fetch Dependabot metadata
         id: meta

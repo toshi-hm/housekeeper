@@ -1,5 +1,6 @@
 import { isJsonObject } from "../_shared/json.ts";
 import { checkChatRateLimit } from "../_shared/rate-limit.ts";
+import { todayInJapan } from "../_shared/today.ts";
 import { queryGeminiChat } from "./gemini.ts";
 import { fetchAllItems, fetchRecentlyConsumedItems, getUserScopedClient } from "./inventory.ts";
 import type {
@@ -113,7 +114,14 @@ export const handler = async (req: Request): Promise<Response> => {
     return json({ error: "Failed to load inventory" }, 500);
   }
 
-  const result = await queryGeminiChat(message, history, items, recentlyConsumed, language);
+  const result = await queryGeminiChat(
+    message,
+    history,
+    items,
+    recentlyConsumed,
+    todayInJapan(),
+    language,
+  );
   if (result.kind === "timeout") {
     return json({ error: "timeout" }, 504);
   }

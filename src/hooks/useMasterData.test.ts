@@ -25,6 +25,7 @@ const makeBuilder = (table: string, response: SupabaseResponse) => {
   Object.assign(builder, {
     select: chainMethod("select"),
     eq: chainMethod("eq"),
+    limit: chainMethod("limit"),
     order: chainMethod("order"),
     not: chainMethod("not"),
     is: chainMethod("is"),
@@ -118,6 +119,22 @@ describe("createCategory", () => {
     ];
     const result = await createCategory("冷蔵庫");
     expect(result).toEqual({ id: "cat-1", name: "冷蔵庫", color: null });
+  });
+});
+
+describe("createCategory の並び順 (#1566)", () => {
+  test.each([
+    { name: "並べ替え済みなら末尾", rows: [{ sort_order: 4 }], expected: 5 },
+    { name: "並べ替えていなければ 0 のまま", rows: [{ sort_order: 0 }], expected: 0 },
+    { name: "最初のカテゴリは 0", rows: [], expected: 0 },
+  ])("$name", async ({ rows, expected }) => {
+    responseQueues.categories = [
+      { data: { id: "cat-9", name: "新規" }, error: null },
+      { data: rows, error: null },
+    ];
+    await createCategory("新規");
+    const insert = callLog.find((c) => c.table === "categories" && c.method === "insert");
+    expect(insert?.args[0]).toMatchObject({ sort_order: expected });
   });
 });
 

@@ -73,6 +73,22 @@ const getItemKeywords = (itemNames: string[]): string[] => {
   return [...new Set(expandedKeywords.filter((keyword) => keyword.length > 0))];
 };
 
+/**
+ * The ranking API takes the full path of a category ("10-275-516"), while CategoryList gives
+ * medium and small categories only their own last number. Their page URL holds the full path.
+ */
+const getRankingCategoryId = (category: Record<string, unknown>): string | null => {
+  const url = category.categoryUrl;
+  const fromUrl =
+    typeof url === "string" ? /\/category\/(\d+(?:-\d+){0,2})(?:\/|$)/u.exec(url)?.[1] : undefined;
+  if (fromUrl) return fromUrl;
+  // Without a URL, a child's own number is no usable ID.
+  if (category.parentCategoryId !== undefined) return null;
+  const rawId = category.categoryId;
+  const id = typeof rawId === "number" ? String(rawId) : rawId;
+  return typeof id === "string" && /^\d+(?:-\d+){0,2}$/u.test(id) ? id : null;
+};
+
 const getCategories = (json: unknown): RakutenRecipeCategory[] => {
   if (!isRecord(json) || !isRecord(json.result)) return [];
 
@@ -84,15 +100,9 @@ const getCategories = (json: unknown): RakutenRecipeCategory[] => {
     }
     if (!isRecord(value)) return;
 
-    const rawId = value.categoryId;
     const rawName = value.categoryName;
-    const categoryId = typeof rawId === "number" ? String(rawId) : rawId;
-    if (
-      typeof categoryId === "string" &&
-      /^\d+(?:-\d+){0,2}$/u.test(categoryId) &&
-      typeof rawName === "string" &&
-      rawName.trim().length > 0
-    ) {
+    const categoryId = getRankingCategoryId(value);
+    if (categoryId !== null && typeof rawName === "string" && rawName.trim().length > 0) {
       categories.set(categoryId, { categoryId, categoryName: rawName.trim() });
     }
 

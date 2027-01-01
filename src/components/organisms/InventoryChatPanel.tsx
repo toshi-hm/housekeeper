@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ChatRateLimitError, useInventoryChat } from "@/hooks/useInventoryChat";
 import { type ChatErrorKind, classifyChatError } from "@/lib/chatErrors";
 import { markMessageFailed, toHistory } from "@/lib/chatHistory";
+import { isImeKeyEvent } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 import type { ChatAgent, ChatMessage } from "@/types/chat";
 
@@ -23,7 +24,7 @@ const chatErrorMessageKey = {
 
 // Per-agent copy, keyed off the `ChatAgent` union rather than built by string
 // concatenation, per the i18n dynamic-key rule in CLAUDE.md. These keys are
-// not extractable by i18next-parser, so they are maintained by hand in
+// also checked manually when static extraction cannot resolve them, in
 // src/locales/*/chat.json.
 const AGENTS = ["inventory", "meal"] as const satisfies readonly ChatAgent[];
 
@@ -121,7 +122,7 @@ export const InventoryChatPanel = ({ open, onClose }: InventoryChatPanelProps) =
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        if (!isImeKeyEvent(e)) onClose();
         return;
       }
       if (e.key !== "Tab") return;

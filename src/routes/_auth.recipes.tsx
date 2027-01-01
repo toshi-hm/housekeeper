@@ -31,7 +31,7 @@ export const RecipesPage = () => {
   const { toast } = useToast();
 
   const { data: recipes = [], isLoading, error } = useRecipes();
-  const { data: items = [] } = useItems();
+  const { data: loadedItems, isLoadingError: itemsLoadFailed, refetch: refetchItems } = useItems();
   const saveRecipe = useSaveRecipe();
   const deleteRecipe = useDeleteRecipe();
   const executeRecipe = useExecuteRecipe();
@@ -41,6 +41,9 @@ export const RecipesPage = () => {
   const [executingId, setExecutingId] = useState<string | null>(null);
   const [pendingExecution, setPendingExecution] = useState<PendingExecution | null>(null);
 
+  // 在庫を取得できるまで操作させない。空の在庫と照合すると、全材料が「削除済み」になる（#1567）。
+  const canUseItems = loadedItems !== undefined;
+  const items = loadedItems ?? [];
   const itemsById = Object.fromEntries(items.map((item) => [item.id, item]));
 
   const handleSave = (values: RecipeFormValues) => {
@@ -111,12 +114,24 @@ export const RecipesPage = () => {
           </div>
         </div>
         {editor.mode === "closed" && (
-          <Button size="sm" onClick={() => setEditor({ mode: "new" })}>
+          <Button size="sm" disabled={!canUseItems} onClick={() => setEditor({ mode: "new" })}>
             <Plus className="mr-2 h-4 w-4" />
             {t("createRecipe")}
           </Button>
         )}
       </div>
+
+      {itemsLoadFailed && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive p-4 text-sm text-destructive"
+        >
+          <p>{t("itemsLoadError")}</p>
+          <Button variant="outline" size="sm" onClick={() => void refetchItems()}>
+            {tc("retry")}
+          </Button>
+        </div>
+      )}
 
       {editor.mode !== "closed" && (
         <RecipeForm
@@ -147,38 +162,25 @@ export const RecipesPage = () => {
         onCancel={() => setDeleteTargetId(null)}
       />
 
-      {pendingExecution && (
-        <div className="space-y-4 rounded-lg border border-orange-300 bg-orange-50 p-4 text-orange-800">
-          <p className="font-medium">{t("stockWarningTitle")}</p>
-          <p className="text-sm">{t("stockWarningMessage")}</p>
-          <ul className="list-inside list-disc space-y-2 text-sm">
-            {pendingExecution.shortages.map((shortage) => (
-              <li key={shortage.item_id}>
-                {shortage.item_name} —{" "}
-                {t("stockWarningRequired", {
-                  required: shortage.required,
-                  available: shortage.available,
-                  unit: shortage.unit,
-                })}
-              </li>
-            ))}
-          </ul>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-orange-400 bg-orange-50 text-orange-800 hover:bg-orange-100"
-              disabled={executingId === pendingExecution.recipe.id}
-              onClick={() => void runExecute(pendingExecution.recipe, true)}
-            >
-              {t("executeAnyway")}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setPendingExecution(null)}>
-              {tc("cancel")}
-            </Button>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={pendingExecution !== null}
+        title={t("stockWarningTitle")}
+        message={[
+          t("stockWarningMessage"),
+          ...(pendingExecution?.shortages ?? []).map((shortage) => {
+            const name = shortage.is_deleted ? t("recipeItemDeleted") : shortage.item_name;
+            const { required, available, unit } = shortage;
+            return `${name} — ${t("stockWarningRequired", { required, available, unit })}`;
+          }),
+        ].join("\n")}
+        confirmLabel={t("executeAnyway")}
+        variant="default"
+        isConfirming={pendingExecution !== null && executingId === pendingExecution.recipe.id}
+        onConfirm={() => {
+          if (pendingExecution) void runExecute(pendingExecution.recipe, true);
+        }}
+        onCancel={() => setPendingExecution(null)}
+      />
 
       {isLoading ? (
         <div className="space-y-2">
@@ -211,7 +213,7 @@ export const RecipesPage = () => {
               <div className="flex shrink-0 items-center gap-2">
                 <Button
                   size="sm"
-                  disabled={executingId === recipe.id || recipe.items.length === 0}
+                  disabled={!canUseItems || executingId === recipe.id || recipe.items.length === 0}
                   title={recipe.items.length === 0 ? t("executeDisabledNoItems") : undefined}
                   aria-describedby={
                     recipe.items.length === 0 ? `recipe-no-items-${recipe.id}` : undefined
@@ -231,6 +233,7 @@ export const RecipesPage = () => {
                   variant="ghost"
                   className="h-8 w-8"
                   aria-label={t("edit")}
+                  disabled={!canUseItems}
                   onClick={() => setEditor({ mode: "edit", recipe })}
                 >
                   <Pencil className="h-4 w-4" />

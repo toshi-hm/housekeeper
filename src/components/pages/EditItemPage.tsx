@@ -36,7 +36,8 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
   const {
     data: lots = [],
     isLoading: lotsLoading,
-    isError: lotsError,
+    // 取得済みなら、裏での再取得の失敗で入力中のフォームを消さない（#1558）。
+    isLoadingError: lotsError,
     refetch: refetchLots,
   } = useItemLots(itemId);
   const updateItem = useUpdateItem(itemId);
@@ -47,6 +48,9 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
   const pendingImageUrlRef = useRef<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedLotId, setSelectedLotId] = useState<string | null>(null);
+  // フォームに表示した時点のロット。ItemForm は初期値を最初の 1 回だけ読むため、編集中に
+  // 再取得した新しいロットと比べると、ほかの端末の消費を見落として在庫を戻してしまう。
+  const [shownLot, setShownLot] = useState<ItemLot | null>(null);
 
   const { data: tags = [] } = useTags();
   const createTag = useCreateTag();
@@ -67,6 +71,7 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
     setSelectedLotId((lots.find(hasStock) ?? lots[0]).id);
   }
   const selectedLot = lots.find((lot) => lot.id === selectedLotId) ?? lots[0] ?? null;
+  if (selectedLot && shownLot?.id !== selectedLot.id) setShownLot(selectedLot);
 
   const lotOptionLabel = (lot: ItemLot, index: number): string => {
     if (!hasStock(lot)) return t("lotOptionUsedUp", { index });
@@ -118,31 +123,44 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
       // #1250: タグのキャッシュキーは ["items"] の配下ではないため個別に無効化する
       await qc.invalidateQueries({ queryKey: ITEM_TAGS_KEY });
       if (selectedLot) {
+        // #825: while this form was open the lot may have been consumed (dashboard
+        // quick-consume, another device, ...). Compare against what the form showed, and leave
+        // the stock alone unless the user changed it here.
+        const shown = shownLot ?? selectedLot;
+        const shownStock = {
+          units: shown.units,
+          opened_remaining: shown.opened_remaining ?? null,
+        };
+        const stock = {
+          units: values.units,
+          opened_remaining: values.opened_remaining ?? null,
+        };
+        const stockChanged =
+          stock.units !== shownStock.units ||
+          stock.opened_remaining !== shownStock.opened_remaining;
         try {
           await updateLot.mutateAsync({
             lotId: selectedLot.id,
             itemId,
             values: {
-              units: values.units,
-              opened_remaining: values.opened_remaining ?? null,
+              ...(stockChanged ? stock : {}),
               unit_price: values.unit_price ?? null,
               purchase_date: values.purchase_date ?? null,
               expiry_date: values.expiry_date ?? null,
               store_name: values.store_name ?? null,
             },
-            // #825: guards against overwriting a concurrent consumption made
-            // while this form was open (dashboard quick-consume, another
-            // device, ...) with this stale pre-edit snapshot.
-            expected: {
-              units: selectedLot.units,
-              opened_remaining: selectedLot.opened_remaining ?? null,
-            },
+            expected: stockChanged ? shownStock : undefined,
+            clearPurchaseDate: !values.purchase_date && !!shown.purchase_date,
           });
         } catch {
           // Item was updated but lot update failed — show warning and navigate
           toast(t("lotUpdateFailed"), "warning");
           await qc.invalidateQueries({ queryKey: ["items"] });
-          void navigate({ to: "/items/$itemId", params: { itemId } });
+          void navigate({
+            to: "/items/$itemId",
+            params: { itemId },
+            search: (prev) => ({ dashboard: prev.dashboard }),
+          });
           return;
         }
       } else if (needsNewLot) {
@@ -162,7 +180,11 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
           // Item was updated but lot creation failed — show warning and navigate
           toast(t("lotCreateFailed"), "warning");
           await qc.invalidateQueries({ queryKey: ["items"] });
-          void navigate({ to: "/items/$itemId", params: { itemId } });
+          void navigate({
+            to: "/items/$itemId",
+            params: { itemId },
+            search: (prev) => ({ dashboard: prev.dashboard }),
+          });
           return;
         }
       }
@@ -180,7 +202,11 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
             err instanceof OfflineError ? "error" : "warning",
           );
           await qc.invalidateQueries({ queryKey: ["items"] });
-          void navigate({ to: "/items/$itemId", params: { itemId } });
+          void navigate({
+            to: "/items/$itemId",
+            params: { itemId },
+            search: (prev) => ({ dashboard: prev.dashboard }),
+          });
           return;
         }
       } else if (oldImagePath && !values.image_path) {
@@ -194,7 +220,11 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
       }
       toast(t("updateSuccess"), "success");
       await qc.invalidateQueries({ queryKey: ["items"] });
-      void navigate({ to: "/items/$itemId", params: { itemId } });
+      void navigate({
+        to: "/items/$itemId",
+        params: { itemId },
+        search: (prev) => ({ dashboard: prev.dashboard }),
+      });
     } catch {
       // error is handled by the mutation's onError
     } finally {
@@ -212,7 +242,10 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
 
   if (isError && !item) {
     return (
-      <ItemLoadError onRetry={() => void refetchItem()} onBack={() => void navigate({ to: "/" })} />
+      <ItemLoadError
+        onRetry={() => void refetchItem()}
+        onBack={() => void navigate({ to: "/", search: (prev) => prev.dashboard ?? {} })}
+      />
     );
   }
 
@@ -222,7 +255,7 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => void navigate({ to: "/" })}
+          onClick={() => void navigate({ to: "/", search: (prev) => prev.dashboard ?? {} })}
           aria-label={t("back")}
         >
           <ArrowLeft className="h-5 w-5" />
@@ -230,7 +263,10 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
         <div className="space-y-4 rounded-lg border border-destructive p-4 text-destructive">
           <p className="font-medium">{t("itemNotFound")}</p>
           <p className="text-sm text-muted-foreground">{t("itemNotFoundDescription")}</p>
-          <Button variant="outline" onClick={() => void navigate({ to: "/" })}>
+          <Button
+            variant="outline"
+            onClick={() => void navigate({ to: "/", search: (prev) => prev.dashboard ?? {} })}
+          >
             {t("backToItems")}
           </Button>
         </div>
@@ -259,7 +295,13 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => void navigate({ to: "/items/$itemId", params: { itemId } })}
+          onClick={() =>
+            void navigate({
+              to: "/items/$itemId",
+              params: { itemId },
+              search: (prev) => ({ dashboard: prev.dashboard }),
+            })
+          }
           aria-label={t("back")}
         >
           <ArrowLeft className="h-5 w-5" />
@@ -283,7 +325,8 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
         </div>
       )}
       <ItemForm
-        key={selectedLot?.id ?? item.id}
+        key={item.id}
+        lotKey={selectedLot?.id}
         defaultValues={{
           name: item.name,
           barcode: item.barcode ?? undefined,

@@ -40,4 +40,23 @@ test.describe("月次予算バナー (#991)", () => {
     await expect(banner).toContainText("¥3,000");
     await expect(banner).toContainText("¥30,000");
   });
+
+  test("ほかの通知が無い日でも、予算の超過に気づける (#1500)", async ({ page }) => {
+    const store = await installSupabaseMock(page);
+    store.user_settings[0]!.monthly_budget = 2500;
+    const now = new Date();
+    store.item_lots.push({
+      id: "40000000-0000-4000-8000-000000000001",
+      user_id: USER_ID,
+      unit_price: 1000,
+      purchased_units: 3,
+      purchase_date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`,
+    });
+
+    await loginAsFakeUser(page);
+    await page.getByRole("button", { name: /This month's spending is 120%/ }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "This month's spending" }),
+    ).toContainText("¥3,000");
+  });
 });

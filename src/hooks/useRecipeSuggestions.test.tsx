@@ -56,13 +56,20 @@ describe("useRecipeSuggestions", () => {
     expect(options.body.itemNames).toEqual([...new Set(["卵", "鶏肉"])].sort());
   });
 
-  test("Edge Function がエラーを返したら空配列へ縮退する", async () => {
-    invokeResult = { data: null, error: new Error("boom") };
+  test.each([
+    { name: "Edge Function のエラー", response: { data: null, error: new Error("boom") } },
+    {
+      name: "外部 API の失敗",
+      response: { data: { recipes: [], reason: "error" }, error: null },
+    },
+  ])("$name は「提案なし」としてキャッシュせず、エラーにする (#1568)", async ({ response }) => {
+    invokeResult = response as typeof invokeResult;
 
     const { result } = renderHook(() => useRecipeSuggestions(["卵"]), { wrapper: makeWrapper() });
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual([]);
+    // フック側の retry: 1 の待ち時間（約 1 秒）を含む
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 4000 });
+    expect(result.current.data).toBeUndefined();
   });
 
   test("API キー未設定（reason 付きの空リスト）は空配列になる", async () => {

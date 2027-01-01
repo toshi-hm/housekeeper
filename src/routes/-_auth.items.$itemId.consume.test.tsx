@@ -169,9 +169,12 @@ describe("ItemConsumePage", () => {
   });
 
   it("shows error message when lots query fails", () => {
-    lotsspy.mockReturnValue({ data: [], isLoading: false, isError: true } as ReturnType<
-      typeof useItemLotsModule.useItemLots
-    >);
+    lotsspy.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: true,
+      isLoadingError: true,
+    } as ReturnType<typeof useItemLotsModule.useItemLots>);
     const { getByText, queryByRole } = renderPage();
     expect(getByText(/lotsLoadError|Failed to load stock|在庫ロットの読み込み/)).toBeDefined();
     expect(queryByRole("spinbutton")).toBeNull();
@@ -183,6 +186,7 @@ describe("ItemConsumePage", () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch,
     } as unknown as ReturnType<typeof useItemsModule.useItem>);
     const { getByRole, queryByText } = renderPage();
@@ -455,6 +459,8 @@ describe("ItemConsumePage consume undo", () => {
   let searchspy: ReturnType<typeof spyOn>;
   let restoreSpy: ReturnType<typeof spyOn>;
 
+  const autoReorder = { rowId: "shopping-1", updatedAt: "2026-01-02T00:00:00Z", previous: null };
+
   beforeEach(() => {
     paramsspy = spyOn(Route, "useParams").mockReturnValue({
       itemId: "test-item-id",
@@ -476,7 +482,7 @@ describe("ItemConsumePage consume undo", () => {
     } as ReturnType<typeof useItemsModule.useItem>);
 
     consumespy = spyOn(useItemLotsModule, "useConsumeLot").mockReturnValue({
-      mutateAsync: async () => ({ ...baseLot, _logId: "log-1" }),
+      mutateAsync: async () => ({ ...baseLot, _logId: "log-1", _autoReorder: autoReorder }),
       isPending: false,
     } as unknown as ReturnType<typeof useItemLotsModule.useConsumeLot>);
 
@@ -535,6 +541,7 @@ describe("ItemConsumePage consume undo", () => {
       unitsAfter: baseLot.units,
       openedRemainingAfter: baseLot.opened_remaining ?? null,
       logId: "log-1",
+      autoReorder,
     });
   });
 });

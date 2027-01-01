@@ -17,7 +17,8 @@ export interface ReceiptScanResult {
 }
 
 /** レビュー画面（`ReceiptReviewPanel`）で編集する1行分の状態。
- *  `id` は行の同一性を保つためのクライアント側の一時ID（登録には使わない）。 */
+ *  `id` は行の同一性を保つためのクライアント側のID。
+ *  登録を再試行しても二重に作らないよう、新しいアイテムの ID にも使う。 */
 export interface ReceiptDraftItem {
   id: string;
   name: string;
@@ -101,7 +102,8 @@ export const draftItemToFormValues = (
     image_path: undefined,
     minimum_stock: null,
     days_use_after_opening: null,
-    unit_price: draft.unitPrice,
+    // DB の単価は整数。小数のままだとロットの作成に失敗する
+    unit_price: draft.unitPrice === null ? null : Math.round(draft.unitPrice),
     store_name: trimmedStoreName ? trimmedStoreName : null,
     auto_reorder: false,
     reorder_threshold: null,

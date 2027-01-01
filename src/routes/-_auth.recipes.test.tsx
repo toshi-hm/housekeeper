@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { I18nextProvider } from "react-i18next";
 
@@ -128,6 +128,53 @@ describe("RecipesPage — 実行ボタン無効化理由の明示 (#1058)", () =
   });
 });
 
+describe("RecipesPage — 在庫を読み込めるまで操作させない (#1567)", () => {
+  const spies: ReturnType<typeof spyOn>[] = [];
+  const refetch = mock(async () => ({}));
+  const setup = (itemsQuery: object) => {
+    spies.push(
+      spyOn(useRecipesModule, "useRecipes").mockReturnValue({
+        data: [withItemsRecipe],
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useRecipesModule.useRecipes>),
+      spyOn(useItemsModule, "useItems").mockReturnValue({
+        refetch,
+        ...itemsQuery,
+      } as unknown as ReturnType<typeof useItemsModule.useItems>),
+    );
+    return renderPage();
+  };
+  const isDisabled = (view: ReturnType<typeof renderPage>, key: string) =>
+    view.getByRole("button", { name: i18n.t(key) }).hasAttribute("disabled");
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    refetch.mockClear();
+    cleanup();
+  });
+
+  it("読み込み中は作成・編集・実行を押せない", () => {
+    const view = setup({ data: undefined, isLoadingError: false });
+    for (const key of ["recipes:createRecipe", "recipes:edit", "recipes:execute"]) {
+      expect(isDisabled(view, key)).toBe(true);
+    }
+    expect(view.queryByRole("alert")).toBeNull();
+  });
+
+  it("読み込みに失敗したら、理由と再試行を出す", () => {
+    const view = setup({ data: undefined, isLoadingError: true });
+    expect(view.getByRole("alert").textContent).toContain(i18n.t("recipes:itemsLoadError"));
+    fireEvent.click(view.getByRole("button", { name: i18n.t("common:retry") }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("在庫が 0 件でも、読み込み済みなら操作できる", () => {
+    const view = setup({ data: [], isLoadingError: false });
+    expect(isDisabled(view, "recipes:execute")).toBe(false);
+  });
+});
+
 describe("RecipesPage — 別レシピの編集に切り替えたときフォームを再初期化する (#1138)", () => {
   const recipeB: RecipeWithItems = { ...withItemsRecipe, id: "recipe-b", name: "夜のお茶" };
   let recipesSpy: ReturnType<typeof spyOn>;
@@ -176,5 +223,47 @@ describe("RecipesPage — 別レシピの編集に切り替えたときフォー
     expect((getByLabelText(i18n.t("recipes:recipeName")) as HTMLInputElement).value).toBe(
       "夜のお茶",
     );
+  });
+});
+
+describe("RecipesPage — 在庫不足の確認", () => {
+  const spies: ReturnType<typeof spyOn>[] = [];
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    cleanup();
+  });
+
+  it("画面の位置に関係なく見えるダイアログで確認し、続けると不足分を除いて実行する", async () => {
+    const mutateAsync = mock(async ({ force }: { force: boolean }) => ({
+      status: force ? "executed" : "blocked",
+      consumedItemIds: [],
+      skippedItemIds: ["item-1"],
+      failedItemIds: [],
+      shortages: [
+        { item_id: "item-1", item_name: "豆", required: 3, available: 1, unit: "g" },
+        { item_id: "x", item_name: "", required: 1, available: 0, unit: "", is_deleted: true },
+      ],
+    }));
+    spies.push(
+      spyOn(useRecipesModule, "useRecipes").mockReturnValue({
+        data: [withItemsRecipe],
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useRecipesModule.useRecipes>),
+      spyOn(useItemsModule, "useItems").mockReturnValue({
+        data: [],
+      } as unknown as ReturnType<typeof useItemsModule.useItems>),
+      spyOn(useRecipesModule, "useExecuteRecipe").mockReturnValue({
+        mutateAsync,
+      } as unknown as ReturnType<typeof useRecipesModule.useExecuteRecipe>),
+    );
+    const view = renderPage();
+    fireEvent.click(view.getByRole("button", { name: i18n.t("recipes:execute") }));
+    const dialog = await view.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("豆");
+    expect(dialog.textContent).toContain(i18n.t("recipes:recipeItemDeleted"));
+    fireEvent.click(view.getByRole("button", { name: i18n.t("recipes:executeAnyway") }));
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
+    expect(mutateAsync.mock.calls.map(([args]) => args.force)).toEqual([false, true]);
   });
 });

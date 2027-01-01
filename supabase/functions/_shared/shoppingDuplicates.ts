@@ -13,17 +13,25 @@ export interface ShoppingPlannedRow {
 
 /**
  * 新規追加しようとしている入力に対して、既存の planned 行の中から統合すべき
- * 重複行を探す。同一 linked_item_id、または同名（前後空白を無視し大文字小文字
- * を区別しない）の行があれば重複とみなす (#522, #447)。見つからなければ undefined。
+ * 重複行を探す。同一 linked_item_id の行を優先し、なければ同名（前後空白を無視し
+ * 大文字小文字を区別しない）の行を重複とみなす (#522, #447)。見つからなければ undefined。
+ *
+ * 同名でも、別々の在庫アイテムに紐づく行は統合しない (#1525, #1564)。
  */
 export const findDuplicatePlannedItem = (
   plannedRows: readonly ShoppingPlannedRow[],
   input: { name: string; linked_item_id: string | null },
 ): ShoppingPlannedRow | undefined => {
   const normalizedName = input.name.trim().toLowerCase();
-  return plannedRows.find(
-    (row) =>
-      (input.linked_item_id && row.linked_item_id === input.linked_item_id) ||
-      row.name.trim().toLowerCase() === normalizedName,
+  const linkedRow = input.linked_item_id
+    ? plannedRows.find((row) => row.linked_item_id === input.linked_item_id)
+    : undefined;
+  return (
+    linkedRow ??
+    plannedRows.find(
+      (row) =>
+        !(input.linked_item_id && row.linked_item_id) &&
+        row.name.trim().toLowerCase() === normalizedName,
+    )
   );
 };

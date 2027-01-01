@@ -1,5 +1,6 @@
 import { isJsonObject } from "../_shared/json.ts";
 import { checkChatRateLimit } from "../_shared/rate-limit.ts";
+import { todayInJapan } from "../_shared/today.ts";
 import { formatTotalRemaining, queryGeminiMealChat } from "./gemini.ts";
 import { fetchPantryItems, getUserScopedClient } from "./pantry.ts";
 import type { MealChatItem, MealChatRequest, MealChatResponse, PantryItem } from "./types.ts";
@@ -16,11 +17,6 @@ const json = (body: unknown, status = 200, extraHeaders: Record<string, string> 
     status,
     headers: { ...corsHeaders, ...extraHeaders, "Content-Type": "application/json" },
   });
-
-// Today in Japan (the app's only supported timezone) as YYYY-MM-DD, so expiry
-// countdowns line up with what the UI shows regardless of the server's TZ.
-const todayInJapan = (now = new Date()): string =>
-  new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
 
 // Keep only items that really are in the pantry, filling the chip fields from
 // our own data rather than trusting the model's copy. Hallucinated ids are

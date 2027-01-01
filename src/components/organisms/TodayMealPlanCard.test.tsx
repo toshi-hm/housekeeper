@@ -83,9 +83,9 @@ const mockCommonHooks = () => {
 /** `TodayMealPlanCard` は `<Link to="/meal-plan">` を含むため、`WeeklyMealPlanner`
  *  同様に実際の `RouterProvider` でラップしないと `useRouter must be used inside a
  *  <RouterProvider>` で失敗する（`SecurityQuestionReminderBanner.test.tsx` と同じ方針）。 */
-const renderCard = async () => {
+const renderCard = async (toast: ToastContextValue["toast"] = () => "") => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const stubToast: ToastContextValue = { toasts: [], toast: () => "", dismiss: () => {} };
+  const stubToast: ToastContextValue = { toasts: [], toast, dismiss: () => {} };
   const rootRoute = createRootRoute({
     component: () => <TodayMealPlanCard />,
   });
@@ -223,6 +223,43 @@ describe("TodayMealPlanCard (#1035)", () => {
     const call = executeMutateAsync.mock.calls[0]?.[0] as { mealPlanId: string; force: boolean };
     expect(call.mealPlanId).toBe("plan-1");
     expect(call.force).toBe(false);
+  });
+
+  it("在庫不足で飛ばした材料があれば、消費できたとは伝えない (#1530)", async () => {
+    mockCommonHooks();
+    spyOn(useRecipesModule, "fetchFefoLotByItemId").mockResolvedValue({
+      "item-1": { units: 2, opened_remaining: null },
+    } as unknown as Awaited<ReturnType<typeof useRecipesModule.fetchFefoLotByItemId>>);
+    spyOn(useMealPlansModule, "useMealPlans").mockReturnValue({
+      slots: [{ date: today, plan: makePlan() }],
+      isLoading: false,
+      error: null,
+    } as unknown as ReturnType<typeof useMealPlansModule.useMealPlans>);
+    const result: ExecuteRecipeResult = {
+      status: "executed",
+      consumedItemIds: [],
+      skippedItemIds: ["item-1"],
+      failedItemIds: [],
+      shortages: [],
+      logInsertFailed: false,
+      consumeUndos: [],
+    };
+    spyOn(useMealPlansModule, "useExecuteMealPlan").mockReturnValue({
+      mutateAsync: mock(() => Promise.resolve(result)),
+    } as unknown as ReturnType<typeof useMealPlansModule.useExecuteMealPlan>);
+    spyOn(useShoppingListModule, "useUpsertShoppingItem").mockReturnValue({
+      mutateAsync: mock(() => Promise.resolve()),
+    } as unknown as ReturnType<typeof useShoppingListModule.useUpsertShoppingItem>);
+    const toast = mock(() => "");
+
+    const { getByRole } = await renderCard(toast);
+    fireEvent.click(getByRole("button", { name: i18n.t("mealPlan:execute") }));
+
+    await waitFor(() =>
+      expect(toast.mock.calls as unknown[][]).toEqual([
+        [i18n.t("mealPlan:executePartial", { consumed: 0, skipped: 1 }), "warning"],
+      ]),
+    );
   });
 
   it("在庫不足の場合は不足一覧と『買い物リストに追加』ボタンを表示し、クリックでupsertShoppingItemを呼ぶ", async () => {

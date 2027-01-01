@@ -195,7 +195,7 @@ describe("consumeLot", () => {
     responseQueues.consumption_logs = [{ data: null, error: null }];
     responseQueues.shopping_list_items = [
       { data: null, error: null }, // dedup check: no existing planned row
-      { data: null, error: null }, // insert
+      { data: { id: "shopping-new", updated_at: "2026-01-02T00:00:00Z" }, error: null }, // insert
     ];
 
     await consumeLot({ lot: { ...baseLot, units: 1 }, item, deltaAmount: 1 });
@@ -1020,6 +1020,30 @@ describe("syncItemAggregate", () => {
     expect(payload.purchase_date).toBeUndefined();
   });
 
+  test("購入日を消したときは items.purchase_date も空にし、ほかのロットの日付があれば使う (#1526)", async () => {
+    const sync = async (dates: Array<string | null>) => {
+      callLog.length = 0;
+      responseQueues.item_lots = [
+        {
+          data: dates.map((purchase_date) => ({
+            units: 1,
+            expiry_date: null,
+            opened_remaining: null,
+            purchase_date,
+          })),
+          error: null,
+        },
+      ];
+      responseQueues.items = [{ data: { content_amount: 1 }, error: null }];
+      await syncItemAggregate("item-1", { clearPurchaseDate: true });
+      const updateCall = callLog.find((c) => c.table === "items" && c.method === "update");
+      return (updateCall?.args[0] as Record<string, unknown>).purchase_date;
+    };
+
+    expect(await sync([null])).toBeNull();
+    expect(await sync([null, "2026-12-07"])).toBe("2026-12-07");
+  });
+
   test("複数ロットが同時に開封中でも実残量の合計を正しく反映する (#438)", async () => {
     // Two lots both opened at once: lot A has 2 sealed-equivalent units with
     // 0.3 remaining in the open one, lot B has 1 unit with 0.7 remaining.
@@ -1136,5 +1160,42 @@ describe("syncItemAggregate", () => {
       opened_remaining: null,
       expiry_date: null,
     });
+  });
+});
+
+describe("consumeLot - 開封日", () => {
+  const lot = {
+    id: "lot-1",
+    user_id: "user-1",
+    item_id: "item-1",
+    units: 2,
+    opened_remaining: 100,
+    opened_at: "2026-01-01T00:00:00Z",
+    unit_price: null,
+    purchase_date: null,
+    expiry_date: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+  const milk = { content_amount: 1000, content_unit: "mL" } as Parameters<
+    typeof consumeLot
+  >[0]["item"];
+  const updatePayload = async (deltaAmount: number) => {
+    responseQueues.item_lots = [{ data: lot, error: null }];
+    responseQueues.items = [{ data: { content_amount: 1000 }, error: null }];
+    await consumeLot({ lot, item: milk, deltaAmount });
+    return callLog.find((c) => c.table === "item_lots" && c.method === "update")?.args[0] as {
+      opened_at?: string;
+    };
+  };
+
+  test("開封中のパックを使い切って次を開けたら、開封日を今にする", async () => {
+    const payload = await updatePayload(200);
+    expect(payload).toMatchObject({ units: 1, opened_remaining: 900 });
+    expect(Date.now() - Date.parse(payload.opened_at!)).toBeLessThan(10_000);
+  });
+
+  test("同じパックを使い続ける間は、開封日を変えない", async () => {
+    expect(await updatePayload(50)).not.toHaveProperty("opened_at");
   });
 });

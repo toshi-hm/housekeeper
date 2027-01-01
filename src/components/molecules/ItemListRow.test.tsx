@@ -42,7 +42,7 @@ describe("ItemListRow", () => {
       <ItemListRow item={item} selectionMode onToggleSelect={onToggleSelect} />,
     );
 
-    fireEvent.keyDown(getByRole("checkbox", { name: "Milk" }), { key: " " });
+    fireEvent.keyDown(getByRole("checkbox", { name: /Milk.*1000mL/ }), { key: " " });
     expect(onToggleSelect).toHaveBeenCalledWith(item);
   });
 });

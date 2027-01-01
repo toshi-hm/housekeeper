@@ -271,4 +271,31 @@ describe("FloorPlanViewer", () => {
     fireEvent.keyDown(canvas, { key: "Enter" });
     expect(onCanvasClick).not.toHaveBeenCalled();
   });
+
+  it("置く場所を選んでいる間は、マーカーを押すとその場所に置き、画面は移らない", () => {
+    const onStorageLocationClick = mock(() => undefined);
+    const onItemClick = mock(() => undefined);
+    const onCanvasClick = mock(() => undefined);
+    const common = { user_id: "u", floor_plan_id: "p", x: 20, y: 20, z: 0, rotation: 0 };
+    const dates = { created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" };
+    const { getAllByRole } = render(
+      <I18nextProvider i18n={i18n}>
+        <FloorPlanViewer
+          document={document}
+          storageLocationMarkers={[{ ...common, ...dates, id: "m", storage_location_id: "loc-1" }]}
+          placements={[{ ...common, ...dates, id: "pl", item_id: "item-1", object_id: null }]}
+          pendingItemId="item-2"
+          onStorageLocationClick={onStorageLocationClick}
+          onItemClick={onItemClick}
+          onCanvasClick={onCanvasClick}
+        />
+      </I18nextProvider>,
+    );
+    const pins = getAllByRole("button").filter((element) => element.tagName === "g");
+    expect(pins).toHaveLength(2);
+    for (const pin of pins) fireEvent.click(pin);
+    expect(onCanvasClick).toHaveBeenCalledTimes(2);
+    expect(onStorageLocationClick).not.toHaveBeenCalled();
+    expect(onItemClick).not.toHaveBeenCalled();
+  });
 });

@@ -6,11 +6,13 @@ import { ExpiryBadge } from "@/components/atoms/ExpiryBadge";
 import { FrozenBadge } from "@/components/atoms/FrozenBadge";
 import { OpenedAlertBadge } from "@/components/atoms/OpenedAlertBadge";
 import { SwipeableRow } from "@/components/molecules/SwipeableRow";
+import type { DashboardSearch } from "@/lib/dashboardSearch";
 import { cn } from "@/lib/utils";
 import { formatRemaining, getExpiryStatus, type Item } from "@/types/item";
 
 interface ItemListRowProps {
   item: Item;
+  dashboardSearch?: DashboardSearch;
   warningDays?: number;
   /** 開封後使用推奨日数（アイテム個別設定とカテゴリ既定値を呼び出し元で解決した値、
    *  {@link resolveOpenedAlertThresholdDays}）。未設定なら開封アラートは表示しない（#752）。 */
@@ -34,6 +36,7 @@ interface ItemListRowProps {
  */
 export const ItemListRow = ({
   item,
+  dashboardSearch,
   warningDays,
   openedAlertThresholdDays,
   selectionMode = false,
@@ -107,7 +110,6 @@ export const ItemListRow = ({
       <div
         role="checkbox"
         aria-checked={isSelected}
-        aria-label={item.name}
         tabIndex={0}
         onClick={() => onToggleSelect?.(item)}
         onKeyDown={(e) => {
@@ -153,7 +155,7 @@ export const ItemListRow = ({
       <Link
         to="/items/$itemId"
         params={{ itemId: item.id }}
-        aria-label={item.name}
+        search={{ dashboard: dashboardSearch }}
         className="block"
       >
         {rowInner}

@@ -9,6 +9,18 @@ import { computeConsumptionPaceForecast } from "@/types/stats";
  *  諦めるまでの最大試行回数。 */
 const MAX_MERGE_ATTEMPTS = 3;
 
+/** 自動追加が買い物リストに加えた変更。消費を元に戻すときに取り消すために使う (#1470)。 */
+export interface AutoReorderChange {
+  rowId: string;
+  /** 変更直後の updated_at。その後に編集・購入された行は一致しないため、取り消さない。 */
+  updatedAt: string;
+  /** 既存の行に加算したときの、加算前の値。新しく追加した行なら null。 */
+  previous: Pick<ShoppingItem, "desired_units" | "linked_item_id" | "auto_added"> | null;
+}
+
+/** 統合先の行が無ければ "none"、追加済みで何も変えなければ null。 */
+type MergeResult = AutoReorderChange | null | "none";
+
 const isAlreadyReordered = (row: ShoppingItem, itemId: string): boolean =>
   row.auto_added === true && row.linked_item_id === itemId;
 
@@ -30,7 +42,7 @@ const isAlreadyReordered = (row: ShoppingItem, itemId: string): boolean =>
  * #1459: このアイテムのために自動追加（または統合）済みの行は、もう加算しない。
  * しきい値以下のまま使い続けると、消費のたびに希望数が増えてしまうため。
  */
-const mergeAutoReorderRow = async (itemId: string, name: string): Promise<ShoppingItem | null> => {
+const mergeAutoReorderRow = async (itemId: string, name: string): Promise<MergeResult> => {
   const { data: plannedRows, error: plannedError } = await supabase
     .from("shopping_list_items")
     .select("*")
@@ -41,10 +53,10 @@ const mergeAutoReorderRow = async (itemId: string, name: string): Promise<Shoppi
     name,
     linked_item_id: itemId,
   });
-  if (!duplicate) return null;
+  if (!duplicate) return "none";
 
   for (let attempt = 0; attempt < MAX_MERGE_ATTEMPTS; attempt++) {
-    if (isAlreadyReordered(duplicate, itemId)) return duplicate;
+    if (isAlreadyReordered(duplicate, itemId)) return null;
     const { data, error } = await supabase
       .from("shopping_list_items")
       .update({
@@ -57,7 +69,14 @@ const mergeAutoReorderRow = async (itemId: string, name: string): Promise<Shoppi
       .select()
       .maybeSingle();
     if (error) throw error;
-    if (data) return data as ShoppingItem;
+    if (data) {
+      const { desired_units, linked_item_id, auto_added } = duplicate;
+      return {
+        rowId: duplicate.id,
+        updatedAt: (data as ShoppingItem).updated_at,
+        previous: { desired_units, linked_item_id, auto_added },
+      };
+    }
 
     // desired_units が読み取り時から変わっていた(並行マージがあった)ため、
     // 最新の行を再取得して増分を計算し直す。status="planned"も再度絞り込み、
@@ -72,7 +91,7 @@ const mergeAutoReorderRow = async (itemId: string, name: string): Promise<Shoppi
     if (refreshError) throw refreshError;
     // 再取得中に行自体が削除された、またはplannedでなくなった場合は統合対象が
     // 消えたとみなし、呼び出し元の通常の新規insertパスに委ねる。
-    if (!refreshed) return null;
+    if (!refreshed) return "none";
     duplicate = refreshed as ShoppingItem;
   }
 
@@ -132,8 +151,10 @@ const isPaceBasedReorderDue = async (item: {
  *
  * 在庫更新自体は既に成功しているため、この処理の失敗を消費操作全体の
  * 失敗として扱わない（コンソール警告のみ・非致命）。
+ *
+ * 買い物リストを変更したときだけ、`undoAutoReorder` に渡す内容を返す (#1470)。
  */
-export const maybeAutoReorder = async (itemId: string): Promise<boolean> => {
+export const maybeAutoReorder = async (itemId: string): Promise<AutoReorderChange | null> => {
   try {
     const { data: item, error: itemError } = await supabase
       .from("items")
@@ -143,35 +164,75 @@ export const maybeAutoReorder = async (itemId: string): Promise<boolean> => {
       .eq("id", itemId)
       .maybeSingle();
     if (itemError) throw itemError;
-    if (!item || !item.auto_reorder) return false;
+    if (!item || !item.auto_reorder) return null;
 
     const threshold = item.reorder_threshold ?? 0;
     const thresholdDue = item.units <= threshold;
     const paceDue = thresholdDue ? false : await isPaceBasedReorderDue(item);
-    if (!thresholdDue && !paceDue) return false;
+    if (!thresholdDue && !paceDue) return null;
 
     const merged = await mergeAutoReorderRow(item.id, item.name);
-    if (merged) return true;
+    if (merged !== "none") return merged;
 
-    const { error: insertError } = await supabase.from("shopping_list_items").insert({
-      user_id: item.user_id,
-      name: item.name,
-      desired_units: 1,
-      linked_item_id: item.id,
-      auto_added: true,
-    });
+    const { data: inserted, error: insertError } = await supabase
+      .from("shopping_list_items")
+      .insert({
+        user_id: item.user_id,
+        name: item.name,
+        desired_units: 1,
+        linked_item_id: item.id,
+        auto_added: true,
+      })
+      .select("id, updated_at")
+      .single();
     if (insertError?.code === "23505") {
       const mergedAfterConflict = await mergeAutoReorderRow(item.id, item.name);
-      return mergedAfterConflict !== null;
+      return mergedAfterConflict === "none" ? null : mergedAfterConflict;
     }
     if (insertError) throw insertError;
 
-    return true;
+    return { rowId: inserted.id, updatedAt: inserted.updated_at, previous: null };
   } catch (err) {
     // Non-fatal: stock update already succeeded. Auto-add to the shopping
     // list failing shouldn't break the consume operation (#353).
     // oxlint-disable-next-line no-console
     console.warn("maybeAutoReorder failed", err);
-    return false;
+    return null;
+  }
+};
+
+/**
+ * 消費を元に戻したあとに、その消費で自動追加した行を削除する。既存の行に加算していた場合は、
+ * 加算前の値に戻す (#1470)。
+ *
+ * - 自動追加のあとに編集・購入された行は変更しない（`updated_at` で判定する）
+ * - 自動追加のあとに同じアイテムをさらに消費していれば、まだ必要な行なので残す
+ *
+ * 在庫はすでに戻っているため、失敗しても元に戻す操作全体の失敗にはしない（コンソール警告のみ）。
+ */
+export const undoAutoReorder = async (
+  itemId: string,
+  change: AutoReorderChange | null | undefined,
+): Promise<void> => {
+  if (!change) return;
+  try {
+    const { data: laterLogs, error: logsError } = await supabase
+      .from("consumption_logs")
+      .select("id")
+      .eq("item_id", itemId)
+      .gt("occurred_at", change.updatedAt)
+      .limit(1);
+    if (logsError) throw logsError;
+    if (laterLogs && laterLogs.length > 0) return;
+
+    const rows = supabase.from("shopping_list_items");
+    const { error } = await (change.previous ? rows.update(change.previous) : rows.delete())
+      .eq("id", change.rowId)
+      .eq("status", "planned")
+      .eq("updated_at", change.updatedAt);
+    if (error) throw error;
+  } catch (err) {
+    // oxlint-disable-next-line no-console
+    console.warn("undoAutoReorder failed", err);
   }
 };

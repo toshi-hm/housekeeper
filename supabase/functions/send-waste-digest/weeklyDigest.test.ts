@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { localMidnightToInstant } from "./date.ts";
-import { computeWeeklyWasteDigest, targetWeekStartDateString } from "./weeklyDigest.ts";
+import {
+  computeWeeklyWasteDigest,
+  countWasteInWeek,
+  targetWeekStartDateString,
+} from "./weeklyDigest.ts";
 
 // Monday. Mirrors src/types/stats.test.ts's computeWeeklyWasteDigest coverage
 // (kept lighter here — see that file for the exhaustive cases; this only
@@ -101,3 +105,16 @@ Deno.test(
     assert.strictEqual(computeWeeklyWasteDigest(items, nextMonday, toJst).currentWeekCount, 1);
   },
 );
+
+Deno.test("countWasteInWeek (#1563) - 利用者のタイムゾーンの月曜 0 時から 7 日間を数える", () => {
+  const items = [
+    { name: "前の週", deleted_at: "2026-08-30T14:59:59Z" },
+    { name: "月曜 0 時", deleted_at: "2026-08-30T15:00:00Z" },
+    { name: "日曜の終わり", deleted_at: "2026-09-06T14:59:59Z" },
+    { name: "次の週", deleted_at: "2026-09-06T15:00:00Z" },
+  ];
+  const count = countWasteInWeek(items, "2026-08-31", (localMidnight) =>
+    localMidnightToInstant("Asia/Tokyo", localMidnight),
+  );
+  assert.strictEqual(count, 2);
+});

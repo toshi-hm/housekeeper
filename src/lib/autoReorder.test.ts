@@ -24,7 +24,9 @@ const makeBuilder = (table: string, response: SupabaseResponse) => {
     eq: chainMethod("eq"),
     order: chainMethod("order"),
     limit: chainMethod("limit"),
+    gt: chainMethod("gt"),
     insert: chainMethod("insert"),
+    delete: chainMethod("delete"),
     update: chainMethod("update"),
     maybeSingle: () => {
       callLog.push({ table, method: "maybeSingle", args: [] });
@@ -50,7 +52,7 @@ mock.module("@/lib/supabase", () => ({
   supabase: { from: fromMock },
 }));
 
-const { maybeAutoReorder } = await import("@/lib/autoReorder");
+const { maybeAutoReorder, undoAutoReorder } = await import("@/lib/autoReorder");
 
 const baseItem = {
   id: "item-1",
@@ -72,7 +74,7 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(false);
+    expect(result).toBeNull();
     expect(callLog.some((c) => c.table === "shopping_list_items")).toBe(false);
   });
 
@@ -81,7 +83,7 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(false);
+    expect(result).toBeNull();
     expect(callLog.some((c) => c.table === "shopping_list_items")).toBe(false);
   });
 
@@ -91,12 +93,12 @@ describe("maybeAutoReorder", () => {
     ];
     responseQueues.shopping_list_items = [
       { data: [], error: null }, // duplicate lookup: no planned rows
-      { data: null, error: null }, // insert
+      { data: { id: "shopping-new", updated_at: "2026-01-02T00:00:00Z" }, error: null }, // insert
     ];
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(true);
+    expect(result).not.toBeNull();
     const insertCall = callLog.find(
       (c) => c.table === "shopping_list_items" && c.method === "insert",
     );
@@ -113,12 +115,12 @@ describe("maybeAutoReorder", () => {
     responseQueues.items = [{ data: { ...baseItem, units: 2, reorder_threshold: 2 }, error: null }];
     responseQueues.shopping_list_items = [
       { data: [], error: null },
-      { data: null, error: null },
+      { data: { id: "shopping-new", updated_at: "2026-01-02T00:00:00Z" }, error: null },
     ];
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(true);
+    expect(result).not.toBeNull();
   });
 
   // #829: 自由入力済みの同名 planned 行がある状態で自動追加が発火すると、
@@ -151,7 +153,7 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(true);
+    expect(result).not.toBeNull();
     expect(callLog.some((c) => c.table === "shopping_list_items" && c.method === "insert")).toBe(
       false,
     );
@@ -192,7 +194,7 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(true);
+    expect(result).not.toBeNull();
     expect(callLog.some((c) => c.table === "shopping_list_items" && c.method === "insert")).toBe(
       false,
     );
@@ -224,7 +226,7 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(true);
+    expect(result).toBeNull();
     expect(
       callLog.some(
         (c) => c.table === "shopping_list_items" && ["insert", "update"].includes(c.method),
@@ -261,7 +263,7 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(true);
+    expect(result).not.toBeNull();
     const calls = callLog.filter((c) => c.table === "shopping_list_items");
     expect(calls.filter((c) => c.method === "insert")).toHaveLength(1);
     expect(calls.filter((c) => c.method === "update")).toHaveLength(1);
@@ -296,7 +298,7 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(true);
+    expect(result).not.toBeNull();
     const updateCalls = callLog.filter(
       (c) => c.table === "shopping_list_items" && c.method === "update",
     );
@@ -310,7 +312,7 @@ describe("maybeAutoReorder", () => {
     expect(eqCalls.map((c) => c.args[1])).toEqual([1, 3]);
   });
 
-  test("再試行の上限を超えて競合が続く場合、非致命エラーとしてfalseを返す (#952)", async () => {
+  test("再試行の上限を超えて競合が続く場合、非致命エラーとしてnullを返す (#952)", async () => {
     responseQueues.items = [{ data: { ...baseItem, units: 0 }, error: null }];
     responseQueues.shopping_list_items = [
       { data: [duplicateRow(1)], error: null }, // duplicate lookup
@@ -324,7 +326,7 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(false);
+    expect(result).toBeNull();
   });
 
   test("アイテムが見つからない場合は何もしない", async () => {
@@ -332,19 +334,19 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("missing-item");
 
-    expect(result).toBe(false);
+    expect(result).toBeNull();
     expect(callLog.some((c) => c.table === "shopping_list_items")).toBe(false);
   });
 
-  test("エラーが発生しても例外を投げず false を返す（非致命）", async () => {
+  test("エラーが発生しても例外を投げず null を返す（非致命）", async () => {
     responseQueues.items = [{ data: null, error: { message: "boom" } }];
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(false);
+    expect(result).toBeNull();
   });
 
-  test("insert 失敗時も例外を投げず false を返す", async () => {
+  test("insert 失敗時も例外を投げず null を返す", async () => {
     responseQueues.items = [{ data: { ...baseItem, units: 0 }, error: null }];
     responseQueues.shopping_list_items = [
       { data: [], error: null }, // duplicate lookup: none
@@ -353,7 +355,7 @@ describe("maybeAutoReorder", () => {
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(false);
+    expect(result).toBeNull();
   });
 });
 
@@ -376,7 +378,7 @@ describe("maybeAutoReorder — 消費ペース予測ベースの自動追加 (#8
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(false);
+    expect(result).toBeNull();
     expect(callLog.some((c) => c.table === "consumption_logs")).toBe(false);
   });
 
@@ -393,12 +395,12 @@ describe("maybeAutoReorder — 消費ペース予測ベースの自動追加 (#8
     ];
     responseQueues.shopping_list_items = [
       { data: [], error: null },
-      { data: null, error: null },
+      { data: { id: "shopping-new", updated_at: "2026-01-02T00:00:00Z" }, error: null },
     ];
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(true);
+    expect(result).not.toBeNull();
     expect(callLog.some((c) => c.table === "consumption_logs")).toBe(true);
     expect(callLog.some((c) => c.table === "shopping_list_items" && c.method === "insert")).toBe(
       true,
@@ -419,16 +421,84 @@ describe("maybeAutoReorder — 消費ペース予測ベースの自動追加 (#8
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(false);
+    expect(result).toBeNull();
     expect(callLog.some((c) => c.table === "shopping_list_items")).toBe(false);
   });
 
-  test("consumption_logs の取得に失敗しても例外を投げず false を返す（非致命）", async () => {
+  test("consumption_logs の取得に失敗しても例外を投げず null を返す（非致命）", async () => {
     responseQueues.items = [{ data: { ...paceItem, reorder_lead_days: 5 }, error: null }];
     responseQueues.consumption_logs = [{ data: null, error: { message: "boom" } }];
 
     const result = await maybeAutoReorder("item-1");
 
-    expect(result).toBe(false);
+    expect(result).toBeNull();
+  });
+});
+
+describe("undoAutoReorder (#1470)", () => {
+  const at = "2026-01-02T00:00:00Z";
+  const shoppingCalls = () => callLog.filter((c) => c.table === "shopping_list_items");
+  const matched = () =>
+    shoppingCalls()
+      .filter((c) => c.method === "eq")
+      .map((c) => c.args);
+
+  test("新しく追加した行は、その後に変更されていなければ削除する", async () => {
+    responseQueues.items = [{ data: baseItem, error: null }];
+    responseQueues.shopping_list_items = [
+      { data: [], error: null },
+      { data: { id: "shopping-new", updated_at: at }, error: null },
+    ];
+    const change = await maybeAutoReorder("item-1");
+    expect(change).toEqual({ rowId: "shopping-new", updatedAt: at, previous: null });
+
+    callLog = [];
+    await undoAutoReorder("item-1", change);
+
+    expect(shoppingCalls().some((c) => c.method === "delete")).toBe(true);
+    expect(matched()).toEqual([
+      ["id", "shopping-new"],
+      ["status", "planned"],
+      ["updated_at", at],
+    ]);
+  });
+
+  test("手動の行に加算していたら、加算前の値に戻す", async () => {
+    const manual = { id: "shopping-1", name: "牛乳", desired_units: 2, linked_item_id: null };
+    responseQueues.items = [{ data: baseItem, error: null }];
+    responseQueues.shopping_list_items = [
+      { data: [{ ...manual, auto_added: false, status: "planned" }], error: null },
+      { data: { ...manual, desired_units: 3, updated_at: at }, error: null },
+    ];
+    const change = await maybeAutoReorder("item-1");
+
+    callLog = [];
+    await undoAutoReorder("item-1", change);
+
+    expect(shoppingCalls().some((c) => c.method === "delete")).toBe(false);
+    expect(shoppingCalls().find((c) => c.method === "update")?.args[0]).toEqual({
+      desired_units: 2,
+      linked_item_id: null,
+      auto_added: false,
+    });
+    expect(matched()).toContainEqual(["updated_at", at]);
+  });
+
+  test("自動追加のあとにさらに消費していたら、行を残す", async () => {
+    responseQueues.consumption_logs = [{ data: [{ id: "log-2" }], error: null }];
+
+    await undoAutoReorder("item-1", { rowId: "shopping-1", updatedAt: at, previous: null });
+
+    expect(callLog.find((c) => c.method === "gt")?.args).toEqual(["occurred_at", at]);
+    expect(shoppingCalls()).toHaveLength(0);
+  });
+
+  test("自動追加していなければ何もせず、失敗しても例外を投げない", async () => {
+    await undoAutoReorder("item-1", null);
+    expect(callLog).toHaveLength(0);
+
+    responseQueues.shopping_list_items = [{ data: null, error: { message: "boom" } }];
+    await undoAutoReorder("item-1", { rowId: "shopping-1", updatedAt: at, previous: null });
+    expect(shoppingCalls().some((c) => c.method === "delete")).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Skeleton } from "@/components/atoms/Skeleton";
@@ -23,14 +23,16 @@ import {
   useCreateItem,
   useItem,
 } from "@/hooks/useItems";
-import { useStorageLocations } from "@/hooks/useMasterData";
+import { useCategories, useStorageLocations } from "@/hooks/useMasterData";
 import { setItemTags, useCreateTag, useTags } from "@/hooks/useTags";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import { clearItemFormDraft } from "@/lib/itemFormDraft";
 import { OfflineError } from "@/lib/requireOnline";
+import { markShelfScanNameRegistered } from "@/lib/shelfScanReview";
 import { useToast } from "@/lib/toast-context";
 import {
+  dropExpiryForDailyGoods,
   getLotRemainingAmount,
   getQuickConsumeAmount,
   isAlreadyInStock,
@@ -62,7 +64,13 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const { toast } = useToast();
   const pendingFileRef = useRef<File | null>(null);
   const pendingImageUrlRef = useRef<string | null>(null);
+  const hasPendingDraftRef = useRef(false);
+  const handlePendingDraftChange = useCallback((isPending: boolean) => {
+    hasPendingDraftRef.current = isPending;
+  }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // 登録に失敗して押し直しても同じ登録として続け、アイテムを二重に作らない
+  const [registrationId] = useState(() => crypto.randomUUID());
   const [existingItem, setExistingItem] = useState<Item | null>(null);
   // #924: バーコードスキャンが在庫ありの既存アイテムに一致したときに表示する
   // クイック消費シート（QuickConsumeSheet）。existingItem とは独立に持つ:
@@ -74,6 +82,8 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const { data: tags = [] } = useTags();
   const createTag = useCreateTag();
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  /** 直前のバーコード読み取りで自動選択したタグ。 */
+  const prefilledTagIdsRef = useRef<string[]>([]);
   // スタック確認ダイアログの対象の既存アイテム（null なら閉じている）
   const [stackTarget, setStackTarget] = useState<Item | null>(null);
   const closeStackDialog = () => setStackTarget(null);
@@ -86,6 +96,8 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const { data: cloneSource, isLoading: isCloneLoading } = useItem(cloneFrom ?? "");
   const { data: userSettings, isLoading: isSettingsLoading } = useUserSettings();
   const { data: locations = [] } = useStorageLocations();
+  const { data: categories = [] } = useCategories();
+  const categoryById = Object.fromEntries(categories.map((c) => [c.id, c]));
 
   // #924: クイック消費シート用。対象ロットの選定はFEFO（expiry_date昇順）で行い
   // （docs/specs/features/quick-consume.md、既存の consumeItem/#446 と同じ優先順位）、
@@ -113,6 +125,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
           qc.invalidateQueries({ queryKey: [...LOTS_KEY, payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs", payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs-all"] }),
+          qc.invalidateQueries({ queryKey: ["shopping"] }),
         ]);
         toast(tc("undoSuccess"), "success");
       } catch (err) {
@@ -143,7 +156,11 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
     tagIds?: string[],
   ) => {
     void warnIfRepeatWaste({ barcode });
+    const previousTagIds = prefilledTagIdsRef.current;
+    prefilledTagIdsRef.current = (source === "db" && tagIds) || [];
     if (source === "db" && tagIds) setSelectedTagIds(tagIds);
+    // 前の商品のタグを、別の商品に残さない（#1544）。
+    else setSelectedTagIds((ids) => ids.filter((id) => !previousTagIds.includes(id)));
     if (source !== "db") {
       setExistingItem(null);
       setQuickConsumeItem(null);
@@ -162,6 +179,12 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
 
   const handleNameBlur = (name: string) => {
     void warnIfRepeatWaste({ name });
+  };
+
+  // 今回の入力の下書きを消す。復元か破棄を選んでいない前の下書きは残す（#1560）。
+  // 登録せずに使うだけの場合も、読み取りで埋まったフォームを下書きに残さない（#1546）。
+  const clearCurrentDraft = () => {
+    if (!cloneFrom && !hasPendingDraftRef.current) clearItemFormDraft("new-item");
   };
 
   // #924: 「1点使う」。ロットが1件以上あればFEFO先頭ロットを対象に既存の
@@ -194,6 +217,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
           unitsAfter: result.units,
           openedRemainingAfter: result.opened_remaining ?? null,
           logId: result._logId ?? null,
+          autoReorder: result._autoReorder ?? null,
         };
       } else {
         const result = await consumeItemDirect.mutateAsync({
@@ -212,6 +236,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
         undo,
       });
       setQuickConsumeItem(null);
+      clearCurrentDraft();
       void navigate({ to: "/" });
     } catch {
       // Error toast is handled by useConsumeLot/useConsumeItem's onError
@@ -225,6 +250,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
     const itemId = quickConsumeItem.id;
     const lotId = quickConsumeFefoLot?.id;
     setQuickConsumeItem(null);
+    clearCurrentDraft();
     void navigate({ to: "/items/$itemId/consume", params: { itemId }, search: { lotId } });
   };
 
@@ -242,14 +268,17 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const submitItem = async (values: ItemFormValues, forceNew: boolean) => {
     setIsSubmitting(true);
     try {
-      const item = await createItem.mutateAsync({ values, forceNew });
+      const item = await createItem.mutateAsync({ values, forceNew, registrationId });
       const result = item as Item & { _stacked?: boolean; _revived?: boolean };
       // #650: スタック（既存アイテムへの在庫加算）・復活（ソフトデリート解除）の
       // いずれも既存アイテムが対象なので、選択した画像・タグで上書きしてはならない。
       const isExistingItem = targetsExistingItem(result);
       // #672: アイテム自体の作成に成功した時点で下書きの役目は終わり
       // （タグ・画像の付随処理が後で失敗しても、テキスト項目の下書きは不要）。
-      if (!cloneFrom) clearItemFormDraft("new-item");
+      clearCurrentDraft();
+      // 棚スキャンの候補を登録したときは、残りの候補の確認に戻る。
+      const backTo =
+        prefillName && markShelfScanNameRegistered(qc, prefillName) ? "/items/shelf-scan" : "/";
 
       // タグを保存（既存アイテムへのスタック/復活時は上書きしない）
       if (selectedTagIds.length > 0 && !isExistingItem) {
@@ -274,7 +303,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
             err instanceof OfflineError ? "error" : "warning",
           );
           await qc.invalidateQueries({ queryKey: ["items"] });
-          void navigate({ to: "/" });
+          void navigate({ to: backTo });
           return;
         }
       }
@@ -282,10 +311,11 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
       await qc.invalidateQueries({ queryKey: ["items"] });
       if (result._stacked) {
         toast(t("stackSuccess"), "success");
-        void navigate({ to: "/items/$itemId", params: { itemId: item.id } });
+        if (backTo !== "/") void navigate({ to: backTo });
+        else void navigate({ to: "/items/$itemId", params: { itemId: item.id } });
       } else {
         toast(cloneFrom ? t("cloneSuccess") : t("createSuccess"), "success");
-        void navigate({ to: "/" });
+        void navigate({ to: backTo });
       }
     } catch {
       // error is handled by the mutation's onError
@@ -302,7 +332,8 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
       setIsSubmitting(true);
       try {
         const found = await findStackTargetByBarcode(values.barcode);
-        if (found && losesInputWhenStacked(found, values)) target = found;
+        if (found && found.id !== registrationId && losesInputWhenStacked(found, values))
+          target = found;
       } catch {
         toast(navigator.onLine ? tc("unknownError") : tc("offlineError"), "error");
         return;
@@ -379,7 +410,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
         <AlreadyInStockBanner
           units={existingItem.units}
           locationName={existingItemLocationName}
-          expiryDate={existingItem.expiry_date}
+          expiryDate={dropExpiryForDailyGoods([existingItem], categoryById)[0]?.expiry_date ?? null}
           onAddNewLot={() => setExistingItem(null)}
           onViewExisting={() => {
             void navigate({ to: "/items/$itemId", params: { itemId: existingItem.id } });
@@ -416,10 +447,14 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
         onPendingImageUrlChange={(url) => {
           pendingImageUrlRef.current = url;
         }}
+        onPendingDraftChange={handlePendingDraftChange}
         prefillFromBarcode
         onBarcodeScanned={(barcode, source, defaults, tagIds) => {
           void handleBarcodeScanned(barcode, source, defaults, tagIds);
         }}
+        // 前に読み取った商品とは別のものになるので、普通の新規登録に戻す（#1524）。
+        // 同じバーコードに戻した場合は、登録時に findStackTargetByBarcode が見つける。
+        onBarcodeEdited={() => setExistingItem(null)}
         onNameBlur={handleNameBlur}
         submitLabel={existingItem ? t("stackSubmitLabel") : undefined}
         // #833: stacking onto an existing item reuses that item's content_amount to

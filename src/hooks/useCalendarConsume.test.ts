@@ -30,6 +30,8 @@ const makeBuilder = (table: string, response: SupabaseResponse) => {
     select: chainMethod("select"),
     eq: chainMethod("eq"),
     is: chainMethod("is"),
+    gt: chainMethod("gt"),
+    limit: chainMethod("limit"),
     order: chainMethod("order"),
     insert: chainMethod("insert"),
     update: chainMethod("update"),
@@ -280,7 +282,7 @@ describe("useCalendarConsume.check", () => {
     ];
     responseQueues.shopping_list_items = [
       { data: [], error: null }, // mergeAutoReorderRow: 重複planned行なし
-      { data: null, error: null }, // 自動追加のinsert
+      { data: { id: "shopping-new", updated_at: "2026-01-02T00:00:00Z" }, error: null }, // 自動追加のinsert
     ];
     responseQueues.consumption_logs = [{ data: { id: "log-1" }, error: null }];
 
@@ -297,6 +299,18 @@ describe("useCalendarConsume.check", () => {
       linked_item_id: "item-1",
       auto_added: true,
     });
+
+    // #1470: 元に戻すと、その消費で自動追加した行も取り消す
+    callLog = [];
+    responseQueues.item_lots = [{ data: { id: "lot-1" }, error: null }];
+    responseQueues.items = [{ data: { content_amount: 1 }, error: null }];
+    const lotId = result.current.pendingRemovalList[0]!.lotId;
+    await act(async () => {
+      await result.current.undo(lotId);
+    });
+    const rowCalls = callLog.filter((c) => c.table === "shopping_list_items");
+    expect(rowCalls.some((c) => c.method === "delete")).toBe(true);
+    expect(rowCalls.find((c) => c.method === "eq")?.args).toEqual(["id", "shopping-new"]);
   });
 
   test("今月中に期限が来る有効なロットが無い場合、在庫更新をせずに終了する", async () => {

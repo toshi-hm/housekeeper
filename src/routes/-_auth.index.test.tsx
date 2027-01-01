@@ -233,6 +233,22 @@ describe("DashboardPage", () => {
     expect(queryByText(URGENT_BANNER_RE)).not.toBeNull();
   });
 
+  it.each([true, false])(
+    "再取得に失敗しても、取得済みの一覧は残す (#1558, 初回の失敗=%p)",
+    async (isLoadingError) => {
+      itemsspy.mockReturnValue({
+        data: isLoadingError ? undefined : [makeItem({ id: "cached", name: "取得済みの品" })],
+        isLoading: false,
+        error: new Error("Failed to fetch"),
+        isError: true,
+        isLoadingError,
+      } as unknown as ReturnType<typeof useItemsModule.useItems>);
+      const { queryByText, queryAllByText } = await renderPage();
+      expect(queryByText(/^(読み込みに失敗しました|Failed to load)/) !== null).toBe(isLoadingError);
+      expect(queryAllByText("取得済みの品").length > 0).toBe(!isLoadingError);
+    },
+  );
+
   it("フィルターパネルの各セレクトがlabelから参照できる (#900)", async () => {
     const { getByLabelText } = await renderPage();
 
@@ -684,7 +700,7 @@ describe("DashboardPage", () => {
     const user = userEvent.setup();
     const { getByPlaceholderText, getByRole, getAllByText } = await renderPage();
     await user.click(getByRole("button", { name: i18n.t("bulkSelect", { ns: "items" }) }));
-    await user.click(getByRole("checkbox", { name: "牛乳" }));
+    await user.click(getByRole("checkbox", { name: /牛乳/ }));
     expect(
       getAllByText(i18n.t("bulkSelectedCount", { ns: "items", count: 1 })).length,
     ).toBeGreaterThan(0);
@@ -695,5 +711,38 @@ describe("DashboardPage", () => {
         getAllByText(i18n.t("bulkSelectedCount", { ns: "items", count: 0 })).length,
       ).toBeGreaterThan(0),
     );
+  });
+
+  describe("予算のチップ (#1500)", () => {
+    const chipText = (percent: number) => i18n.t("stats:budgetBannerMessage", { percent });
+    const stubBudget = (percentUsed: number, tier: "normal" | "caution" | "over") =>
+      spyOn(useStatsModule, "useBudgetStatus").mockReturnValue({
+        status: { monthlyBudget: 100, currentSpend: percentUsed, percentUsed, tier },
+        isLoading: false,
+        isError: false,
+        refetch: () => {},
+      });
+
+    it.each([
+      ["caution", 85],
+      ["over", 120],
+    ] as const)("ほかの通知が無くても、%s なら表示する", async (tier, percent) => {
+      const budgetSpy = stubBudget(percent, tier);
+      const { getByText } = await renderPage();
+      expect(getByText(chipText(percent))).toBeTruthy();
+      budgetSpy.mockRestore();
+    });
+
+    it("80% 未満なら表示しない", async () => {
+      const budgetSpy = stubBudget(50, "normal");
+      const { queryByText } = await renderPage();
+      expect(queryByText(chipText(50))).toBeNull();
+      budgetSpy.mockRestore();
+    });
+  });
+
+  it("買い物リストへの一括追加は、追加済みのアイテムの希望数を増やさない経路を使う (#1508)", async () => {
+    await renderPage();
+    expect(upsertShoppingItemSpy.mock.calls).toContainEqual([{ fromAlert: true }]);
   });
 });

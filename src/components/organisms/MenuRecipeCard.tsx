@@ -256,8 +256,14 @@ export const MenuRecipeCard = ({
         return;
       }
       setDialog(null);
-      if (result.failedItemIds.length > 0) {
-        toast(t("cookPartial", { count: result.failedItemIds.length }), "warning");
+      // 在庫が足りずに減らさなかった分も、減らせなかった食材として伝える。伝えないと成功に見える。
+      // 削除済みの在庫は、下で別の理由として伝える
+      const notDeducted = new Set([
+        ...result.failedItemIds,
+        ...result.skippedItemIds.filter((itemId) => itemsById[itemId]),
+      ]).size;
+      if (notDeducted > 0) {
+        toast(t("cookPartial", { count: notDeducted }), "warning");
       } else if (
         result.missingItemIngredientIds.length > 0 ||
         result.unconsumedIngredientIds.length > 0
@@ -412,7 +418,6 @@ export const MenuRecipeCard = ({
         className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left"
         aria-expanded={expanded}
         aria-controls={detailsId}
-        aria-label={t(expanded ? "collapse" : "expand", { name: recipe.name })}
         onClick={() => setExpanded((v) => !v)}
       >
         <MenuRecipeImage
@@ -434,6 +439,9 @@ export const MenuRecipeCard = ({
           className={cn("h-4 w-4 shrink-0 transition-transform", expanded && "rotate-180")}
           aria-hidden="true"
         />
+        <span className="sr-only">
+          {t(expanded ? "collapse" : "expand", { name: recipe.name })}
+        </span>
       </button>
 
       {expanded ? (

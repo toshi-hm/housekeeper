@@ -492,7 +492,14 @@ describe("cookMenuRecipe", () => {
 
     expect(result.status).toBe("blocked");
     expect(result.shortages).toEqual([
-      { item_id: "item-1", item_name: "鮭", required: 5, available: 1, unit: "切れ" },
+      {
+        item_id: "item-1",
+        item_name: "鮭",
+        required: 5,
+        available: 1,
+        unit: "切れ",
+        content_amount: expect.any(Number),
+      },
     ]);
     expect(callLog.some((c) => c.table === "menu_recipes")).toBe(false);
   });

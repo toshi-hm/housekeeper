@@ -1,5 +1,6 @@
 import { fetchAllPages } from "../_shared/pagination.ts";
 import { dropExpiryForDailyGoods } from "../_shared/itemType.ts";
+import { getUsedUpAt, type UsedUpFields } from "../_shared/usedUp.ts";
 import { z } from "npm:zod@4";
 import type { InventoryItem, RecentlyConsumedItem } from "./types.ts";
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
@@ -44,7 +45,9 @@ const inventoryItemSchema = z
 const recentItemSchema = z.object({
   name: z.string(),
   units: z.number(),
+  opened_remaining: z.number().nullable(),
   deleted_at: z.string().nullable(),
+  deletion_reason: z.string().nullable(),
 });
 const recentlyConsumedRowSchema = z
   .object({
@@ -89,11 +92,11 @@ export const fetchRecentlyConsumedItems = async (
 
   // Fetch recent consumption logs joined with item state.
   // units_after in consumption_logs reflects lot-level units, not the whole item,
-  // so we include the item's current units and deleted_at to determine if it's fully gone.
+  // so we include the item's current stock to determine if it's fully used up.
   let data: Array<{
     item_id: string;
     occurred_at: string;
-    items: { name: string; units: number; deleted_at: string | null } | null;
+    items: ({ name: string } & UsedUpFields) | null;
   }>;
   try {
     // #695: mirrors the #669 fix — page through with a stable order
@@ -102,7 +105,9 @@ export const fetchRecentlyConsumedItems = async (
     data = await fetchAllPages(async (from, to) => {
       const { data, error } = await supabase
         .from("consumption_logs")
-        .select("item_id, occurred_at, items(name, units, deleted_at)")
+        .select(
+          "item_id, occurred_at, items(name, units, opened_remaining, deleted_at, deletion_reason)",
+        )
         .gte("occurred_at", twoMonthsAgo.toISOString())
         .order("occurred_at", { ascending: false })
         .order("id", { ascending: true })
@@ -115,20 +120,20 @@ export const fetchRecentlyConsumedItems = async (
     return null;
   }
 
-  // Keep only items that are currently empty: deleted or units=0.
-  // Items still in inventory with units>0 are already in the inventory context.
+  // Keep only items that were really used up, not ones thrown away or archived.
   // Deduplicate: keep the most recent consumption event per item.
   const seen = new Set<string>();
   const result: RecentlyConsumedItem[] = [];
   for (const row of data) {
     const item = row.items;
     if (!item || seen.has(row.item_id)) continue;
-    if (item.deleted_at !== null || item.units === 0) {
+    const usedUpAt = getUsedUpAt(item, row.occurred_at);
+    if (usedUpAt !== null) {
       seen.add(row.item_id);
       result.push({
         item_id: row.item_id,
         item_name: item.name,
-        last_consumed_at: row.occurred_at,
+        last_consumed_at: usedUpAt,
       });
     }
   }

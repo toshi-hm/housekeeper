@@ -16,8 +16,10 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { LOTS_KEY, restoreLotConsumption, useConsumeLot, useItemLots } from "@/hooks/useItemLots";
 import { useItem } from "@/hooks/useItems";
+import { useCategories } from "@/hooks/useMasterData";
 import { useSpeechInput } from "@/hooks/useSpeechInput";
 import { useUndoableAction } from "@/hooks/useUndoableAction";
+import type { AutoReorderChange } from "@/lib/autoReorder";
 import { parseConsumeSpeech } from "@/lib/consumeSpeechParse";
 import { parseLocalDate } from "@/lib/dateUtils";
 import { OfflineError } from "@/lib/requireOnline";
@@ -32,6 +34,7 @@ import {
   getLotRemainingAmount,
   isLotFrozen,
   type ItemLot,
+  resolveItemType,
   roundFloat,
 } from "@/types/item";
 
@@ -43,7 +46,7 @@ const consumptionErrorKey = {
 
 // Dynamic i18n key lookup for consumption reason chips — see CLAUDE.md's
 // "i18n キーの動的参照ルール" (Key Map instead of template-literal concatenation
-// so i18next-parser's static-literal extraction still covers every key, and
+// to make the set of keys explicit for static extraction, and
 // TS enforces exhaustiveness against ConsumeReason).
 const consumeReasonLabelKey = {
   cooking: "consumeReasonCooking",
@@ -62,6 +65,7 @@ interface ConsumeLotUndoPayload {
   unitsAfter: number;
   openedRemainingAfter: number | null;
   logId: string | null;
+  autoReorder: AutoReorderChange | null;
 }
 
 export const ItemConsumePage = () => {
@@ -76,7 +80,12 @@ export const ItemConsumePage = () => {
     isError: itemError,
     refetch: refetchItem,
   } = useItem(itemId);
-  const { data: lots = [], isLoading: lotsLoading, isError: lotsError } = useItemLots(itemId);
+  const {
+    data: lots = [],
+    isLoading: lotsLoading,
+    isLoadingError: lotsError,
+  } = useItemLots(itemId);
+  const { data: categories = [] } = useCategories();
   const consumeLot = useConsumeLot();
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -102,12 +111,14 @@ export const ItemConsumePage = () => {
           unitsAfter: payload.unitsAfter,
           openedRemainingAfter: payload.openedRemainingAfter,
           logId: payload.logId,
+          autoReorder: payload.autoReorder,
         });
         await Promise.all([
           qc.invalidateQueries({ queryKey: ["items"] }),
           qc.invalidateQueries({ queryKey: [...LOTS_KEY, payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs", payload.itemId] }),
           qc.invalidateQueries({ queryKey: ["consumption-logs-all"] }),
+          qc.invalidateQueries({ queryKey: ["shopping"] }),
         ]);
         toast(tc("undoSuccess"), "success");
       } catch (err) {
@@ -158,6 +169,13 @@ export const ItemConsumePage = () => {
   const contentAmount = item?.content_amount ?? 0;
   const getLotTotal = (l: ItemLot): number =>
     getLotRemainingAmount(l.units, contentAmount, l.opened_remaining ?? null);
+  // 日用品へ変えた後も DB に残る期限は表示しない（#937、#1548）。
+  const isDailyGoods =
+    !!item &&
+    resolveItemType(
+      item,
+      categories.find((category) => category.id === item.category_id),
+    ) === "daily_goods";
   // 番号は詳細画面と揃えるため、使い切ったロットも含む lots 内の位置で付ける (#1469)
   const activeLots = lots.filter((l) => getLotTotal(l) > 0);
   const hasMultipleLots = activeLots.length > 1;
@@ -249,8 +267,13 @@ export const ItemConsumePage = () => {
         unitsAfter: result.units,
         openedRemainingAfter: result.opened_remaining ?? null,
         logId: result._logId ?? null,
+        autoReorder: result._autoReorder ?? null,
       });
-      void navigate({ to: "/items/$itemId", params: { itemId } });
+      void navigate({
+        to: "/items/$itemId",
+        params: { itemId },
+        search: (prev) => ({ dashboard: prev.dashboard }),
+      });
     } catch {
       // Error toast is handled by useConsumeLot.onError
     }
@@ -275,8 +298,13 @@ export const ItemConsumePage = () => {
         unitsAfter: result.units,
         openedRemainingAfter: result.opened_remaining ?? null,
         logId: result._logId ?? null,
+        autoReorder: result._autoReorder ?? null,
       });
-      void navigate({ to: "/items/$itemId", params: { itemId } });
+      void navigate({
+        to: "/items/$itemId",
+        params: { itemId },
+        search: (prev) => ({ dashboard: prev.dashboard }),
+      });
     } catch {
       setShowConsumeAll(false);
       // Error toast is handled by useConsumeLot.onError
@@ -298,7 +326,13 @@ export const ItemConsumePage = () => {
           variant="ghost"
           size="icon"
           aria-label={t("back")}
-          onClick={() => void navigate({ to: "/items/$itemId", params: { itemId } })}
+          onClick={() =>
+            void navigate({
+              to: "/items/$itemId",
+              params: { itemId },
+              search: (prev) => ({ dashboard: prev.dashboard }),
+            })
+          }
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
@@ -306,7 +340,13 @@ export const ItemConsumePage = () => {
           <p className="font-medium">{t("lotsLoadError")}</p>
           <Button
             variant="outline"
-            onClick={() => void navigate({ to: "/items/$itemId", params: { itemId } })}
+            onClick={() =>
+              void navigate({
+                to: "/items/$itemId",
+                params: { itemId },
+                search: (prev) => ({ dashboard: prev.dashboard }),
+              })
+            }
           >
             {t("back")}
           </Button>
@@ -317,7 +357,10 @@ export const ItemConsumePage = () => {
 
   if (itemError && !item) {
     return (
-      <ItemLoadError onRetry={() => void refetchItem()} onBack={() => void navigate({ to: "/" })} />
+      <ItemLoadError
+        onRetry={() => void refetchItem()}
+        onBack={() => void navigate({ to: "/", search: (prev) => prev.dashboard ?? {} })}
+      />
     );
   }
 
@@ -328,14 +371,17 @@ export const ItemConsumePage = () => {
           variant="ghost"
           size="icon"
           aria-label={t("back")}
-          onClick={() => void navigate({ to: "/" })}
+          onClick={() => void navigate({ to: "/", search: (prev) => prev.dashboard ?? {} })}
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div className="space-y-4 rounded-lg border border-destructive p-4 text-destructive">
           <p className="font-medium">{t("itemNotFound")}</p>
           <p className="text-sm text-muted-foreground">{t("itemNotFoundDescription")}</p>
-          <Button variant="outline" onClick={() => void navigate({ to: "/" })}>
+          <Button
+            variant="outline"
+            onClick={() => void navigate({ to: "/", search: (prev) => prev.dashboard ?? {} })}
+          >
             {t("backToItems")}
           </Button>
         </div>
@@ -382,7 +428,13 @@ export const ItemConsumePage = () => {
           variant="ghost"
           size="icon"
           aria-label={t("back")}
-          onClick={() => void navigate({ to: "/items/$itemId", params: { itemId } })}
+          onClick={() =>
+            void navigate({
+              to: "/items/$itemId",
+              params: { itemId },
+              search: (prev) => ({ dashboard: prev.dashboard }),
+            })
+          }
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
@@ -417,7 +469,7 @@ export const ItemConsumePage = () => {
                       amount: item.content_amount,
                       unit: item.content_unit,
                     });
-              const effectiveExpiry = getLotEffectiveExpiry(lot);
+              const effectiveExpiry = isDailyGoods ? null : getLotEffectiveExpiry(lot);
               return (
                 <button
                   key={lot.id}

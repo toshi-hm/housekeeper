@@ -119,8 +119,8 @@ end $$;
 
 理由プリセットの表示ラベルは CLAUDE.md の Key Map 規約に従い、
 `ConsumeReason`（`"cooking" | "expired" | "gift" | "other"`）→ i18n キーの
-`as const satisfies Record<...>` マップ経由で参照する（i18next-parser は動的キーを
-抽出できないため、対応する `items.json` のキーは手動管理）。
+`as const satisfies Record<...>` マップ経由で参照する（静的抽出が動的キーをすべて解決できるとは限らないため、
+対応する `items.json` のキーを確認する）。
 
 ## エクスポート（#66 / #358 / #381）
 
@@ -238,7 +238,8 @@ end $$;
   `computeMonthlyConsumption()` を内部で再利用）が返す `monthly` / `averagePerMonth` / `unit` /
   `estimatedWeeksRemaining` を受け取り、棒グラフ + 「平均: X/月」+「推定残り: 約X週」を表示する
 - 推定残り週数は「現在の在庫量（`content_unit` 換算の総量、`getLotRemainingAmount()`）÷
-  週あたり平均消費ペース」で算出する。直近3ヶ月に消費ログが無い場合はデータ不足メッセージを表示する
+  週あたり平均消費ペース」で算出する。平均は、集計期間の初日（使い始めがそれより後なら
+  最初の消費日）から今日までの日数（下限30日）で割る。直近3ヶ月に消費ログが無い場合はデータ不足メッセージを表示する
 - 表示のみ（書き込みなし）。データ取得・算出は呼び出し側（`_auth/items/$itemId` route）が行う
 
 ## 購入先（店舗）記録と店舗別価格比較（#697）

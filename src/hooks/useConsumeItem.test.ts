@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { createElement, type ReactNode } from "react";
 
 import { ConcurrentUpdateError } from "@/lib/requireOnline";
@@ -523,5 +523,49 @@ describe("useConsumeItem", () => {
       expect.stringMatching(/^(unknownError|An error occurred|エラーが発生しました)$/),
       "error",
     );
+  });
+});
+
+describe("consumeItem - ロットの更新後に通信が切れた場合 (#1543)", () => {
+  test("消費は成功とし、元に戻す情報を返して、集計は後からやり直す", async () => {
+    const lot = {
+      id: "lot-1",
+      item_id: "item-1",
+      units: 3,
+      opened_remaining: null,
+      expiry_date: null,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    const offline = { data: null, error: { message: "TypeError: Failed to fetch", code: "" } };
+    responseQueues.item_lots = [
+      { data: [lot], error: null },
+      { data: { ...lot, units: 2 }, error: null },
+      offline,
+    ];
+    responseQueues.items = [offline, offline, offline];
+    responseQueues.consumption_logs = [{ data: { id: "log-1" }, error: null }];
+    const timers = spyOn(globalThis, "setTimeout").mockReturnValue(
+      0 as unknown as ReturnType<typeof setTimeout>,
+    );
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const result = await consumeItem({ item: makeItem({ units: 3 }), deltaAmount: 1 });
+      expect(result._undo).toMatchObject({ kind: "lot", unitsBefore: 3, unitsAfter: 2 });
+      expect(timers).toHaveBeenCalledTimes(1);
+
+      // 予約したやり直しが、在庫数を直す。
+      responseQueues.item_lots = [
+        { data: [{ units: 2, opened_remaining: null, expiry_date: null }], error: null },
+      ];
+      responseQueues.items = [{ data: { content_amount: 1 }, error: null }];
+      callLog = [];
+      (timers.mock.calls[0]?.[0] as () => void)();
+      await Bun.sleep(0);
+      const update = callLog.find((c) => c.table === "items" && c.method === "update");
+      expect(update?.args[0]).toMatchObject({ units: 2 });
+    } finally {
+      timers.mockRestore();
+      warn.mockRestore();
+    }
   });
 });

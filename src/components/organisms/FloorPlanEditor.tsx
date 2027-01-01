@@ -1,4 +1,4 @@
-import { useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ import type { StorageLocation } from "@/types/item";
 interface FloorPlanEditorProps {
   initialDocument: FloorPlanDocument;
   onSave: (document: FloorPlanDocument) => void;
+  /** 保存していない変更の有無が変わったとき。 */
+  onDirtyChange?: (isDirty: boolean) => void;
   isSaving?: boolean;
   storageLocationMarkers?: FloorPlanStorageLocationMarker[];
   storageLocations?: StorageLocation[];
@@ -56,6 +58,7 @@ const newId = (): string => crypto.randomUUID();
 export const FloorPlanEditor = ({
   initialDocument,
   onSave,
+  onDirtyChange,
   isSaving = false,
   storageLocationMarkers = [],
   storageLocations = [],
@@ -83,6 +86,26 @@ export const FloorPlanEditor = ({
   const [isMarkerMode, setIsMarkerMode] = useState(false);
   const [drag, setDrag] = useState<DragState | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+
+  const isDirty = state.undoStack.length > 0;
+  useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
+
+  // The browser decides whether a touch pans at touchstart, before the
+  // re-render that adds `touch-none` for the drag, so a drag on a wall/shape
+  // was cancelled as a pan (#1527). React registers onTouchStart as passive,
+  // so preventDefault needs a native listener. Touches on the empty canvas and
+  // multi-touch keep scrolling/zooming.
+  const canDragExisting = tool === "select" && !isMarkerMode;
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || !canDragExisting) return;
+    const handleTouchStart = (event: TouchEvent) => {
+      const isOnObject = event.target instanceof Element && event.target.closest('[role="button"]');
+      if (event.touches.length === 1 && isOnObject) event.preventDefault();
+    };
+    svg.addEventListener("touchstart", handleTouchStart, { passive: false });
+    return () => svg.removeEventListener("touchstart", handleTouchStart);
+  }, [canDragExisting]);
 
   // Reads a client-space pointer position off the current svgRef rather than
   // event.currentTarget, so it works both for handlers bound to the <svg>
@@ -501,7 +524,7 @@ export const FloorPlanEditor = ({
           // touch-none is required or the browser's own pan gesture fights
           // the JS-driven drag on touch devices (#870 review).
           className={`h-auto min-h-80 w-full min-w-[480px] ${
-            tool === "select" && !isMarkerMode && !drag ? "touch-auto" : "touch-none"
+            canDragExisting && !drag ? "touch-auto" : "touch-none"
           }`}
           role="application"
           tabIndex={0}
@@ -617,6 +640,17 @@ export const FloorPlanEditor = ({
             const shapeLabel = shape.label
               ? `${toolLabel[shape.kind]}: ${shape.label}`
               : `${toolLabel[shape.kind]} ${sameKindIndex}`;
+            const isSelected = state.selectedId === shape.id;
+            const paint = {
+              fill: isSelected
+                ? "hsl(var(--destructive) / 0.16)"
+                : shape.kind === "label"
+                  ? "transparent"
+                  : "hsl(var(--primary) / 0.12)",
+              stroke: isSelected ? "hsl(var(--destructive))" : "hsl(var(--primary))",
+              strokeWidth: "2",
+              strokeDasharray: shape.kind === "label" ? "4 4" : undefined,
+            };
             return (
               <g
                 key={shape.id}
@@ -635,24 +669,24 @@ export const FloorPlanEditor = ({
                   }
                 }}
               >
-                <rect
-                  x={shapeX}
-                  y={shapeY}
-                  width={shape.width}
-                  height={shape.height}
-                  rx="4"
-                  fill={
-                    state.selectedId === shape.id
-                      ? "hsl(var(--destructive) / 0.16)"
-                      : "hsl(var(--primary) / 0.12)"
-                  }
-                  stroke={
-                    state.selectedId === shape.id
-                      ? "hsl(var(--destructive))"
-                      : "hsl(var(--primary))"
-                  }
-                  strokeWidth="2"
-                />
+                {shape.kind === "circle" ? (
+                  <ellipse
+                    cx={shapeX + shape.width / 2}
+                    cy={shapeY + shape.height / 2}
+                    rx={shape.width / 2}
+                    ry={shape.height / 2}
+                    {...paint}
+                  />
+                ) : (
+                  <rect
+                    x={shapeX}
+                    y={shapeY}
+                    width={shape.width}
+                    height={shape.height}
+                    rx="4"
+                    {...paint}
+                  />
+                )}
                 {shape.label && (
                   <text x={shapeX + 4} y={shapeY + 16} fontSize="12" fill="currentColor">
                     {shape.label}

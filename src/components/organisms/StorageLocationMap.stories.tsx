@@ -42,3 +42,12 @@ export const PhotoWithoutPins: Story = {
     unpinnedItems: [],
   },
 };
+
+// #1529: 写真を消した後も、ピンを置いたアイテムを一覧で確認できる。
+export const NoPhotoWithPins: Story = {
+  args: {
+    photoUrl: null,
+    pinnedItems: [{ id: "1", name: "牛乳", x: 0.2, y: 0.3 }],
+    unpinnedItems: [{ id: "2", name: "卵" }],
+  },
+};

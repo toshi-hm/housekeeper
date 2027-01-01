@@ -2,7 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { createLot, LOTS_KEY, reviveSoftDeletedItem, syncItemAggregate } from "@/hooks/useItemLots";
-import { normalizeCreateValues, normalizeUpdateValues } from "@/hooks/useItems";
+import {
+  normalizeCreateValues,
+  normalizeUpdateValues,
+  saveEnteredWarranty,
+} from "@/hooks/useItems";
 import { PURCHASE_HISTORY_KEY } from "@/hooks/usePurchaseHistory";
 import { barcodeVariants } from "@/lib/barcode";
 import { purchaseItemIdFor, purchaseLotIdFor } from "@/lib/deterministicId";
@@ -139,6 +143,14 @@ const mergeIntoDuplicatePlannedItem = async (
   throw new ConcurrentUpdateError();
 };
 
+/** 品名の変更先が、すでにリストにある（#1547）。 */
+class DuplicateShoppingNameError extends Error {
+  constructor() {
+    super("Another planned shopping item has the same name");
+    this.name = "DuplicateShoppingNameError";
+  }
+}
+
 /** `useUpsertShoppingItem` の実処理。単体テストのため素の関数として切り出している。 */
 export const upsertShoppingItem = async (input: UpsertShoppingItemInput) => {
   requireOnline();
@@ -190,9 +202,30 @@ export const upsertShoppingItem = async (input: UpsertShoppingItemInput) => {
       const merged = await mergeIntoDuplicatePlannedItem(input);
       if (merged) return merged;
     }
+    if (error.code === "23505") throw new DuplicateShoppingNameError();
     throw new Error(error.message);
   }
   return data;
+};
+
+/**
+ * 在庫アラートからの追加。同じ在庫に紐づく予定の行がすでにあれば何もしない。
+ * 応答だけが失われてキューから再送されたとき、希望数を二重に足さないため。
+ */
+export const addAlertToShoppingList = async (input: UpsertShoppingItemInput) => {
+  if (input.linked_item_id) {
+    requireOnline();
+    const { data, error } = await supabase
+      .from("shopping_list_items")
+      .select("*")
+      .eq("status", "planned")
+      .eq("linked_item_id", input.linked_item_id)
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (data) return data;
+  }
+  return upsertShoppingItem(input);
 };
 
 export interface ShoppingMutationOptions {
@@ -211,12 +244,16 @@ export const isQueueableShoppingError = (error: unknown): boolean =>
 
 export const useUpsertShoppingItem = ({
   suppressQueueableErrorToast = false,
-}: ShoppingMutationOptions = {}) => {
+  fromAlert = false,
+}: ShoppingMutationOptions & {
+  /** 在庫アラートからの追加（{@link addAlertToShoppingList}）。 */
+  fromAlert?: boolean;
+} = {}) => {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { t } = useTranslation("common");
   return useMutation({
-    mutationFn: upsertShoppingItem,
+    mutationFn: fromAlert ? addAlertToShoppingList : upsertShoppingItem,
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: [QUERY_KEY] });
     },
@@ -226,6 +263,8 @@ export const useUpsertShoppingItem = ({
         toast(t("offlineError"), "error");
       } else if (error instanceof ConcurrentUpdateError) {
         toast(t("lotConflictError"), "error");
+      } else if (error instanceof DuplicateShoppingNameError) {
+        toast(t("duplicateShoppingNameError"), "error");
       } else {
         toast(t("unknownError"), "error");
       }
@@ -290,7 +329,8 @@ const markShoppingItemPurchased = async (shoppingItemId: string, itemId: string)
  * `item_type`（種別）は含める。購入店（`store_name`）は `item_lots` の列で
  * `lotValuesFromForm` が保存し、タグは items_to_tags なので呼び出し側（購入画面）が別途保存する。
  *
- * `units`/`content_amount`/`content_unit`/`barcode` 等は含めない —
+ * `barcode` は入力があるときだけ含める（空欄で登録済みの値を消さない、#1545）。
+ * `units`/`content_amount`/`content_unit` 等は含めない —
  * これらはロット（`lotValuesFromForm`）または `syncItemAggregate` が
  * 別途扱う値であり、購入フォームの `units`（今回購入した数量）を
  * そのまま item 側の `units` に書くと在庫数が壊れるため。
@@ -299,6 +339,7 @@ const markShoppingItemPurchased = async (shoppingItemId: string, itemId: string)
  */
 const mergeableItemFieldsFromForm = (itemValues: ItemFormValues) =>
   normalizeUpdateValues({
+    ...(itemValues.barcode ? { barcode: itemValues.barcode } : {}),
     category_id: itemValues.category_id,
     storage_location_id: itemValues.storage_location_id,
     notes: itemValues.notes,
@@ -311,6 +352,11 @@ const mergeableItemFieldsFromForm = (itemValues: ItemFormValues) =>
     expiry_type: itemValues.expiry_type,
     item_type: itemValues.item_type,
     image_path: itemValues.image_path,
+    // 保管場所とそろえて保存する。片方だけだと前の場所のピンが残る（#1523）。
+    // 項目がない古いオフラインキューの入力では、今のピンを変えない。
+    ...(itemValues.pin_x !== undefined && itemValues.pin_y !== undefined
+      ? { pin_x: itemValues.pin_x, pin_y: itemValues.pin_y }
+      : {}),
   });
 
 export const lotValuesFromForm = (itemValues: ItemFormValues) => ({
@@ -497,6 +543,16 @@ const createItemForPurchase = async (
   return newItem as Item;
 };
 
+/** 購入の結果。`_` で始まる項目は呼び出し側の後処理用で、DB の列ではない。 */
+export type PurchasedItem = Item & {
+  _stacked?: boolean;
+  _revived?: boolean;
+  /** 今の値をダイアログに表示していたアイテムへ加算したとき true。 */
+  _prefilled?: boolean;
+  /** 加算する前の画像。差し替えたときに古いファイルを消すために使う。 */
+  _previousImagePath?: string | null;
+};
+
 /**
  * ショッピングリストのアイテムを「購入済み」にし、対応する在庫アイテムを
  * 作成/スタック/復活させる。各クエリの `error` を必ず検査し、失敗時は
@@ -506,7 +562,8 @@ export const purchaseShoppingItem = async ({
   shoppingItemId,
   itemValues,
   applyMergeFields = false,
-}: PurchaseInput): Promise<Item & { _stacked?: boolean; _revived?: boolean }> => {
+  linkedItemId: confirmedLinkedItemId = null,
+}: PurchaseInput): Promise<PurchasedItem> => {
   requireOnline();
   const user = await requireAuthenticatedUser();
 
@@ -521,7 +578,9 @@ export const purchaseShoppingItem = async ({
     .eq("id", shoppingItemId)
     .maybeSingle();
   if (shoppingRowForLinkError) throw shoppingRowForLinkError;
-  const linkedItemId = shoppingRowForLink?.linked_item_id ?? null;
+  const linkedItemId = shoppingRowForLink
+    ? shoppingRowForLink.linked_item_id
+    : confirmedLinkedItemId;
   const reservedItemId = shoppingRowForLink?.created_item_id ?? null;
 
   // 前回の試行が新規作成パスでアイテムを作った後、created_item_id の予約前に
@@ -590,11 +649,17 @@ export const purchaseShoppingItem = async ({
         reservedItemId,
         lotValuesFromForm(itemValues),
       );
+      if (!applyMergeFields) await saveEnteredWarranty(linkedActiveItem.id, itemValues);
       await syncItemAggregate(linkedActiveItem.id);
       await markShoppingItemPurchased(shoppingItemId, linkedActiveItem.id);
       // 既存アイテムへのスタック。呼び出し側が画像アップロードで既存画像を
       // 上書きしないよう _stacked を立てる（バーコード一致経路と同じ規約、#894）。
-      return { ...(updatedLinkedItem as Item), _stacked: true };
+      return {
+        ...(updatedLinkedItem as Item),
+        _stacked: true,
+        _prefilled: applyMergeFields,
+        _previousImagePath: linkedActiveItem.image_path,
+      };
     }
 
     const { data: linkedDeletedItem, error: linkedDeletedItemError } = await supabase
@@ -608,7 +673,8 @@ export const purchaseShoppingItem = async ({
     if (linkedDeletedItem && linkedDeletedItem.deletion_reason !== "expired_waste") {
       // このパスはフォームがプリフィルされない（#879セルフレビュー、
       // PurchaseInput.applyMergeFields のコメント参照）ため、items 側の
-      // フィールドは復活(deleted_at解除)のみで、フォーム入力は反映しない。
+      // フィールドは復活(deleted_at解除)のみで、フォーム入力は反映しない
+      // （入力された保証期限だけは保存する。バーコード一致の経路も同じ、#1502）。
       const revivedLinked = await reviveSoftDeletedItem(linkedDeletedItem.id);
       await reserveAndCreateLot(
         shoppingItemId,
@@ -617,6 +683,7 @@ export const purchaseShoppingItem = async ({
         reservedItemId,
         lotValuesFromForm(itemValues),
       );
+      await saveEnteredWarranty(linkedDeletedItem.id, itemValues);
       await syncItemAggregate(linkedDeletedItem.id);
       await markShoppingItemPurchased(shoppingItemId, revivedLinked.id);
       // 既存アイテムの復活。呼び出し側が画像アップロードで既存画像を
@@ -650,6 +717,7 @@ export const purchaseShoppingItem = async ({
         reservedItemId,
         lotValuesFromForm(itemValues),
       );
+      await saveEnteredWarranty(activeItem.id, itemValues);
       await syncItemAggregate(activeItem.id);
       await markShoppingItemPurchased(shoppingItemId, activeItem.id);
       // 既存アイテムへのスタック。呼び出し側が画像アップロードで既存画像を
@@ -664,6 +732,8 @@ export const purchaseShoppingItem = async ({
       .in("barcode", barcodeVariants(itemValues.barcode))
       .not("deleted_at", "is", null)
       .or("deletion_reason.is.null,deletion_reason.neq.expired_waste")
+      // 新規登録（findRevivableItemByBarcode）と同じアイテムを選ぶ
+      .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (deletedItemError) throw deletedItemError;
@@ -680,6 +750,7 @@ export const purchaseShoppingItem = async ({
         reservedItemId,
         lotValuesFromForm(itemValues),
       );
+      await saveEnteredWarranty(deletedItem.id, itemValues);
       await syncItemAggregate(deletedItem.id);
       await markShoppingItemPurchased(shoppingItemId, revived.id);
       return { ...(revived as Item), _revived: true };
@@ -691,7 +762,7 @@ export const purchaseShoppingItem = async ({
 
 /**
  * 購入確定（在庫に追加）失敗時のトーストメッセージ。CLAUDE.md「i18n キーの動的参照ルール」に
- * 従い Key Map 経由で参照する（i18next-parser は抽出できないため locales 側は手動管理）。
+ * 従い Key Map 経由で参照する（静的抽出で未検出のキーは locales 側で手動管理）。
  */
 const SAVE_ERROR_MESSAGE_KEY = {
   network: "networkError",

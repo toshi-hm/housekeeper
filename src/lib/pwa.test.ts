@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import { createSwRegistrationHandler, onSwUpdateAvailable } from "@/lib/pwa";
 import { SKIP_WAITING_MESSAGE } from "@/lib/swLifecycle";
@@ -46,10 +46,13 @@ class FakeServiceWorkerContainer extends EventTarget {
 describe("createSwRegistrationHandler", () => {
   const originalServiceWorker = navigator.serviceWorker;
   let cleanupSW: (() => void) | undefined;
+  let reloadSpy: ReturnType<typeof spyOn> | undefined;
 
   afterEach(() => {
     cleanupSW?.();
     cleanupSW = undefined;
+    reloadSpy?.mockRestore();
+    reloadSpy = undefined;
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
       value: originalServiceWorker,
@@ -286,11 +289,8 @@ describe("createSwRegistrationHandler", () => {
       value: container,
     });
 
-    const reload = mock(() => {});
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...window.location, reload },
-    });
+    const reload = spyOn(window.location, "reload").mockImplementation(() => {});
+    reloadSpy = reload;
 
     let applyUpdate: (() => void) | undefined;
     const unsubscribe = onSwUpdateAvailable((apply) => {
@@ -331,11 +331,8 @@ describe("createSwRegistrationHandler", () => {
       value: container,
     });
 
-    const reload = mock(() => {});
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...window.location, reload },
-    });
+    const reload = spyOn(window.location, "reload").mockImplementation(() => {});
+    reloadSpy = reload;
 
     cleanupSW = createSwRegistrationHandler();
     window.dispatchEvent(new Event("load"));
@@ -359,11 +356,8 @@ describe("createSwRegistrationHandler", () => {
       value: container,
     });
 
-    const reload = mock(() => {});
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...window.location, reload },
-    });
+    const reload = spyOn(window.location, "reload").mockImplementation(() => {});
+    reloadSpy = reload;
 
     cleanupSW = createSwRegistrationHandler();
     window.dispatchEvent(new Event("load"));
@@ -386,11 +380,8 @@ describe("createSwRegistrationHandler", () => {
       value: container,
     });
 
-    const reload = mock(() => {});
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...window.location, reload },
-    });
+    const reload = spyOn(window.location, "reload").mockImplementation(() => {});
+    reloadSpy = reload;
 
     cleanupSW = createSwRegistrationHandler();
     window.dispatchEvent(new Event("load"));

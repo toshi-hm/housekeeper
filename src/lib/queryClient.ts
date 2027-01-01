@@ -53,6 +53,8 @@ const NEVER_PERSISTED_QUERY_KEYS = new Set([
   "menu-image",
   // 端末の現在の登録状態なので、前回の値は使わない（#1461）
   "device-push-subscription",
+  // 棚スキャンの確認の続き。アプリを開き直した後の在庫とは合わない
+  "shelf-scan-review",
 ]);
 
 export const shouldDehydrateQuery = (query: Query): boolean =>

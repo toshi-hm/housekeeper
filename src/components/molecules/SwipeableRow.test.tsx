@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { describe, expect, it, mock } from "bun:test";
 
 import { SwipeableRow } from "./SwipeableRow";
@@ -83,8 +83,7 @@ describe("SwipeableRow", () => {
     fireEvent.touchEnd(el);
     // 戻るアニメーション中は背景を残し、終わってから消す
     expect(view.queryByTestId("swipe-action-background")).not.toBeNull();
-    await new Promise((r) => setTimeout(r, 300));
-    expect(view.queryByTestId("swipe-action-background")).toBeNull();
+    await waitFor(() => expect(view.queryByTestId("swipe-action-background")).toBeNull());
   });
 
   it("only clips overflow while swiping so focus rings are not cut off", async () => {
@@ -96,8 +95,7 @@ describe("SwipeableRow", () => {
     fireEvent.touchMove(el, touch(120, 2));
     expect(root.className).toContain("overflow-hidden");
     fireEvent.touchEnd(el);
-    await new Promise((r) => setTimeout(r, 300));
-    expect(root.className).not.toContain("overflow-hidden");
+    await waitFor(() => expect(root.className).not.toContain("overflow-hidden"));
   });
 
   it("swallows the click that follows a swipe but not a plain tap", () => {

@@ -1,9 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { Store } from "@tanstack/store";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
+import * as FloorPlanViewerModule from "@/components/organisms/FloorPlanViewer";
 import * as ThreeDFloorPlanViewerModule from "@/components/organisms/ThreeDFloorPlanViewer";
 import * as useFloorPlansModule from "@/hooks/useFloorPlans";
 import * as useItemsModule from "@/hooks/useItems";
@@ -20,8 +27,12 @@ import type { Item, StorageLocation } from "@/types/item";
 import { routerContext } from "../../node_modules/@tanstack/react-router/dist/esm/routerContext.js";
 import { LocationMapPage, Route } from "./_auth.locations.$locationId";
 
+let setMockView: (view: "photo" | "2d" | "3d") => void = () => {};
 const stubRouter = {
-  navigate: () => Promise.resolve(),
+  navigate: (options: { search?: { view?: "photo" | "2d" | "3d" } }) => {
+    if (options.search?.view) setMockView(options.search.view);
+    return Promise.resolve();
+  },
   buildLocation: () => ({ href: "/" }),
   history: { createHref: (href: string) => href },
   isServer: false,
@@ -76,11 +87,17 @@ const renderPage = () => render(<LocationMapPage />, { wrapper: Wrapper as React
 
 describe("LocationMapPage", () => {
   let paramsspy: ReturnType<typeof spyOn>;
+  let searchSpy: ReturnType<typeof spyOn>;
   let locationsspy: ReturnType<typeof spyOn>;
   let itemsspy: ReturnType<typeof spyOn>;
   let photospy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
+    searchSpy = spyOn(Route, "useSearch").mockImplementation(() => {
+      const [view, setView] = useState<"photo" | "2d" | "3d">("photo");
+      setMockView = setView;
+      return { view };
+    });
     paramsspy = spyOn(Route, "useParams").mockReturnValue({
       locationId: "loc-1",
     } as ReturnType<typeof Route.useParams>);
@@ -106,6 +123,7 @@ describe("LocationMapPage", () => {
 
   afterEach(() => {
     paramsspy.mockRestore();
+    searchSpy.mockRestore();
     locationsspy.mockRestore();
     itemsspy.mockRestore();
     photospy.mockRestore();
@@ -196,6 +214,7 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
   };
 
   let paramsspy: ReturnType<typeof spyOn>;
+  let searchSpy: ReturnType<typeof spyOn>;
   let locationsspy: ReturnType<typeof spyOn>;
   let itemsspy: ReturnType<typeof spyOn>;
   let photospy: ReturnType<typeof spyOn>;
@@ -208,6 +227,11 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
   let toastMock: ReturnType<typeof mock>;
 
   beforeEach(() => {
+    searchSpy = spyOn(Route, "useSearch").mockImplementation(() => {
+      const [view, setView] = useState<"photo" | "2d" | "3d">("photo");
+      setMockView = setView;
+      return { view };
+    });
     paramsspy = spyOn(Route, "useParams").mockReturnValue({
       locationId: "loc-1",
     } as ReturnType<typeof Route.useParams>);
@@ -276,6 +300,7 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
 
   afterEach(() => {
     paramsspy.mockRestore();
+    searchSpy.mockRestore();
     locationsspy.mockRestore();
     itemsspy.mockRestore();
     photospy.mockRestore();
@@ -369,5 +394,85 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
 
     fireEvent.click(getByRole("button", { name: /^retry$|Retry|再試行/ }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  it("ほかの保管場所のアイテムも、間取りでは名前で表示する", () => {
+    const elsewhere = {
+      ...baseItem,
+      id: "item-2",
+      name: "別の棚の缶詰",
+      storage_location_id: "loc-2",
+    };
+    itemsspy.mockImplementation(
+      (filters?: { storageLocationId?: string }) =>
+        ({
+          data: filters?.storageLocationId ? [baseItem] : [baseItem, elsewhere],
+          isLoading: false,
+          isError: false,
+        }) as ReturnType<typeof useItemsModule.useItems>,
+    );
+    placementsSpy.mockReturnValue({
+      data: [{ id: "p1", floor_plan_id: floorPlan.id, item_id: "item-2", x: 1, y: 1 }],
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useFloorPlansModule.useFloorPlanPlacements>);
+
+    const { getByRole, getAllByText } = render(<LocationMapPage />, {
+      wrapper: FallbackWrapper as React.ComponentType,
+    });
+    fireEvent.click(getByRole("tab", { name: /^mapFloorPlan$|2D floor plan|2D間取り/ }));
+
+    expect(getAllByText(/別の棚の缶詰/).length).toBeGreaterThan(0);
+  });
+
+  it("置く在庫を選んだまま別の保管場所へ移ると、選択は引き継がれない", async () => {
+    let pending: string | null | undefined;
+    const viewer = spyOn(FloorPlanViewerModule, "FloorPlanViewer").mockImplementation(((props: {
+      pendingItemId: string | null;
+      onSelectItemForPlacement: (itemId: string) => void;
+    }) => {
+      pending = props.pendingItemId;
+      return <button onClick={() => props.onSelectItemForPlacement("item-1")}>pick</button>;
+    }) as never);
+    const query = (data: unknown) => ({ data, isLoading: false, isError: false }) as never;
+    const spies = [
+      viewer,
+      spyOn(useFloorPlansModule, "useFloorPlan").mockReturnValue(
+        query({ id: "plan-1", document: {} }),
+      ),
+      spyOn(useFloorPlansModule, "useFloorPlanStorageLocationMarkers").mockReturnValue(query([])),
+      spyOn(useFloorPlansModule, "useFloorPlanPlacements").mockReturnValue(query([])),
+    ];
+    // 「2D」のタブには <Link> があるため、実際の(メモリ履歴)ルーターで描画する。
+    let params = { locationId: "loc-1" };
+    paramsspy.mockImplementation(() => params);
+    searchSpy.mockReturnValue({ view: "2d" });
+    const Page = () => {
+      const [, redraw] = useState(0);
+      return (
+        <>
+          <button onClick={() => redraw((count) => count + 1)}>move</button>
+          <LocationMapPage />
+        </>
+      );
+    };
+    const router = createRouter({
+      routeTree: createRootRoute({ component: Page }),
+      history: createMemoryHistory(),
+    });
+    const { findAllByRole, getByText } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastContext.Provider value={stubToast}>
+          <RouterProvider router={router as never} />
+        </ToastContext.Provider>
+      </QueryClientProvider>,
+    );
+    await findAllByRole("tab");
+    fireEvent.click(getByText("pick"));
+    expect(pending).toBe("item-1");
+    params = { locationId: "loc-2" };
+    fireEvent.click(getByText("move"));
+    expect(pending).toBeNull();
+    for (const spy of spies) spy.mockRestore();
   });
 });

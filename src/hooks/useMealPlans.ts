@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { LOTS_KEY } from "@/hooks/useItemLots";
 import { executeRecipe, type ExecuteRecipeResult, useRecipes } from "@/hooks/useRecipes";
+import { toShortageUnits } from "@/lib/menuShopping";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast-context";
@@ -134,10 +135,19 @@ interface ExecuteMealPlanParams {
   force?: boolean;
 }
 
+/** ほかの端末などで、すでに実行済みになっていた（#1509）。在庫は減らしていない。 */
+export class MealPlanAlreadyExecutedError extends Error {
+  constructor() {
+    super("The meal plan was already executed");
+  }
+}
+
 /**
- * 「実行」操作。既存 `executeRecipe`（`useRecipes.ts`）をそのまま呼び、
- * 実際に何かしら消費できた場合のみ `meal_plans.executed_at` を更新する薄い
- * ラッパー（meal-plan.md「実行」節）。新しい消費ロジックは書かない。
+ * 「実行」操作。既存 `executeRecipe`（`useRecipes.ts`）に消費を任せる薄いラッパー
+ * （meal-plan.md「実行」節）。在庫の確認を通ったら、未実行のときだけ先に
+ * `meal_plans.executed_at` を記録し、それから消費する。後から記録すると、記録に失敗したときに
+ * もう一度実行できてしまい、在庫が二重に減る（#1509、献立タブの #1463 と同じ方針）。
+ * 1 件も消費できなかった場合は、記録を元に戻す。
  */
 export const executeMealPlan = async ({
   mealPlanId,
@@ -145,11 +155,26 @@ export const executeMealPlan = async ({
   itemsById,
   force = false,
 }: ExecuteMealPlanParams): Promise<ExecuteRecipeResult> => {
-  const result = await executeRecipe({ recipe, itemsById, force });
-  if (result.status === "executed" && result.consumedItemIds.length > 0) {
+  requireOnline();
+  const result = await executeRecipe({
+    recipe,
+    itemsById,
+    force,
+    beforeConsume: async () => {
+      const { data, error } = await supabase
+        .from("meal_plans")
+        .update({ executed_at: new Date().toISOString() })
+        .eq("id", mealPlanId)
+        .is("executed_at", null)
+        .select("id");
+      if (error) throw new Error(error.message);
+      if ((data ?? []).length === 0) throw new MealPlanAlreadyExecutedError();
+    },
+  });
+  if (result.status === "executed" && result.consumedItemIds.length === 0) {
     const { error } = await supabase
       .from("meal_plans")
-      .update({ executed_at: new Date().toISOString() })
+      .update({ executed_at: null })
       .eq("id", mealPlanId);
     if (error) throw new Error(error.message);
   }
@@ -159,7 +184,7 @@ export const executeMealPlan = async ({
 export const useExecuteMealPlan = () => {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { t } = useTranslation("common");
+  const { t } = useTranslation(["common", "mealPlan"]);
   return useMutation({
     mutationFn: executeMealPlan,
     onSuccess: async (result) => {
@@ -178,21 +203,26 @@ export const useExecuteMealPlan = () => {
       ]);
       if (result.logInsertFailed) toast(t("consumptionLogFailed"), "warning");
     },
-    onError: (error) => {
-      if (error instanceof OfflineError) toast(t("offlineError"), "error");
+    onError: async (error) => {
+      if (error instanceof MealPlanAlreadyExecutedError) {
+        toast(t("mealPlan:alreadyExecuted"), "warning");
+        await qc.invalidateQueries({ queryKey: MEAL_PLANS_KEY });
+      } else if (error instanceof OfflineError) toast(t("offlineError"), "error");
       else toast(t("unknownError"), "error");
     },
   });
 };
 
+/** 買い物リストに追加できる不足。削除済みのアイテムは品名が分からないため除く（#1549）。 */
+export const purchasableShortages = (shortages: RecipeShortage[]): RecipeShortage[] =>
+  shortages.filter((shortage) => !shortage.is_deleted);
+
 /**
  * `checkRecipeStock` が返す不足（`RecipeShortage`）1件を、買い物リストへの
- * 追加入力に変換する。`desired_units` は既存のダッシュボード「不足分を買い物
- * リストに追加」（`_auth.index.tsx` の `handleBulkAddToShopping`）と同じく、
- * 内容量ベースの不足分を個数へ換算する仕組みが無いため固定で1とする。
+ * 追加入力に変換する。個数は献立タブの「不足分を買い物リストへ」と同じ換算で求める。
  */
 export const shortageToShoppingItemInput = (shortage: RecipeShortage): UpsertShoppingItemInput => ({
   name: shortage.item_name,
   linked_item_id: shortage.item_id,
-  desired_units: 1,
+  desired_units: toShortageUnits(shortage.required, shortage.available, shortage.content_amount),
 });

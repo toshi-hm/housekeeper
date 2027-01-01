@@ -157,7 +157,11 @@ describe("MenuRecipeCard", () => {
     expect(getByText("dots")).toBeDefined();
     expect(queryByText("グリルで 8 分焼く")).toBeNull();
 
-    const toggle = getByRole("button", { name: i18n.t("menu:expand", { name: "鮭の塩焼き" }) });
+    const toggle = getByRole("button", {
+      name: (name) =>
+        name.startsWith("鮭の塩焼き") &&
+        name.includes(i18n.t("menu:expand", { name: "鮭の塩焼き" })),
+    });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -680,13 +684,32 @@ describe("MenuRecipeCard", () => {
     expect(args.force).toBe(true);
   });
 
+  it("不足で減らさなかった食材があれば、成功ではなく警告を出す", async () => {
+    cookMutateAsync.mockImplementationOnce(async () => ({
+      ...executed,
+      skippedItemIds: [menuFixtureItems[0].id, "deleted-item"],
+    }));
+    const { getByRole } = render(
+      <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
+      { wrapper: Wrapper },
+    );
+    fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
+    await waitFor(() =>
+      expect(toastMock).toHaveBeenCalledWith(i18n.t("menu:cookPartial", { count: 1 }), "warning"),
+    );
+    expect(toastMock).toHaveBeenCalledTimes(1);
+  });
+
   it("作った済みのレシピは「もう一度減らしますか？」を確認してから実行する", async () => {
     const { getByRole, findByRole } = render(
       <MenuRecipeCard recipe={oyakodonRecipe} items={menuFixtureItems} defaultExpanded />,
       { wrapper: Wrapper },
     );
     expect(
-      getByRole("button", { name: i18n.t("menu:collapse", { name: "親子丼" }) }),
+      getByRole("button", {
+        name: (name) =>
+          name.startsWith("親子丼") && name.includes(i18n.t("menu:collapse", { name: "親子丼" })),
+      }),
     ).toBeDefined();
     fireEvent.click(getByRole("button", { name: i18n.t("menu:cook") }));
     const dialog = await findByRole("alertdialog");
@@ -717,7 +740,11 @@ describe("MenuRecipeCard", () => {
       <MenuRecipeCard recipe={salmonRecipe} items={menuFixtureItems} defaultExpanded />,
       { wrapper: Wrapper },
     );
-    fireEvent.click(getByRole("button", { name: i18n.t("menu:changeLink", { name: "鮭" }) }));
+    fireEvent.click(
+      getByRole("button", {
+        name: (name) => name.includes(i18n.t("menu:changeLink", { name: "鮭" })),
+      }),
+    );
     await findByRole("dialog");
     fireEvent.click(getByRole("button", { name: i18n.t("menu:unlink") }));
     await waitFor(() =>
@@ -760,7 +787,11 @@ describe("MenuRecipeCard", () => {
     const { getByRole } = render(<MenuRecipeCard recipe={recipe} items={menuFixtureItems} />, {
       wrapper: Wrapper,
     });
-    const toggle = getByRole("button", { name: i18n.t("menu:expand", { name: "鮭の塩焼き" }) });
+    const toggle = getByRole("button", {
+      name: (name) =>
+        name.startsWith("鮭の塩焼き") &&
+        name.includes(i18n.t("menu:expand", { name: "鮭の塩焼き" })),
+    });
     const img = toggle.querySelector("img");
     expect(img?.getAttribute("src")).toBe("https://signed.example/hh-1/recipe-salmon.webp");
     // サムネイルは料理名より前（左）に置く

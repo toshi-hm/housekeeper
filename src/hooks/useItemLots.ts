@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { maybeAutoReorder } from "@/lib/autoReorder";
+import { type AutoReorderChange, maybeAutoReorder, undoAutoReorder } from "@/lib/autoReorder";
 import { ConcurrentUpdateError, OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
 import { fetchAllPages } from "@/lib/supabasePagination";
@@ -13,6 +13,7 @@ import {
   getLotRemainingAmount,
   type Item,
   type ItemLot,
+  opensNextPack,
   roundFloat,
 } from "@/types/item";
 
@@ -121,7 +122,8 @@ const updateLot = async (
     expiry_date?: string | null;
     store_name?: string | null;
   },
-  expected: { units: number; opened_remaining: number | null },
+  /** 数量・残量を変えるときに渡す。省略時は照合しない（在庫は書き換えない）。 */
+  expected?: { units: number; opened_remaining: number | null },
 ): Promise<ItemLot> => {
   requireOnline();
   // Optimistic concurrency: only apply the update if the lot still has the
@@ -144,12 +146,14 @@ const updateLot = async (
         values.store_name === undefined ? undefined : normalizeStoreName(values.store_name),
       updated_at: new Date().toISOString(),
     })
-    .eq("id", lotId)
-    .eq("units", expected.units);
-  query =
-    expected.opened_remaining === null
-      ? query.is("opened_remaining", null)
-      : query.eq("opened_remaining", expected.opened_remaining);
+    .eq("id", lotId);
+  if (expected) {
+    query = query.eq("units", expected.units);
+    query =
+      expected.opened_remaining === null
+        ? query.is("opened_remaining", null)
+        : query.eq("opened_remaining", expected.opened_remaining);
+  }
 
   const { data, error } = await query.select().maybeSingle();
   if (error) throw error;
@@ -174,7 +178,10 @@ export const latestLotPurchaseDate = (
 };
 
 /** Recompute and update the item aggregate (units, expiry_date, opened_remaining, opened_at, purchase_date) from its lots. */
-export const syncItemAggregate = async (itemId: string): Promise<void> => {
+export const syncItemAggregate = async (
+  itemId: string,
+  { clearPurchaseDate = false }: { clearPurchaseDate?: boolean } = {},
+): Promise<void> => {
   const [{ data: lots, error: lotsError }, { data: itemRow, error: itemError }] = await Promise.all(
     [
       supabase
@@ -256,6 +263,7 @@ export const syncItemAggregate = async (itemId: string): Promise<void> => {
   // #1318: 「購入順」ソートは items.purchase_date を使うため、再購入で新しい
   // ロットが増えたらその購入日へ追従させる。全ロットが購入日なしなら
   // 既存値を上書きしない（undefined は PostgREST のペイロードから除外される）。
+  // 編集画面で購入日を消したときだけ、アイテム側も空にする（#1526）。
   const latestPurchase = latestLotPurchaseDate(rows as Array<{ purchase_date: string | null }>);
 
   const { error: updateError } = await supabase
@@ -265,11 +273,30 @@ export const syncItemAggregate = async (itemId: string): Promise<void> => {
       expiry_date: earliestExpiry,
       opened_remaining: aggregateOpenedRemaining,
       opened_at: earliestOpenedAt,
-      purchase_date: latestPurchase ?? undefined,
+      purchase_date: latestPurchase ?? (clearPurchaseDate ? null : undefined),
       updated_at: new Date().toISOString(),
     })
     .eq("id", itemId);
   if (updateError) throw updateError;
+};
+
+/** 集計に失敗したときに、間を置いてやり直す間隔。 */
+const AGGREGATE_RETRY_DELAYS_MS = [5_000, 30_000, 120_000];
+
+/**
+ * ロットの更新が終わった後の集計。ここで失敗しても在庫はすでに変わっているため、操作の失敗には
+ * しない。失敗と伝えると、押し直しで二重に消費される（#1543）。集計は後からやり直す。
+ */
+export const syncItemAggregateAfterCommit = async (itemId: string, attempt = 0): Promise<void> => {
+  try {
+    await syncItemAggregate(itemId);
+  } catch (error) {
+    // oxlint-disable-next-line no-console
+    console.warn("syncItemAggregate failed after the lot was updated", error);
+    const delay = AGGREGATE_RETRY_DELAYS_MS[attempt];
+    if (delay === undefined) return;
+    setTimeout(() => void syncItemAggregateAfterCommit(itemId, attempt + 1), delay);
+  }
 };
 
 export interface ConsumeLotResult extends ItemLot {
@@ -283,6 +310,8 @@ export interface ConsumeLotResult extends ItemLot {
    * entry on undo instead of guessing the most recent one (#478).
    */
   _logId?: string | null;
+  /** 自動追加が買い物リストに加えた変更。元に戻すときに取り消す (#1470)。 */
+  _autoReorder?: AutoReorderChange | null;
 }
 
 export const consumeLot = async ({
@@ -314,6 +343,9 @@ export const consumeLot = async ({
     .update({
       units: result.units_after,
       opened_remaining: result.opened_remaining_after,
+      // 開封中のパックを使い切って次を開けたら、開封日は今日になる。DB トリガーは
+      // null <-> 非 null の遷移しか見ないため、ここで明示する。
+      ...(opensNextPack(lot, result) ? { opened_at: new Date().toISOString() } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", lot.id)
@@ -349,13 +381,14 @@ export const consumeLot = async ({
     console.warn("consumeLot: consumption_logs insert failed", logError);
   }
 
-  await syncItemAggregate(lot.item_id);
-  await maybeAutoReorder(lot.item_id);
+  await syncItemAggregateAfterCommit(lot.item_id);
+  const autoReorder = await maybeAutoReorder(lot.item_id);
 
   return {
     ...(data as ItemLot),
     _logInsertFailed: !!logError,
     _logId: (logData as { id: string } | null)?.id ?? null,
+    _autoReorder: autoReorder,
   };
 };
 
@@ -378,6 +411,8 @@ export interface RestoreLotConsumptionParams {
   openedRemainingAfter: number | null;
   /** consumption_logs row id to delete, or null when none was recorded. */
   logId: string | null;
+  /** この消費による買い物リストへの自動追加。在庫を戻したあとに取り消す (#1470)。 */
+  autoReorder?: AutoReorderChange | null;
 }
 
 /**
@@ -406,6 +441,7 @@ export const restoreLotConsumption = async ({
   unitsAfter,
   openedRemainingAfter,
   logId,
+  autoReorder,
 }: RestoreLotConsumptionParams): Promise<void> => {
   requireOnline();
   let query = supabase
@@ -435,7 +471,8 @@ export const restoreLotConsumption = async ({
     if (logDeleteError) throw logDeleteError;
   }
 
-  await syncItemAggregate(itemId);
+  await syncItemAggregateAfterCommit(itemId);
+  await undoAutoReorder(itemId, autoReorder);
 };
 
 /** データエクスポート（#381）用: ユーザーの全ロットを軽量な列だけで取得する。
@@ -583,6 +620,9 @@ export const useConsumeLot = () => {
       if (data._logInsertFailed) toast(t("consumptionLogFailed"), "warning");
     },
     onError: (error) => {
+      // 応答だけが失われて更新済みのことがある。古いロットのまま押し直させない（#1543）。
+      void qc.invalidateQueries({ queryKey: LOTS_KEY });
+      void qc.invalidateQueries({ queryKey: ["items"] });
       if (error instanceof OfflineError) toast(t("offlineError"), "error");
       else if (error instanceof ConcurrentUpdateError) toast(t("lotConflictError"), "error");
       // #832: consumeLot delegates to computeConsumption too, so a stale
@@ -653,6 +693,7 @@ export const useUpdateLot = () => {
       itemId,
       values,
       expected,
+      clearPurchaseDate,
     }: {
       lotId: string;
       itemId: string;
@@ -666,10 +707,12 @@ export const useUpdateLot = () => {
       };
       /** #825: the lot's units/opened_remaining as read when the edit form was
        *  opened, used as an optimistic-concurrency guard (see updateLot). */
-      expected: { units: number; opened_remaining: number | null };
+      expected?: { units: number; opened_remaining: number | null };
+      /** 入力済みの購入日を消したとき true。アイテム側に残る購入日も消す（#1526）。 */
+      clearPurchaseDate?: boolean;
     }) => {
       const updated = await updateLot(lotId, values, expected);
-      await syncItemAggregate(itemId);
+      await syncItemAggregate(itemId, { clearPurchaseDate });
       return updated;
     },
     onSuccess: async () => {

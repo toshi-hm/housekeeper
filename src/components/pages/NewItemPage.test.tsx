@@ -13,6 +13,8 @@ import * as useItemsModule from "@/hooks/useItems";
 import * as useTagsModule from "@/hooks/useTags";
 import * as useUserSettingsModule from "@/hooks/useUserSettings";
 import i18n from "@/lib/i18n";
+import { loadItemFormDraft, saveItemFormDraft } from "@/lib/itemFormDraft";
+import { getShelfScanReview, saveShelfScanReview } from "@/lib/shelfScanReview";
 import { ToastContext, type ToastContextValue } from "@/lib/toast-context";
 import type { Item, ItemFormValues } from "@/types/item";
 
@@ -44,6 +46,7 @@ const StubItemForm = ({
   onSubmit,
   onPendingFileChange,
   onBarcodeScanned,
+  onBarcodeEdited,
   isSubmitting,
   disableContentAmount,
   extraFields,
@@ -52,6 +55,7 @@ const StubItemForm = ({
   onSubmit: (values: ItemFormValues) => void;
   onPendingFileChange?: (file: File | null) => void;
   onBarcodeScanned?: (barcode: string, source: "db" | "api" | null) => void;
+  onBarcodeEdited?: () => void;
   isSubmitting?: boolean;
   disableContentAmount?: boolean;
   extraFields?: React.ReactNode;
@@ -75,6 +79,9 @@ const StubItemForm = ({
       onClick={() => void onBarcodeScanned?.("4901234567890", "db")}
     >
       scan barcode
+    </button>
+    <button type="button" data-testid="edit-barcode" onClick={() => onBarcodeEdited?.()}>
+      edit barcode
     </button>
     <button type="button" data-testid="submit-form" onClick={() => onSubmit(minimalFormValues)}>
       submit
@@ -236,6 +243,29 @@ describe("NewItemPage - シェルフスキャンからの商品名プリフィ�
     const { getByTestId } = render(<NewItemPage />, { wrapper: Wrapper });
 
     expect(getByTestId("prefill-name").textContent).toBe("");
+  });
+
+  it("棚スキャンの候補を登録したら、その候補を除いて残りの確認に戻る", async () => {
+    const client = new QueryClient();
+    saveShelfScanReview(client, {
+      possiblyConsumed: [],
+      possiblyUnregistered: ["醤油", "味噌"],
+    });
+    const navigate = spyOn(stubRouter, "navigate");
+    const { getByTestId } = render(
+      <QueryClientProvider client={client}>
+        <routerContext.Provider value={stubRouter}>
+          <ToastContext.Provider value={stubToast}>
+            <NewItemPage prefillName="醤油" />
+          </ToastContext.Provider>
+        </routerContext.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(getByTestId("submit-form"));
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/items/shelf-scan" });
+    expect(getShelfScanReview(client)?.possiblyUnregistered).toEqual(["味噌"]);
+    navigate.mockRestore();
   });
 
   it("cloneFrom 指定時は prefillName より clone元の商品名を優先する", () => {
@@ -457,6 +487,10 @@ describe("NewItemPage - locks content amount while stacking onto a scanned item 
     fireEvent.click(getByTestId("scan-barcode"));
 
     await waitFor(() => expect(getByTestId("disable-content-amount").textContent).toBe("true"));
+
+    // #1524: バーコードを手で変えたら、読み取った商品とは別のものとして登録する
+    fireEvent.click(getByTestId("edit-barcode"));
+    expect(getByTestId("disable-content-amount").textContent).toBe("false");
   });
 
   it("leaves content amount editable when the scanned barcode has no in-stock match", async () => {
@@ -551,6 +585,22 @@ describe("NewItemPage - quick consume sheet on barcode match (#924)", () => {
     expect(dialog.textContent).toContain("醤油");
   });
 
+  it("日用品に変えた商品の古い期限を、在庫ありの案内に出さない (#1548)", async () => {
+    findActiveItemSpy = spyOn(useItemsModule, "findActiveItemByBarcode").mockResolvedValue({
+      ...matchedItem,
+      item_type: "daily_goods",
+      expiry_date: "2020-01-01",
+    });
+    mockLots([]);
+    const { getByTestId, findByRole, container } = render(<NewItemPage />, {
+      wrapper: WrapperWithI18n,
+    });
+    fireEvent.click(getByTestId("scan-barcode"));
+    await findByRole("dialog");
+    expect(container.textContent).not.toContain("2020");
+    expect(container.textContent).not.toMatch(/期限切れ|Expired/);
+  });
+
   it("does not open the quick-consume sheet when the scanned barcode has no in-stock match", async () => {
     findActiveItemSpy = spyOn(useItemsModule, "findActiveItemByBarcode").mockResolvedValue(null);
     mockLots([]);
@@ -583,6 +633,12 @@ describe("NewItemPage - quick consume sheet on barcode match (#924)", () => {
       created_at: "2026-02-01T00:00:00.000Z",
     };
     mockLots([laterExpiringLot, soonExpiringLot]);
+    saveItemFormDraft("new-item", {
+      values: minimalFormValues,
+      unitsRaw: "1",
+      contentAmountRaw: "1",
+    });
+    expect(loadItemFormDraft("new-item")).not.toBeNull();
 
     const { getByTestId, findByRole } = render(<NewItemPage />, { wrapper: WrapperWithI18n });
     fireEvent.click(getByTestId("scan-barcode"));
@@ -593,6 +649,34 @@ describe("NewItemPage - quick consume sheet on barcode match (#924)", () => {
     const call = consumeLotMutateAsync.mock.calls[0]?.[0] as { lot: { id: string } };
     expect(call.lot.id).toBe("lot-soon");
     expect(consumeItemMutateAsync).not.toHaveBeenCalled();
+    // 使っただけの商品を、次に開いたときの下書きに残さない (#1546)
+    await waitFor(() => expect(loadItemFormDraft("new-item")).toBeNull());
+  });
+
+  it("復元か破棄を選んでいない前の下書きは、使っても残す (#1560)", async () => {
+    findActiveItemSpy = spyOn(useItemsModule, "findActiveItemByBarcode").mockResolvedValue(
+      matchedItem,
+    );
+    mockLots([]);
+    saveItemFormDraft("new-item", {
+      values: minimalFormValues,
+      unitsRaw: "1",
+      contentAmountRaw: "1",
+    });
+
+    const { getByTestId, findByRole } = render(<NewItemPage />, { wrapper: WrapperWithI18n });
+    const formProps = itemFormSpy.mock.calls.at(-1)?.[0] as {
+      onPendingDraftChange: (isPending: boolean) => void;
+    };
+    formProps.onPendingDraftChange(true);
+    fireEvent.click(getByTestId("scan-barcode"));
+    const dialog = await findByRole("dialog");
+    fireEvent.click(within(dialog).getByText(/1点使う|Use 1 \(/));
+
+    await waitFor(() => expect(consumeItemMutateAsync).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+    expect(loadItemFormDraft("new-item")).not.toBeNull();
+    localStorage.clear();
   });
 
   it("残量が1パック未満の開封済みロットでは、残量全てを消費量にして使い切る (#1300)", async () => {

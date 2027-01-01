@@ -60,7 +60,8 @@ mock.module("@/lib/supabase", () => ({
   supabase: { from: fromMock, auth: { getUser: getUserMock } },
 }));
 
-const { upsertMealPlan, shortageToShoppingItemInput } = await import("@/hooks/useMealPlans");
+const { purchasableShortages, upsertMealPlan, shortageToShoppingItemInput } =
+  await import("@/hooks/useMealPlans");
 
 beforeEach(() => {
   callLog = [];
@@ -144,8 +145,25 @@ describe("upsertMealPlan", () => {
   });
 });
 
+test("削除済みの材料は買い物リストに追加しない (#1549)", () => {
+  const base = { required: 1, available: 0, unit: "" };
+  const egg: RecipeShortage = { ...base, item_id: "item-1", item_name: "卵" };
+  expect(
+    purchasableShortages([egg, { ...base, item_id: "gone", item_name: "", is_deleted: true }]),
+  ).toEqual([egg]);
+});
+
 describe("shortageToShoppingItemInput", () => {
-  test("不足アイテムを買い物リスト入力に変換する", () => {
+  test("不足量を、内容量で割って切り上げた個数にする", () => {
+    const base = { item_id: "item-1", item_name: "卵", unit: "個" };
+    const units = (required: number, available: number, content_amount: number) =>
+      shortageToShoppingItemInput({ ...base, required, available, content_amount }).desired_units;
+    expect(units(10, 2, 1)).toBe(8);
+    expect(units(11, 0, 10)).toBe(2);
+    expect(units(0.3, 0.1, 0.1)).toBe(2);
+  });
+
+  test("内容量が分からない不足は1個として買い物リスト入力に変換する", () => {
     const shortage: RecipeShortage = {
       item_id: "item-1",
       item_name: "卵",
@@ -194,7 +212,7 @@ describe("executeMealPlan", () => {
       { data: { ...itemsById["item-1"], units: 2 }, error: null }, // consumeItem's final re-select
     ];
     responseQueues.consumption_logs = [{ data: null, error: null }];
-    responseQueues.meal_plans = [{ data: null, error: null }];
+    responseQueues.meal_plans = [{ data: [{ id: "mp-1" }], error: null }];
 
     const result = await executeMealPlan({
       mealPlanId: "mp-1",
@@ -212,6 +230,53 @@ describe("executeMealPlan", () => {
       (c) => c.table === "meal_plans" && c.method === "eq" && c.args[0] === "id",
     );
     expect(eqCall?.args).toEqual(["id", "mp-1"]);
+    // 記録が先でないと、記録に失敗した後にもう一度実行でき、在庫が二重に減る (#1509)
+    const firstWrite = callLog.find((c) => c.method === "update" || c.method === "insert");
+    expect(firstWrite?.table).toBe("meal_plans");
+    expect(callLog).toContainEqual({
+      table: "meal_plans",
+      method: "is",
+      args: ["executed_at", null],
+    });
+  });
+
+  test("すでに実行済みなら、在庫を減らさずに失敗する (#1509)", async () => {
+    const { executeMealPlan, MealPlanAlreadyExecutedError } = await import("@/hooks/useMealPlans");
+    responseQueues.meal_plans = [{ data: [], error: null }];
+
+    await expect(
+      executeMealPlan({ mealPlanId: "mp-1", recipe: makeRecipe(), itemsById }),
+    ).rejects.toBeInstanceOf(MealPlanAlreadyExecutedError);
+    expect(callLog.some((c) => c.table !== "meal_plans" && c.method === "update")).toBe(false);
+  });
+
+  test("実行済みの記録に失敗したら、在庫を減らさない (#1509)", async () => {
+    const { executeMealPlan } = await import("@/hooks/useMealPlans");
+    responseQueues.meal_plans = [{ data: null, error: { message: "network" } }];
+
+    await expect(
+      executeMealPlan({ mealPlanId: "mp-1", recipe: makeRecipe(), itemsById }),
+    ).rejects.toThrow("network");
+    expect(callLog.some((c) => c.table !== "meal_plans" && c.method === "update")).toBe(false);
+  });
+
+  test("1 件も減らせなかったら、実行済みの記録を戻す (#1509)", async () => {
+    const { executeMealPlan } = await import("@/hooks/useMealPlans");
+    responseQueues.meal_plans = [
+      { data: [{ id: "mp-1" }], error: null },
+      { data: null, error: null },
+    ];
+
+    const result = await executeMealPlan({
+      mealPlanId: "mp-1",
+      recipe: makeRecipe(),
+      itemsById: { "item-1": { ...itemsById["item-1"], units: 0 } },
+      force: true,
+    });
+
+    expect(result.consumedItemIds).toEqual([]);
+    const updates = callLog.filter((c) => c.table === "meal_plans" && c.method === "update");
+    expect(updates.at(-1)?.args).toEqual([{ executed_at: null }]);
   });
 
   test("在庫不足でblockedの場合、meal_plansは更新しない", async () => {

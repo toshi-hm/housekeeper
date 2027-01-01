@@ -1,3 +1,5 @@
+import type { AutoReorderChange } from "@/lib/autoReorder";
+
 export interface PendingLotRemoval {
   lotId: string;
   itemId: string;
@@ -7,6 +9,8 @@ export interface PendingLotRemoval {
   /** ロットがゼロ化される前に持っていた opened_at。undo時に復元する（#752）。 */
   openedAt: string | null;
   logId: string | null;
+  /** この消費による買い物リストへの自動追加。undo時に取り消す (#1470)。 */
+  autoReorder?: AutoReorderChange | null;
 }
 
 export const computeCalendarDelta = (

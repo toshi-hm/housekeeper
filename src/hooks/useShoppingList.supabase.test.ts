@@ -98,8 +98,13 @@ mock.module("@/lib/requireOnline", () => ({
   requireOnline: () => undefined,
 }));
 
-const { purchaseShoppingItem, requireAuthenticatedUser, restoreShoppingItem, upsertShoppingItem } =
-  await import("@/hooks/useShoppingList");
+const {
+  addAlertToShoppingList,
+  purchaseShoppingItem,
+  requireAuthenticatedUser,
+  restoreShoppingItem,
+  upsertShoppingItem,
+} = await import("@/hooks/useShoppingList");
 const { ConcurrentUpdateError } = await import("@/lib/requireOnline");
 const { purchaseItemIdFor, purchaseLotIdFor } = await import("@/lib/deterministicId");
 
@@ -267,6 +272,32 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
     expect(callLog.filter((c) => c.table === "items" && c.method === "insert")).toHaveLength(0);
   });
 
+  test("送る前に行が消えていたら、確定した時点の紐づけ先へ加算する (#1561)", async () => {
+    responseQueues.shopping_list_items = [
+      { data: null, error: null }, // shoppingRowForLink: 行がない
+      { data: null, error: null },
+      { data: null, error: null },
+    ];
+    responseQueues.items = [
+      { data: { id: "item-1", image_path: null }, error: null }, // linkedActiveItem
+      { data: { content_amount: 1 }, error: null },
+      { data: null, error: null },
+    ];
+    responseQueues.item_lots = [
+      { data: { id: "lot-1" }, error: null },
+      { data: [], error: null },
+    ];
+
+    const result = await purchaseShoppingItem({
+      shoppingItemId: "shopping-1",
+      itemValues: makeFormValues(),
+      linkedItemId: "item-1",
+    });
+
+    expect(result).toMatchObject({ id: "item-1", _stacked: true });
+    expect(callLog.filter((c) => c.table === "items" && c.method === "insert")).toHaveLength(0);
+  });
+
   test("linked_item_idがソフトデリート済みアイテムを指す場合、復活させ_revivedを立てて呼び出し側の画像上書きを防ぐ (#894)", async () => {
     responseQueues.shopping_list_items = [
       { data: { linked_item_id: "item-2", created_item_id: null }, error: null }, // shoppingRowForLink
@@ -340,6 +371,7 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
       shoppingItemId: "shopping-1",
       applyMergeFields: true,
       itemValues: makeFormValues({
+        barcode: "4901234567890",
         category_id: "cat-1",
         notes: "スーパーで購入",
         minimum_stock: 3,
@@ -359,6 +391,7 @@ describe("purchaseShoppingItem (#440: 未検査エラーによる重複作成の
         (c.args[0] as Record<string, unknown>).category_id === "cat-1",
     );
     expect(mergeUpdate?.args[0]).toMatchObject({
+      barcode: "4901234567890", // #1545
       category_id: "cat-1",
       notes: "スーパーで購入",
       minimum_stock: 3,
@@ -647,6 +680,15 @@ describe("upsertShoppingItem (#766: 同名の同時追加による重複行の�
       (c) => c.table === "shopping_list_items" && c.method === "update",
     );
     expect(updateCall?.args[0]).toMatchObject({ desired_units: 2 });
+  });
+
+  test("品名の変更先がすでにリストにあれば、重複と分かるエラーにする (#1547)", async () => {
+    responseQueues.shopping_list_items = [
+      { data: null, error: { code: "23505", message: "duplicate key value" } },
+    ];
+    await expect(
+      upsertShoppingItem({ id: "row-1", name: "卵", linked_item_id: null }),
+    ).rejects.toMatchObject({ name: "DuplicateShoppingNameError" });
   });
 
   test("23505以外のエラーはリトライせずそのままthrowする", async () => {
@@ -1177,5 +1219,17 @@ describe("requireAuthenticatedUser (#1398: 通信失敗をログイン切れと�
         itemValues: makeFormValues(),
       }),
     ).rejects.toBe(fetchError);
+  });
+});
+
+describe("addAlertToShoppingList", () => {
+  test("応答が失われて再送されても、追加済みの行の希望数を増やさない", async () => {
+    const row = { id: "s1", name: "牛乳", linked_item_id: "item-1", desired_units: 1 };
+    responseQueues.shopping_list_items = [{ data: row, error: null }];
+
+    const result = await addAlertToShoppingList({ name: "牛乳", linked_item_id: "item-1" });
+
+    expect(result).toEqual(row);
+    expect(callLog.some((c) => ["insert", "update"].includes(c.method))).toBe(false);
   });
 });

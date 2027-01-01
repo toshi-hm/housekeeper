@@ -32,6 +32,11 @@ export const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
   // 連続読み取り失敗（30秒超）でリトライ/キャンセル導線を表示する（#454）
   const [scanTimedOut, setScanTimedOut] = useState(false);
   const titleId = useId();
+  // 親が描画のたびに新しい onScan を渡しても、カメラを起動し直さない（#1522）。
+  const onScanRef = useRef(onScan);
+  useEffect(() => {
+    onScanRef.current = onScan;
+  }, [onScan]);
   const containerRef = useDialogA11y<HTMLDivElement>({ open: true, onClose });
 
   const clearScanTimeout = () => {
@@ -63,7 +68,7 @@ export const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
               hasScannedRef.current = true;
               controlsRef.current?.stop();
               clearScanTimeout();
-              onScan(result.getText());
+              onScanRef.current(result.getText());
             }
             if (err && !(err instanceof NotFoundException)) {
               // ignore NotFoundException (no barcode in frame yet)
@@ -84,7 +89,7 @@ export const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
         setIsStarting(false);
       }
     },
-    [onScan, t],
+    [t],
   );
 
   useEffect(() => {
@@ -191,6 +196,8 @@ export const BarcodeScanner = ({ onScan, onClose }: BarcodeScannerProps) => {
                 variant="ghost"
                 size="icon"
                 onClick={handleSwitchCamera}
+                // 起動中に切り替えると、先に頼んだカメラが止まらずに残る
+                disabled={isStarting}
                 className="text-white hover:bg-white/20"
                 title={t("scannerSwitchCamera")}
                 aria-label={t("scannerSwitchCamera")}
