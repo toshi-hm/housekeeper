@@ -36,6 +36,7 @@ const LocationPhotoSection = ({ location }: { location: StorageLocation }) => {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [isUploading, setIsUploading] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const { data: photoUrl } = useSignedLocationPhoto(location.photo_path);
 
   const handleFile = async (file: File) => {
@@ -70,12 +71,23 @@ const LocationPhotoSection = ({ location }: { location: StorageLocation }) => {
 
   return (
     <div className="space-y-2">
+      <ConfirmDialog
+        open={isConfirmingDelete}
+        title={t("deleteLocationPhoto")}
+        message={t("deleteLocationPhotoConfirm", { name: location.name })}
+        confirmLabel={t("common:delete")}
+        onConfirm={() => {
+          setIsConfirmingDelete(false);
+          void handleDelete();
+        }}
+        onCancel={() => setIsConfirmingDelete(false)}
+      />
       <p className="text-xs font-medium text-muted-foreground">{t("locationPhoto")}</p>
       <ImageUploader
         previewUrl={photoUrl}
         isUploading={isUploading}
         onFile={(file) => void handleFile(file)}
-        onDelete={location.photo_path ? () => void handleDelete() : undefined}
+        onDelete={location.photo_path ? () => setIsConfirmingDelete(true) : undefined}
       />
     </div>
   );

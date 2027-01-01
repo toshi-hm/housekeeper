@@ -19,7 +19,7 @@ const GEMINI_TIMEOUT_MS = 20000;
 const MAX_HISTORY_TURNS = 8;
 
 // Total remaining amount as a human-readable string (e.g. "1.5L", "3個").
-const formatTotalRemaining = (item: InventoryItem): string => {
+export const formatTotalRemaining = (item: InventoryItem): string => {
   const { units, content_amount, content_unit, opened_remaining } = item;
   if (units === 0 && opened_remaining === null) return `0${content_unit}`;
   const closedUnits = opened_remaining !== null ? Math.max(units - 1, 0) : units;

@@ -7,6 +7,7 @@ import {
   isValidReceiptScanResult,
   MAX_IMAGE_BASE64_LENGTH,
   normalizeLineItem,
+  normalizeLineItems,
   normalizeStoreName,
 } from "./validation.ts";
 
@@ -231,4 +232,11 @@ Deno.test("buildGeminiRequestBody - response schema requires a top-level storeNa
   };
   assert.ok(schema.properties.storeName);
   assert.ok(schema.required.includes("storeName"));
+});
+
+Deno.test("receipt - 形式に合わない行だけを除き、読めた行は使う (#1603)", () => {
+  const milk = { name: "牛乳", quantity: 1, unitPrice: 200, confidence: "high" };
+  const items = [milk, { ...milk, name: " " }, { ...milk, quantity: "1" }, null];
+  assert.ok(isValidReceiptScanResult({ items, storeName: null }));
+  assert.deepEqual(normalizeLineItems(items), [milk]);
 });

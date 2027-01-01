@@ -1341,4 +1341,25 @@ describe("ItemForm — 続けてバーコードを読み取る (#1544)", () => {
     expect(field(view, "notes")).toBe("");
     expect(field(view, "unit_price")).toBe("300");
   });
+
+  it("登録済みの写真があるときは、商品画像に置き換えない (#1594)", async () => {
+    const product = { name: "牛乳", image_url: "https://example.com/shop.jpg" };
+    results = { A: { product, source: "api" } };
+    const onPendingImageUrlChange = mock((_url: string | null) => {});
+    const form = (image_path: string) => (
+      <ItemForm
+        onSubmit={() => {}}
+        defaultValues={{ name: "牛乳", image_path }}
+        onPendingImageUrlChange={onPendingImageUrlChange}
+      />
+    );
+    const withPhoto = render(form("h1/mine.webp"), { wrapper });
+    await scan(withPhoto, "A");
+    expect(onPendingImageUrlChange).not.toHaveBeenCalledWith(product.image_url);
+    withPhoto.unmount();
+
+    const withoutPhoto = render(form(""), { wrapper });
+    await scan(withoutPhoto, "A");
+    expect(onPendingImageUrlChange).toHaveBeenCalledWith(product.image_url);
+  });
 });

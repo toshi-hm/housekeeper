@@ -10,6 +10,7 @@
   "includeRow": "Include this row",
   "itemNamePlaceholder": "Item name",
   "lowConfidenceHint": "Low confidence in this reading. Please double-check it.",
+  "nameRequired": "Enter a product name",
   "noItemsFound": "Couldn't read any items from the receipt. Add rows manually instead.",
   "offlineError": "Can't do this while offline",
   "priceIncreaseBadge": "Up {{percent}}%",

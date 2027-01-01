@@ -1,7 +1,7 @@
 import { isJsonObject } from "../_shared/json.ts";
 import { checkChatRateLimit } from "../_shared/rate-limit.ts";
 import { todayInJapan } from "../_shared/today.ts";
-import { queryGeminiChat } from "./gemini.ts";
+import { formatTotalRemaining, queryGeminiChat } from "./gemini.ts";
 import { fetchAllItems, fetchRecentlyConsumedItems, getUserScopedClient } from "./inventory.ts";
 import type {
   ChatHistoryTurn,
@@ -38,7 +38,7 @@ const sanitizeHistory = (history: unknown): ChatHistoryTurn[] => {
 
 // Build the matched-item list from our own fetched data so the fields are
 // authoritative; fall back to Gemini's name when an id is not found locally.
-const buildMatchedItems = (
+export const buildMatchedItems = (
   geminiItems: ChatMatchedItem[],
   items: InventoryItem[],
 ): ChatMatchedItem[] => {
@@ -53,7 +53,7 @@ const buildMatchedItems = (
       result.push({
         id: item.id,
         name: item.name,
-        total_remaining: gi.total_remaining,
+        total_remaining: formatTotalRemaining(item),
         expiry_date: item.expiry_date,
         storage_location: item.storage_locations?.name ?? null,
       });

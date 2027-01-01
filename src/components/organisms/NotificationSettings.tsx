@@ -76,6 +76,8 @@ const NotificationSettingsForm = ({ prefs }: NotificationSettingsFormProps) => {
   const [emailAddressError, setEmailAddressError] = useState("");
   const [thresholdDaysError, setThresholdDaysError] = useState("");
   const [notifyAtError, setNotifyAtError] = useState("");
+  /** 保存中に選んだ値を表示するための下書き。保存中でなければ null。 */
+  const [timezoneDraft, setTimezoneDraft] = useState<string | null>(null);
   // 検証失敗時に保存済みの値へ表示を戻すため、制御コンポーネントとして保持する (#918)
   const [emailAddressDraft, setEmailAddressDraft] = useState(prefs?.email_address ?? "");
   const [thresholdDaysDraft, setThresholdDaysDraft] = useState(String(prefs?.threshold_days ?? 3));
@@ -254,12 +256,16 @@ const NotificationSettingsForm = ({ prefs }: NotificationSettingsFormProps) => {
   };
 
   const handleTimezoneChange = async (value: string) => {
+    setTimezoneDraft(value);
     try {
       await updatePrefs.mutateAsync({ timezone: value });
     } catch (error) {
       if (!(error instanceof OfflineError)) {
         toast(t("common:unknownError"), "error");
       }
+    } finally {
+      // 保存済みの値の表示に戻す。失敗したら、選んだ値を残さない（#1599）。
+      setTimezoneDraft(null);
     }
   };
 
@@ -411,7 +417,8 @@ const NotificationSettingsForm = ({ prefs }: NotificationSettingsFormProps) => {
           <Label htmlFor="timezone">{t("timezone")}</Label>
           <Select
             id="timezone"
-            defaultValue={prefs?.timezone ?? "Asia/Tokyo"}
+            value={timezoneDraft ?? prefs?.timezone ?? "Asia/Tokyo"}
+            disabled={timezoneDraft !== null}
             onChange={(e) => void handleTimezoneChange(e.target.value)}
           >
             {timezones.map((zone) => (

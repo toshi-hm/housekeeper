@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
 import { ImageUploader } from "@/components/molecules/ImageUploader";
 import { Button } from "@/components/ui/button";
 import { useSignedItemImage } from "@/hooks/useItemImage";
@@ -13,6 +14,8 @@ export const ItemWarranty = ({ item }: { item: Item }) => {
   const warranty = useSignedItemImage(item.warranty_path);
   const save = useWarrantyPhoto(item.id);
   const [error, setError] = useState(false);
+  const [deletingKind, setDeletingKind] = useState<WarrantyPhotoKind | null>(null);
+  const photoLabel = { receipt: t("receiptPhoto"), warranty: t("warrantyPhoto") } as const;
   const change = async (kind: WarrantyPhotoKind, file: File | null) => {
     if (save.isPending) return;
     setError(false);
@@ -28,12 +31,24 @@ export const ItemWarranty = ({ item }: { item: Item }) => {
   };
   return (
     <section className="space-y-4 rounded-lg border p-4" aria-label={t("warrantyUntil")}>
+      <ConfirmDialog
+        open={deletingKind !== null}
+        title={deletingKind ? t("deleteWarrantyPhoto", { name: photoLabel[deletingKind] }) : ""}
+        message={t("deletePhotoConfirm")}
+        confirmLabel={t("common:delete")}
+        onConfirm={() => {
+          if (!deletingKind) return;
+          setDeletingKind(null);
+          void change(deletingKind, null);
+        }}
+        onCancel={() => setDeletingKind(null)}
+      />
       <h2 className="font-medium">{t("warrantyUntil")}</h2>
       <p>{item.warranty_until ?? t("warrantyUnset")}</p>
       {(["receipt", "warranty"] as const).map((kind) => {
         const query = kind === "receipt" ? receipt : warranty;
         const path = kind === "receipt" ? item.receipt_path : item.warranty_path;
-        const label = kind === "receipt" ? t("receiptPhoto") : t("warrantyPhoto");
+        const label = photoLabel[kind];
         return (
           <fieldset key={kind} disabled={save.isPending} className="space-y-2">
             <legend className="text-sm font-medium">{label}</legend>
@@ -51,11 +66,11 @@ export const ItemWarranty = ({ item }: { item: Item }) => {
               previewUrl={query.data}
               isUploading={save.isPending}
               onFile={(file) => void change(kind, file)}
-              onDelete={path ? () => void change(kind, null) : undefined}
+              onDelete={path ? () => setDeletingKind(kind) : undefined}
               deleteLabel={t("deleteWarrantyPhoto", { name: label })}
             />
             {path && !query.data && (
-              <Button variant="outline" size="sm" onClick={() => void change(kind, null)}>
+              <Button variant="outline" size="sm" onClick={() => setDeletingKind(kind)}>
                 {t("deleteWarrantyPhoto", { name: label })}
               </Button>
             )}

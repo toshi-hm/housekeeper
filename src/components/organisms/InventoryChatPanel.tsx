@@ -283,7 +283,7 @@ export const InventoryChatPanel = ({ open, onClose }: InventoryChatPanelProps) =
                   isError={m.isError}
                   retryLabel={t("retry")}
                   onRetry={
-                    m.isError && m.retryText
+                    m.isError && m.retryText && !isLoading
                       ? () => {
                           void handleSend(m.retryText as string);
                         }

@@ -85,6 +85,7 @@
   "defaultContentUnit": "個",
   "deleteConfirm": "この在庫アイテムを削除しますか？消費履歴も削除されます。",
   "deleteItemTitle": "在庫を削除",
+  "deletePhotoConfirm": "この写真を削除しますか？元に戻せません。",
   "deleteWarrantyPhoto": "{{name}}を削除",
   "deletionReasonConsumed": "使い切った",
   "deletionReasonExpiredWaste": "期限切れで廃棄した",

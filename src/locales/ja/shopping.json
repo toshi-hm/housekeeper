@@ -46,6 +46,7 @@
   "offlineQueueReplayDiscarded_other": "同期に失敗し続けた操作{{count}}件を破棄しました（内容は同期待ちの一覧から確認できます）",
   "offlineQueueReplaySuccess_other": "オフライン中の操作{{count}}件を同期しました",
   "offlineQueueRetry": "同期を再試行",
+  "purchaseAlreadyDone": "すでに購入済みのため、今回の内容は保存していません。在庫の個数を確認してください",
   "purchaseDialog": "購入完了 — 在庫に追加",
   "purchaseSuccess": "在庫に追加しました",
   "restock": "再購入",

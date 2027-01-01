@@ -383,7 +383,8 @@ export const ItemForm = ({
           setContentAmountRaw(String(result.itemDefaults.content_amount));
         }
       }
-      if (result.product?.image_url && !localPreviewUrl) {
+      // 登録済みの写真があるときは、商品画像に置き換えない（#1594）。
+      if (result.product?.image_url && !localPreviewUrl && !values.image_path) {
         setBarcodeImageUrl(result.product.image_url);
         // DB ヒット時は既にStorage済みの画像なので再アップロード不要。プレビュー表示のみ。
         if (result.source !== "db") {

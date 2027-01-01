@@ -30,11 +30,15 @@ export const FloorPlanEditorPage = () => {
   const { toast } = useToast();
   const [selectedStorageLocationId, setSelectedStorageLocationId] = useState(locationId);
   const [markerToDelete, setMarkerToDelete] = useState<FloorPlanStorageLocationMarker | null>(null);
-  const { data: locations = [], isLoading: locationsLoading } = useStorageLocations();
+  const {
+    data: locations = [],
+    isLoading: locationsLoading,
+    refetch: refetchLocations,
+  } = useStorageLocations();
   const {
     data: floorPlan,
     isLoading: floorPlanLoading,
-    isError,
+    isLoadingError,
     refetch: refetchFloorPlan,
   } = useFloorPlan();
   const { data: storageLocationMarkers = [], isLoading: markersLoading } =
@@ -72,8 +76,34 @@ export const FloorPlanEditorPage = () => {
     );
   }
 
-  if (!location || isError) {
-    return <p className="text-sm text-destructive">{t("unknownError")}</p>;
+  const backToLocation = () =>
+    void navigate({
+      to: "/locations/$locationId",
+      params: { locationId },
+      search: { view: "2d" },
+    });
+
+  // 読み込み済みなら、再取得に失敗しても編集画面を外さない（描きかけの内容が消えるため、#1593）。
+  if (!location || isLoadingError) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4">
+        <Button variant="ghost" size="icon" aria-label={t("back")} onClick={backToLocation}>
+          <ArrowLeft className="h-5 w-5" />
+        </Button>
+        <div
+          role="alert"
+          className="space-y-4 rounded-lg border border-destructive p-4 text-destructive"
+        >
+          <p className="text-sm">{t("unknownError")}</p>
+          <Button
+            variant="outline"
+            onClick={() => void Promise.all([refetchLocations(), refetchFloorPlan()])}
+          >
+            {t("retry")}
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -102,18 +132,7 @@ export const FloorPlanEditorPage = () => {
         onCancel={() => leaveBlocker.reset?.()}
       />
       <div className="flex items-center gap-4">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("back")}
-          onClick={() =>
-            void navigate({
-              to: "/locations/$locationId",
-              params: { locationId },
-              search: { view: "2d" },
-            })
-          }
-        >
+        <Button variant="ghost" size="icon" aria-label={t("back")} onClick={backToLocation}>
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div>

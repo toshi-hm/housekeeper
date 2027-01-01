@@ -18,6 +18,8 @@ interface ReceiptLineItemRowProps {
   status?: ReceiptRowStatus;
   /** 一括登録中。順番待ちの行を変えても登録内容に反映されないため、操作させない（#1473） */
   disabled?: boolean;
+  /** 商品名の入力エラー。無ければ表示しない（#1597） */
+  nameError?: string;
   /** 商品名（完全一致）×店舗名での値上がり判定結果。無し/未判定ならnull/undefined
    *  で、その場合バッジは何も表示しない（#941）。 */
   priceAlert?: ReceiptPriceIncreaseAlert | null;
@@ -33,6 +35,7 @@ export const ReceiptLineItemRow = ({
   locations,
   status = "pending",
   disabled = false,
+  nameError,
   priceAlert,
   onChange,
   onRemove,
@@ -43,6 +46,7 @@ export const ReceiptLineItemRow = ({
   const idPrefix = useId();
   // #1222: 入力中は文字列で保持し、空欄や途中の値を許容する。確定は blur 時に行う。
   const [quantityText, setQuantityText] = useState<string | null>(null);
+  const nameErrorId = `${idPrefix}-name-error`;
   const quantityFieldId = `${idPrefix}-quantity`;
   const unitPriceFieldId = `${idPrefix}-unit-price`;
   const categoryFieldId = `${idPrefix}-category`;
@@ -76,6 +80,8 @@ export const ReceiptLineItemRow = ({
           disabled={isBusy}
           className="flex-1"
           aria-label={ti("name")}
+          aria-invalid={!!nameError}
+          aria-describedby={nameError ? nameErrorId : undefined}
         />
         {status === "registering" && (
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
@@ -96,6 +102,12 @@ export const ReceiptLineItemRow = ({
           </button>
         )}
       </div>
+
+      {nameError && (
+        <p id={nameErrorId} role="alert" className="text-sm text-destructive">
+          {nameError}
+        </p>
+      )}
 
       {draft.confidence === "low" && (
         <p className="flex items-center gap-2 text-xs text-orange-700 dark:text-orange-400">

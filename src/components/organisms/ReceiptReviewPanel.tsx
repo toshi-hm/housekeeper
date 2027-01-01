@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -17,6 +18,7 @@ import { computeReceiptPriceIncreaseAlert } from "@/lib/receiptPriceAlert";
 import {
   createBlankDraftItem,
   draftItemToFormValues,
+  isReceiptDraftMissingName,
   isReceiptDraftValid,
   type ReceiptDraftItem,
 } from "@/types/receipt";
@@ -58,6 +60,8 @@ export const ReceiptReviewPanel = ({
 
   const [rowStatus, setRowStatus] = useState<Record<string, ReceiptRowStatus>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showNameErrors, setShowNameErrors] = useState(false);
+  const rowsRef = useRef<HTMLDivElement>(null);
   // 失敗行の再試行を挟んでも完了画面に全体の登録件数を出すため、実行をまたいで累積する。
   const totalSucceededRef = useRef(0);
 
@@ -99,6 +103,15 @@ export const ReceiptReviewPanel = ({
   // 状態は保持したまま返す（receipt-scan.md「フロントエンド」節）。
   const handleBulkRegister = async () => {
     const targets = drafts.filter(isReceiptDraftValid);
+    // #1597: 名前のない行を黙って除くと、入力した個数や価格ごと消えてしまう。
+    if (drafts.some(isReceiptDraftMissingName)) {
+      // 行が多いとエラーが画面外になるため、描画を済ませてから最初の行へ移る。
+      flushSync(() => setShowNameErrors(true));
+      const first = rowsRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      first?.focus();
+      first?.scrollIntoView?.({ block: "center" });
+      return;
+    }
     if (targets.length === 0) return;
 
     setIsSubmitting(true);
@@ -173,7 +186,7 @@ export const ReceiptReviewPanel = ({
   return (
     <div className="space-y-4 pb-20">
       {storeNameField}
-      <div className="space-y-2">
+      <div ref={rowsRef} className="space-y-2">
         {drafts.map((draft) => (
           <ReceiptLineItemRow
             key={draft.id}
@@ -182,6 +195,9 @@ export const ReceiptReviewPanel = ({
             locations={locations}
             status={rowStatus[draft.id] ?? "pending"}
             disabled={isSubmitting}
+            nameError={
+              showNameErrors && isReceiptDraftMissingName(draft) ? t("nameRequired") : undefined
+            }
             priceAlert={computeReceiptPriceIncreaseAlert(
               priceHistory,
               draft.name,
@@ -203,7 +219,9 @@ export const ReceiptReviewPanel = ({
         <div className="mx-auto max-w-2xl">
           <Button
             className="w-full"
-            disabled={includedCount === 0 || isSubmitting}
+            disabled={
+              (includedCount === 0 && !drafts.some(isReceiptDraftMissingName)) || isSubmitting
+            }
             onClick={() => void handleBulkRegister()}
           >
             {isSubmitting ? t("registering") : t("bulkRegister", { count: includedCount })}
