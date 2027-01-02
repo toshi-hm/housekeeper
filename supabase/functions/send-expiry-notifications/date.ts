@@ -19,16 +19,22 @@ const formatZonedDate = (date: Date, timezone: string): string =>
   }).format(date);
 
 /** 指定タイムゾーンでの、今日から offsetDays 日後（負数なら前）の「YYYY-MM-DD」を返す（#660）。 */
-export const zonedDateString = (timezone: string, offsetDays = 0): string => {
-  const target = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+export const zonedDateString = (
+  timezone: string,
+  offsetDays = 0,
+  now = new Date(Date.now()),
+): string => {
+  const target = new Date(now.getTime() + offsetDays * 24 * 60 * 60 * 1000);
   return formatZonedDate(target, safeTimezone(timezone));
 };
 
 /** 指定タイムゾーンでの現在の「YYYY-MM-DD」と時(0-23)を返す（#660）。
  *  日付と時は同一の now から導出する（2 回読むと日付境界をまたいだ瞬間に
  *  date と hour がずれる可能性があるため）。 */
-export const zonedNow = (timezone: string): { date: string; hour: number } => {
-  const now = new Date(Date.now());
+export const zonedNow = (
+  timezone: string,
+  now = new Date(Date.now()),
+): { date: string; hour: number } => {
   const tz = safeTimezone(timezone);
   const hourStr = new Intl.DateTimeFormat("en-US", {
     timeZone: tz,

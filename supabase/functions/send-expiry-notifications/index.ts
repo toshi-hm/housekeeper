@@ -9,6 +9,14 @@ import { shouldClaimNotificationSlot, wasAnyPushDelivered } from "./deliveryClai
 import { buildNotificationTargetUrl } from "./notificationUrl.ts";
 import { selectExpiringItems } from "./expiringSelection.ts";
 import { type OpenedAlertItemRow, selectOpenedAlertItems } from "./openedAlertSelection.ts";
+import {
+  filterNotificationItems,
+  isScheduledNotificationHour,
+  notificationItemKey,
+  notificationHandlerDependencies,
+  type NotificationHandlerDependencies,
+  type ScheduledAttempt,
+} from "../_shared/scheduledNotificationRetry.ts";
 import { recordNotificationFailure } from "../_shared/notificationFailures.ts";
 
 const corsHeaders = {
@@ -51,33 +59,36 @@ interface ExpiringItem {
   categories: { kind: ItemType | null } | null;
 }
 
-export const handler = async (req: Request): Promise<Response> => {
+export const handler = async (
+  req: Request,
+  deps: NotificationHandlerDependencies = notificationHandlerDependencies,
+): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
-  if (!isAuthorizedCronRequest(req, Deno.env.get("CRON_SECRET"))) {
+  if (!isAuthorizedCronRequest(req, deps.env("CRON_SECRET"))) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const resendApiKey = Deno.env.get("RESEND_API_KEY");
-  const resendFrom = Deno.env.get("RESEND_FROM_ADDRESS") ?? "housekeeper <noreply@example.com>";
+  const supabaseUrl = deps.env("SUPABASE_URL")!;
+  const supabaseServiceKey = deps.env("SUPABASE_SERVICE_ROLE_KEY")!;
+  const resendApiKey = deps.env("RESEND_API_KEY");
+  const resendFrom = deps.env("RESEND_FROM_ADDRESS") ?? "housekeeper <noreply@example.com>";
 
   // #834: lazy dynamic import (not a static top-level import) so importing
   // this module in tests doesn't require network access to esm.sh just to
   // resolve a handler that never reaches this line (e.g. preflight/cron-auth
   // tests) — matches the pattern already used by subscribe-push/image-proxy.
-  const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
-  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  const supabase = await deps.createClient(supabaseUrl, supabaseServiceKey);
 
   // pg_cron からの定期実行（?scheduled=true）では、ユーザーごとの notify_at を
   // そのユーザーの timezone（#660、未設定時は Asia/Tokyo）で解釈した時刻に
-  // 一致する場合のみ送信し、notification_logs で 1 日 1 通に制限する。
+  // 一致する場合に送信し、全チャネル失敗時だけ同日の次の2時間に再試行する。
+  // notification_logs と専用の試行予約で 1 日 1 通に制限する。
   // 手動呼び出し（クエリなし）では従来どおり全有効ユーザーへ即時送信する。
   const scheduled = new URL(req.url).searchParams.get("scheduled") === "true";
 
@@ -112,17 +123,24 @@ export const handler = async (req: Request): Promise<Response> => {
   const results = await Promise.allSettled(
     prefs.map(async (pref) => {
       const timezone = pref.timezone ?? "Asia/Tokyo";
-      const zoned = zonedNow(timezone);
+      const now = deps.now();
+      const zoned = zonedNow(timezone, now);
 
       // 定期実行時は、ユーザーが設定した通知時刻(そのユーザーのtimezone基準)の
-      // 「時」に一致する場合のみ送信する
-      if (scheduled) {
-        const notifyHour = pref.notify_at ? parseInt(pref.notify_at.split(":")[0], 10) : 8;
-        if (notifyHour !== zoned.hour) return;
-      }
+      // 指定時・同日の次の2時間だけ候補を確認する。後者は失敗済み試行だけ予約可能。
+      const notifyHour = pref.notify_at ? parseInt(pref.notify_at.split(":")[0], 10) : 8;
+      if (scheduled && !isScheduledNotificationHour(notifyHour, zoned.hour)) return;
+      const attempt: ScheduledAttempt = {
+        p_user_id: pref.user_id,
+        p_type: "expiry",
+        p_date: zoned.date,
+        p_hour: zoned.hour,
+        p_notify_hour: notifyHour,
+        p_timezone: timezone,
+      };
 
       // Calculate the threshold date (ユーザーのtimezone基準)
-      const thresholdStr = zonedDateString(timezone, pref.threshold_days);
+      const thresholdStr = zonedDateString(timezone, pref.threshold_days, now);
 
       // #1210: items は世帯単位で共有されるため、作成者(user_id)ではなく世帯で絞る。
       const householdId = await resolveHouseholdId(
@@ -203,7 +221,7 @@ export const handler = async (req: Request): Promise<Response> => {
 
       // #937と同様、日用品は開封後アラート通知の対象からも除外する
       // （selectOpenedAlertItems、openedAlertSelection.test.ts でカバー）。
-      const openedAlertItems = selectOpenedAlertItems(openedAlertRows);
+      let openedAlertItems = selectOpenedAlertItems(openedAlertRows);
 
       const warrantyRows = pref.warranty_enabled
         ? await fetchAllPages<WarrantyItemRow>(async (from, to) => {
@@ -225,22 +243,11 @@ export const handler = async (req: Request): Promise<Response> => {
             return (data ?? []) as WarrantyItemRow[];
           })
         : [];
-      const warrantyItems = selectWarrantyItems(warrantyRows, zoned.date, pref.warranty_enabled);
+      let warrantyItems = selectWarrantyItems(warrantyRows, zoned.date, pref.warranty_enabled);
 
       // 期限接近・開封後アラートのいずれも0件の場合のみスキップする（どちらか
       // 一方でも非0件なら送信する）。
       if (items.length === 0 && openedAlertItems.length === 0 && warrantyItems.length === 0) return;
-
-      // #967: 期限接近と開封後アラートは独立した条件のため、同じアイテムが両方の
-      // 集合に含まれることがある（例: 開封済みで賞味期限も近い調味料）。件数と
-      // 通知リンク（#671、1件ならアイテム詳細へ）の両方でこの重複を除いた
-      // ユニークなアイテムID集合を使う。
-      const uniqueItemIds = new Set([
-        ...items.map((item) => item.id),
-        ...openedAlertItems.map((item) => item.id),
-        ...warrantyItems.map((item) => item.id),
-      ]);
-      const count = uniqueItemIds.size;
 
       const { data: userSettings } = await supabase
         .from("user_settings")
@@ -251,19 +258,45 @@ export const handler = async (req: Request): Promise<Response> => {
 
       // 定期実行時は notification_logs を見て、当日分が既に確定済み（＝実送信に
       // 成功済み）ならスキップする（重複送信防止）。
-      // #827: 送信枠のクレームは実送信の成否が判明した後（このブロックの末尾）に
-      // 行う。ここで先にクレームを確定してしまうと、VAPID環境変数未設定や
-      // Resend API障害等で実送信自体が失敗した場合でもクレームだけが消費され、
-      // その日は二度とリトライされなくなる。
+      // #1619: 配信前の専用予約と実配信後の送信済みログは別管理。予約済みの重複実行は
+      // 抑止し、すべて失敗したと判明した場合だけ次の時刻に再試行する。
       if (scheduled) {
-        const { data: existingLog } = await supabase
+        const { data: existingLog, error: logError } = await supabase
           .from("notification_logs")
           .select("user_id")
           .eq("user_id", pref.user_id)
           .eq("sent_on", zoned.date)
           .maybeSingle();
-        if (existingLog) return;
+        if (logError || existingLog) {
+          if (logError) console.error("Failed to read notification log", logError);
+          return;
+        }
+        const itemKeys = [
+          ...items.map((item) => notificationItemKey("expiry", item.id)),
+          ...openedAlertItems.map((item) => notificationItemKey("opened", item.id)),
+          ...warrantyItems.map((item) => notificationItemKey("warranty", item.id)),
+        ];
+        const { data: claimed, error: claimError } = await supabase.rpc(
+          "claim_scheduled_notification_attempt",
+          { ...attempt, p_item_keys: itemKeys },
+        );
+        if (claimError || !Array.isArray(claimed) || claimed.length === 0) {
+          if (claimError) console.error("Failed to reserve scheduled expiry attempt", claimError);
+          return;
+        }
+        const keys = new Set<string>(claimed);
+        items = filterNotificationItems(items, "expiry", keys);
+        openedAlertItems = filterNotificationItems(openedAlertItems, "opened", keys);
+        warrantyItems = filterNotificationItems(warrantyItems, "warranty", keys);
       }
+
+      // #967: 通知種別の間で重複するアイテムIDを件数・リンクのため一意化する。
+      const uniqueItemIds = new Set([
+        ...items.map((item) => item.id),
+        ...openedAlertItems.map((item) => item.id),
+        ...warrantyItems.map((item) => item.id),
+      ]);
+      const count = uniqueItemIds.size;
 
       // #967: 期限接近セットと開封後アラートセットを1件の通知本文にマージする。
       const content = buildMergedNotificationContent({
@@ -281,10 +314,11 @@ export const handler = async (req: Request): Promise<Response> => {
 
       // Send push notifications
       let pushDelivered = false;
+      let deliveryUncertain = false;
       if (pref.push_enabled) {
-        const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY");
-        const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY");
-        const vapidSubject = Deno.env.get("VAPID_SUBJECT");
+        const vapidPublicKey = deps.env("VAPID_PUBLIC_KEY");
+        const vapidPrivateKey = deps.env("VAPID_PRIVATE_KEY");
+        const vapidSubject = deps.env("VAPID_SUBJECT");
 
         if (vapidPublicKey && vapidPrivateKey && vapidSubject) {
           // #834: lazy dynamic import — this package (via http_ece) reads
@@ -326,6 +360,7 @@ export const handler = async (req: Request): Promise<Response> => {
                   return true;
                 } catch (err: unknown) {
                   const status = (err as { statusCode?: number }).statusCode;
+                  if (typeof status !== "number" || status < 400) deliveryUncertain = true;
                   if (status === 410 || status === 404) {
                     // Subscription expired — remove it
                     await supabase.from("push_subscriptions").delete().eq("id", sub.id);
@@ -388,7 +423,7 @@ export const handler = async (req: Request): Promise<Response> => {
           );
         } else {
           try {
-            const res = await fetch("https://api.resend.com/emails", {
+            const res = await deps.fetch("https://api.resend.com/emails", {
               method: "POST",
               headers: {
                 Authorization: `Bearer ${resendApiKey}`,
@@ -416,6 +451,7 @@ export const handler = async (req: Request): Promise<Response> => {
               );
             }
           } catch (error) {
+            deliveryUncertain = true; // no definitive provider response
             console.error("Email send failed", error);
             await recordNotificationFailure(
               (failure) => supabase.from("notification_failures").insert(failure),
@@ -433,21 +469,37 @@ export const handler = async (req: Request): Promise<Response> => {
       // #827: 実送信の成否が判明した後、少なくとも1チャネルが実際に配信できた
       // 場合のみ当日分の送信枠を確定する。どのチャネルも配信できなかった場合は
       // 確定せず、次回実行時にリトライできるようにする。
-      if (
-        scheduled &&
-        shouldClaimNotificationSlot({
+      if (scheduled) {
+        const delivered = shouldClaimNotificationSlot({
           pushEnabled: pref.push_enabled,
           pushDelivered,
           emailEnabled: pref.email_enabled,
           emailDelivered,
-        })
-      ) {
-        await supabase
-          .from("notification_logs")
-          .upsert(
-            { user_id: pref.user_id, sent_on: zoned.date, item_count: count },
-            { onConflict: "user_id,sent_on", ignoreDuplicates: true },
-          );
+        });
+        if (delivered) {
+          const { error } = await supabase
+            .from("notification_logs")
+            .upsert(
+              { user_id: pref.user_id, sent_on: zoned.date, item_count: count },
+              { onConflict: "user_id,sent_on", ignoreDuplicates: true },
+            );
+          if (error) console.error("Failed to save successful notification log", error);
+        }
+        if (!delivered && deliveryUncertain) return;
+        const { data: finished, error } = await supabase.rpc(
+          "finish_scheduled_notification_attempt",
+          {
+            ...attempt,
+            p_delivered: delivered,
+            p_item_keys: [
+              ...items.map((item) => notificationItemKey("expiry", item.id)),
+              ...openedAlertItems.map((item) => notificationItemKey("opened", item.id)),
+              ...warrantyItems.map((item) => notificationItemKey("warranty", item.id)),
+            ],
+          },
+        );
+        if (error || finished !== true)
+          console.error("Failed to finish scheduled expiry attempt", error);
       }
     }),
   );
@@ -466,4 +518,4 @@ export const handler = async (req: Request): Promise<Response> => {
   );
 };
 
-if (import.meta.main) Deno.serve(handler);
+if (import.meta.main) Deno.serve((req) => handler(req));

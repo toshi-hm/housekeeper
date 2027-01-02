@@ -1,5 +1,13 @@
 import { fetchAllPages } from "../_shared/pagination.ts";
 import { resolveHouseholdId } from "../_shared/household.ts";
+import {
+  filterNotificationItems,
+  isScheduledNotificationHour,
+  notificationItemKey,
+  notificationHandlerDependencies,
+  type NotificationHandlerDependencies,
+  type ScheduledAttempt,
+} from "../_shared/scheduledNotificationRetry.ts";
 import { recordNotificationFailure } from "../_shared/notificationFailures.ts";
 import { isAuthorizedCronRequest } from "./auth.ts";
 import { buildLowStockMessage, resolveLanguage } from "./content.ts";
@@ -22,17 +30,20 @@ interface NotificationPreference {
   timezone: string | null;
 }
 
-export const handler = async (req: Request): Promise<Response> => {
+export const handler = async (
+  req: Request,
+  deps: NotificationHandlerDependencies = notificationHandlerDependencies,
+): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-  if (!isAuthorizedCronRequest(req, Deno.env.get("CRON_SECRET"))) {
+  if (!isAuthorizedCronRequest(req, deps.env("CRON_SECRET"))) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const supabaseUrl = deps.env("SUPABASE_URL");
+  const serviceRoleKey = deps.env("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) {
     return new Response(JSON.stringify({ error: "Service configuration is incomplete" }), {
       status: 500,
@@ -40,11 +51,10 @@ export const handler = async (req: Request): Promise<Response> => {
     });
   }
 
-  const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
-  const supabase = createClient(supabaseUrl, serviceRoleKey);
+  const supabase = await deps.createClient(supabaseUrl, serviceRoleKey);
   const scheduled = new URL(req.url).searchParams.get("scheduled") === "true";
-  const resendApiKey = Deno.env.get("RESEND_API_KEY");
-  const resendFrom = Deno.env.get("RESEND_FROM_ADDRESS") ?? "housekeeper <noreply@example.com>";
+  const resendApiKey = deps.env("RESEND_API_KEY");
+  const resendFrom = deps.env("RESEND_FROM_ADDRESS") ?? "housekeeper <noreply@example.com>";
 
   let prefs: NotificationPreference[];
   try {
@@ -70,11 +80,17 @@ export const handler = async (req: Request): Promise<Response> => {
   const results = await Promise.allSettled(
     prefs.map(async (pref) => {
       const timezone = pref.timezone ?? "Asia/Tokyo";
-      const local = zonedNow(timezone);
-      if (scheduled) {
-        const notifyHour = pref.notify_at ? parseInt(pref.notify_at.split(":")[0] ?? "8", 10) : 8;
-        if (notifyHour !== local.hour) return;
-      }
+      const local = zonedNow(timezone, deps.now());
+      const notifyHour = pref.notify_at ? parseInt(pref.notify_at.split(":")[0] ?? "8", 10) : 8;
+      if (scheduled && !isScheduledNotificationHour(notifyHour, local.hour)) return;
+      const attempt: ScheduledAttempt = {
+        p_user_id: pref.user_id,
+        p_type: "low_stock",
+        p_date: local.date,
+        p_hour: local.hour,
+        p_notify_hour: notifyHour,
+        p_timezone: timezone,
+      };
 
       // #1210: items は世帯単位で共有されるため、作成者(user_id)ではなく世帯で絞る。
       const householdId = await resolveHouseholdId(
@@ -123,7 +139,7 @@ export const handler = async (req: Request): Promise<Response> => {
       const recoveredIds = (previousStates ?? [])
         .map((row: { item_id: string }) => row.item_id)
         .filter((id: string) => !lowItemIds.has(id));
-      if (recoveredIds.length > 0) {
+      if (recoveredIds.length > 0 && (!scheduled || local.hour === notifyHour)) {
         const { error } = await supabase
           .from("low_stock_notification_states")
           .delete()
@@ -139,7 +155,7 @@ export const handler = async (req: Request): Promise<Response> => {
       const previouslyNotified = new Set(
         (previousStates ?? []).map((row: { item_id: string }) => row.item_id),
       );
-      const pendingItems = lowItems.filter((item) => !previouslyNotified.has(item.id));
+      let pendingItems = lowItems.filter((item) => !previouslyNotified.has(item.id));
       if (pendingItems.length === 0) return;
 
       const { data: userSettings } = await supabase
@@ -148,6 +164,21 @@ export const handler = async (req: Request): Promise<Response> => {
         .eq("user_id", pref.user_id)
         .maybeSingle();
       const language = resolveLanguage(userSettings?.language);
+
+      if (scheduled) {
+        const { data: claimed, error } = await supabase.rpc(
+          "claim_scheduled_notification_attempt",
+          {
+            ...attempt,
+            p_item_keys: pendingItems.map((item) => notificationItemKey("low_stock", item.id)),
+          },
+        );
+        if (error || !Array.isArray(claimed) || claimed.length === 0) {
+          if (error) console.error("Failed to reserve scheduled low-stock attempt", error);
+          return;
+        }
+        pendingItems = filterNotificationItems(pendingItems, "low_stock", new Set<string>(claimed));
+      }
 
       // Claim item transitions before delivery so overlapping cron invocations cannot send twice.
       const claims = pendingItems.map((item) => ({
@@ -164,7 +195,21 @@ export const handler = async (req: Request): Promise<Response> => {
         return;
       }
       const claimedIds = (claimedRows ?? []).map((row: { item_id: string }) => row.item_id);
-      if (claimedIds.length === 0) return;
+      if (claimedIds.length === 0) {
+        if (scheduled) {
+          const { data: finished, error } = await supabase.rpc(
+            "finish_scheduled_notification_attempt",
+            {
+              ...attempt,
+              p_delivered: false,
+              p_item_keys: [],
+            },
+          );
+          if (error || finished !== true)
+            console.error("Failed to close empty scheduled low-stock attempt", error);
+        }
+        return;
+      }
       const claimedItems = pendingItems.filter((item) => claimedIds.includes(item.id));
       const message = buildLowStockMessage(
         language,
@@ -173,11 +218,12 @@ export const handler = async (req: Request): Promise<Response> => {
       );
 
       let delivered = false;
+      let deliveryUncertain = false;
       if (pref.push_enabled) {
         try {
-          const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY");
-          const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY");
-          const vapidSubject = Deno.env.get("VAPID_SUBJECT");
+          const vapidPublicKey = deps.env("VAPID_PUBLIC_KEY");
+          const vapidPrivateKey = deps.env("VAPID_PRIVATE_KEY");
+          const vapidSubject = deps.env("VAPID_SUBJECT");
           if (vapidPublicKey && vapidPrivateKey && vapidSubject) {
             const { default: webpush } = await import("npm:web-push@3");
             webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
@@ -226,6 +272,7 @@ export const handler = async (req: Request): Promise<Response> => {
                   typeof error === "object" && error !== null && "statusCode" in error
                     ? (error as { statusCode: number }).statusCode
                     : undefined;
+                if (typeof statusCode !== "number" || statusCode < 400) deliveryUncertain = true;
                 if (statusCode === 404 || statusCode === 410) {
                   await supabase.from("push_subscriptions").delete().eq("id", subscription.id);
                 } else {
@@ -257,6 +304,7 @@ export const handler = async (req: Request): Promise<Response> => {
             );
           }
         } catch (error) {
+          deliveryUncertain = true;
           console.error("Failed to prepare push delivery", pref.user_id, error);
           await recordNotificationFailure(
             (failure) => supabase.from("notification_failures").insert(failure),
@@ -293,7 +341,7 @@ export const handler = async (req: Request): Promise<Response> => {
           );
         } else {
           try {
-            const response = await fetch("https://api.resend.com/emails", {
+            const response = await deps.fetch("https://api.resend.com/emails", {
               method: "POST",
               headers: {
                 Authorization: `Bearer ${resendApiKey}`,
@@ -306,9 +354,21 @@ export const handler = async (req: Request): Promise<Response> => {
                 text: message.emailText,
               }),
             });
-            if (!response.ok) throw new Error(`Resend returned ${response.status}`);
-            delivered = true;
+            if (response.ok) delivered = true;
+            else {
+              console.error("Email delivery failed", pref.user_id, response.status);
+              await recordNotificationFailure(
+                (failure) => supabase.from("notification_failures").insert(failure),
+                {
+                  user_id: pref.user_id,
+                  notification_type: "low_stock",
+                  channel: "email",
+                  failure_code: "email_delivery_failed",
+                },
+              );
+            }
           } catch (error) {
+            deliveryUncertain = true;
             console.error("Email delivery failed", pref.user_id, error);
             await recordNotificationFailure(
               (failure) => supabase.from("notification_failures").insert(failure),
@@ -329,7 +389,23 @@ export const handler = async (req: Request): Promise<Response> => {
           .delete()
           .eq("user_id", pref.user_id)
           .in("item_id", claimedIds);
-        if (error) console.error("Failed to release notification claims", pref.user_id, error);
+        if (error) {
+          console.error("Failed to release notification claims", pref.user_id, error);
+          return; // ambiguous claim state: fail closed and do not retry
+        }
+      }
+      if (scheduled && !delivered && deliveryUncertain) return;
+      if (scheduled) {
+        const { data: finished, error } = await supabase.rpc(
+          "finish_scheduled_notification_attempt",
+          {
+            ...attempt,
+            p_delivered: delivered,
+            p_item_keys: claimedItems.map((item) => notificationItemKey("low_stock", item.id)),
+          },
+        );
+        if (error || finished !== true)
+          console.error("Failed to finish scheduled low-stock attempt", error);
       }
     }),
   );
@@ -341,4 +417,4 @@ export const handler = async (req: Request): Promise<Response> => {
   });
 };
 
-if (import.meta.main) Deno.serve(handler);
+if (import.meta.main) Deno.serve((req) => handler(req));
