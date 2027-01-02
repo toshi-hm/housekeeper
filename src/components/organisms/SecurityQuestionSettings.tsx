@@ -26,7 +26,7 @@ import { useToast } from "@/lib/toast-context";
 export const SecurityQuestionSettings = () => {
   const { t } = useTranslation("auth");
   const { toast } = useToast();
-  const { data: status, isLoading, isError, refetch } = useSecurityQuestionStatus();
+  const { data: status, isLoading, isLoadingError: isError, refetch } = useSecurityQuestionStatus();
   const upsert = useUpsertSecurityQuestion();
 
   const [editing, setEditing] = useState(false);

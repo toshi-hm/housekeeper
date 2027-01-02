@@ -85,6 +85,7 @@ describe("AgentApiTokenSettings", () => {
             data: tokensState.data,
             isLoading: tokensState.isLoading ?? false,
             isError: tokensState.isError ?? false,
+            isLoadingError: (tokensState.isError ?? false) && !tokensState.data,
             refetch: mock(async () => {}),
           }) as unknown as ReturnType<typeof useAgentApiTokensModule.useAgentApiTokens>,
       ),
@@ -209,5 +210,11 @@ describe("AgentApiTokenSettings", () => {
     const { getAllByRole, getByRole } = render(<AgentApiTokenSettings />, { wrapper: Wrapper });
     expect(getAllByRole("alert")[0].textContent).toContain(i18n.t("menu:tokensLoadError"));
     expect(getByRole("button", { name: i18n.t("common:retry") })).toBeDefined();
+  });
+
+  it("裏での再取得だけが失敗しても、読み込み済みの一覧を出し続ける (#1607)", () => {
+    tokensState = { data: tokens, isError: true };
+    const { queryByText } = render(<AgentApiTokenSettings />, { wrapper: Wrapper });
+    expect(queryByText(i18n.t("menu:tokensLoadError"))).toBeNull();
   });
 });
