@@ -24,7 +24,7 @@
         "qrcode": "^1.5.4",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
-        "react-i18next": "^18.0.5",
+        "react-i18next": "^18.0.6",
         "recharts": "^3.11.3",
         "tailwind-merge": "^3.7.3",
         "tesseract.js": "^7.0.0",
@@ -63,7 +63,7 @@
         "chromatic": "^19.0.3",
         "eslint-plugin-simple-import-sort": "^14.0.0",
         "fake-indexeddb": "^6.2.9",
-        "i18next-cli": "^1.100.1",
+        "i18next-cli": "^1.101.0",
         "jest-image-snapshot": "^6.5.2",
         "knip": "^6.59.0",
         "storybook": "^10.6.11",
@@ -1642,7 +1642,7 @@
 
     "i18next-browser-languagedetector": ["i18next-browser-languagedetector@8.3.2", "", { "dependencies": { "@babel/runtime": "^7.29.2" } }, "sha512-7doIITUG/Qo7ZPcZa8aRGkGP7XfnzFJGcoy7GbKVBjwt9kOyJX278+U5rRT2Gw5b3d2wvHh9UfiU+mWib6CINA=="],
 
-    "i18next-cli": ["i18next-cli@1.100.1", "", { "dependencies": { "@croct/json5-parser": "^0.2.2", "@formatjs/icu-messageformat-parser": "^3.5.23", "@inquirer/confirm": "^8.0.1", "@inquirer/input": "^7.0.1", "@inquirer/password": "^7.0.1", "@inquirer/select": "^7.0.1", "@swc/core": "^1.16.22", "chokidar": "^6.0.1", "commander": "^15.1.0", "glob": "^15.0.8", "html-parse-stringify": "^4.0.1", "i18next": "^27.0.1", "i18next-resources-for-ts": "^2.1.2", "jiti": "^2.7.0", "jsonc-parser": "^3.3.1", "magic-string": "^1.4.5", "messageformat": "^4.1.0", "minimatch": "^11.0.13", "nano-spawn": "^3.0.0", "react-i18next": "^18.0.0", "yaml": "^2.9.1", "yocto-spinner": "^1.2.2" }, "bin": { "i18next-cli": "dist/esm/cli.js" } }, "sha512-Vyd9Q6IjgNEs0HXy3Z+hQC1jmM8xptLGHJQEO1UB6TvoiNuchSLN1LTWORMSbRoO8ixhTUq4WSnjzSAKkQsrOw=="],
+    "i18next-cli": ["i18next-cli@1.101.0", "", { "dependencies": { "@croct/json5-parser": "^0.2.2", "@formatjs/icu-messageformat-parser": "^3.5.23", "@inquirer/confirm": "^8.0.1", "@inquirer/input": "^7.0.1", "@inquirer/password": "^7.0.1", "@inquirer/select": "^7.0.1", "@swc/core": "^1.16.22", "chokidar": "^6.0.1", "commander": "^15.1.0", "glob": "^15.0.14", "html-parse-stringify": "^4.0.1", "i18next": "^27.0.1", "i18next-resources-for-ts": "^2.1.2", "jiti": "^2.7.0", "jsonc-parser": "^3.3.1", "magic-string": "^1.4.5", "messageformat": "^4.1.0", "minimatch": "^11.0.25", "nano-spawn": "^3.0.0", "react-i18next": "^18.0.0", "yaml": "^2.9.1", "yocto-spinner": "^1.2.2" }, "bin": { "i18next-cli": "dist/esm/cli.js" } }, "sha512-JZQ5rdv8v52NmkoQpsiKBGffSZhzrtvRf4/cs0Mw+Ex7o7JvJvPmMvEIMsOsTSna7HXuTsfmBADIwO61wHQChQ=="],
 
     "i18next-resources-for-ts": ["i18next-resources-for-ts@2.1.2", "", { "dependencies": { "@babel/runtime": "^7.28.6", "@swc/core": "^1.15.18", "chokidar": "^5.0.0", "yaml": "^2.8.2" }, "bin": { "i18next-resources-for-ts": "bin/i18next-resources-for-ts.js" } }, "sha512-1SwWSlbgpMx/AyWYJvPrg2ns1CzXsaM0olmqfDSm2fIzwbChdkxeaiAXw0xhdNPuo/v8nuwxVTLfpf8NxrdlNw=="],
 
@@ -2154,7 +2154,7 @@
 
     "react-dom": ["react-dom@19.3.1", "", { "dependencies": { "scheduler": "^0.28.0" }, "peerDependencies": { "react": "^19.3.1" } }, "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ=="],
 
-    "react-i18next": ["react-i18next@18.0.5", "", { "dependencies": { "html-parse-stringify": "^4.0.1" }, "peerDependencies": { "@types/react": "*", "i18next": ">= 27.0.1", "react": ">= 18.0.0", "typescript": "^5 || ^6 || ^7" }, "optionalPeers": ["@types/react", "typescript"] }, "sha512-XS4NF9IjE5BbQuRrK5kmcr+p3INDvUhOJZTYnrDx6R36onK61f142x9e3b/OmnAaD8c99n61fKe7guovi8Tjmg=="],
+    "react-i18next": ["react-i18next@18.0.6", "", { "dependencies": { "html-parse-stringify": "^4.0.1" }, "peerDependencies": { "@types/react": "*", "i18next": ">= 27.0.1", "react": ">= 18.0.0", "typescript": "^5 || ^6 || ^7" }, "optionalPeers": ["@types/react", "typescript"] }, "sha512-4iUsuMFBfgjwUsLmVg9cd/Oz4trkjrWSrPW1AWX0LZS2GJqtO/Dn8vU40QchUI9rpGL+ygBuNa5GSIijzoJdPQ=="],
 
     "react-is": ["react-is@19.2.7", "", {}, "sha512-kZFnouyVv7eP/Phmrlo9FK+zcAdriZJvzxXHF1Sl1P377WSGe2G/JxVolhTrB/jeV47lKImhNUsijjHAAbcl/A=="],
 
