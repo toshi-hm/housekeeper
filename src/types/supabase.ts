@@ -1402,6 +1402,40 @@ export interface Database {
           },
         ];
       };
+      scheduled_notification_attempts: {
+        Row: {
+          item_keys: string[];
+          last_attempt_hour: number;
+          local_date: string;
+          notification_type: string;
+          notify_hour: number;
+          state: string;
+          timezone: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          item_keys: string[];
+          last_attempt_hour: number;
+          local_date: string;
+          notification_type: string;
+          notify_hour: number;
+          state: string;
+          timezone: string;
+          user_id: string;
+        };
+        Update: {
+          item_keys?: string[];
+          last_attempt_hour?: number;
+          local_date?: string;
+          notification_type?: string;
+          notify_hour?: number;
+          state?: string;
+          timezone?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       security_reset_attempts: {
         Row: {
           attempt_count: number;
@@ -1883,12 +1917,37 @@ export interface Database {
           retry_after_seconds: number;
         }[];
       };
+      claim_scheduled_notification_attempt: {
+        Args: {
+          p_date: string;
+          p_hour: number;
+          p_item_keys: string[];
+          p_notify_hour: number;
+          p_timezone: string;
+          p_type: string;
+          p_user_id: string;
+        };
+        Returns: string[];
+      };
       create_agent_api_token: { Args: { p_name: string }; Returns: Json };
       create_household: { Args: { p_name: string }; Returns: string };
       delete_category_if_unused: { Args: { p_id: string }; Returns: undefined };
       delete_storage_location_if_unused: {
         Args: { p_id: string };
         Returns: undefined;
+      };
+      finish_scheduled_notification_attempt: {
+        Args: {
+          p_date: string;
+          p_delivered: boolean;
+          p_hour: number;
+          p_item_keys: string[];
+          p_notify_hour: number;
+          p_timezone: string;
+          p_type: string;
+          p_user_id: string;
+        };
+        Returns: boolean;
       };
       import_items_batch: {
         Args: { p_duplicate_strategy: string; p_items: Json };

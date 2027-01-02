@@ -1,0 +1,44 @@
+-- #1619: service-only atomic claims, retries and channel outcome isolation.
+begin;
+select plan(26);
+
+insert into auth.users (id,email) values
+ ('11111111-1111-1111-1111-111111111111','retry-fixture@example.test');
+set local role service_role;
+
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,9,'Asia/Tokyo',array['expiry:a']), null::text[], 'later hour cannot initiate a new notification');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,8,'Asia/Tokyo',array['expiry:a','opened:b']), array['expiry:a','opened:b'], 'exact hour reserves original item categories');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,8,'Asia/Tokyo',array['expiry:a']), null::text[], 'overlapping original attempt cannot claim again');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,9,'Asia/Tokyo',array['expiry:a']), null::text[], 'uncertain in-flight delivery cannot retry');
+select ok(finish_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,8,'Asia/Tokyo',false,array['expiry:a','opened:b']), 'confirmed full failure recorded');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,9,'UTC',array['expiry:a']), null::text[], 'timezone change cannot retry original attempt');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,9,'Asia/Tokyo',array['expiry:a','expiry:new','expiry:b']), array['expiry:a'], 'retry excludes new items and different alert categories');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,9,'Asia/Tokyo',array['expiry:a']), null::text[], 'overlapping retry cannot claim again');
+select ok(finish_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,9,'Asia/Tokyo',false,array['expiry:a']), 'first retry failed');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,9,'Asia/Tokyo',array['expiry:a']), null::text[], 'same-hour retry cannot repeat even after failure');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,10,'Asia/Tokyo',array['expiry:a','opened:b']), array['expiry:a'], 'second retry only contains still-pending categories');
+select ok(finish_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,10,'Asia/Tokyo',true,array['expiry:a']), 'success completes attempt');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,11,'Asia/Tokyo',array['expiry:a']), null::text[], 'no retry after bound');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',11,11,'Asia/Tokyo',array['expiry:a']), null::text[], 'changed configured hour cannot repeat expiry on same date');
+select is((select item_keys from scheduled_notification_attempts where notification_type='expiry' and local_date='2027-01-02'), '{}'::text[], 'completed attempt clears item identifiers');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-02',22,22,'Asia/Tokyo',array['low_stock:a']), array['low_stock:a'], 'independent low-stock logical key');
+select ok(finish_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-02',22,22,'Asia/Tokyo',false,array['low_stock:a']), 'low-stock confirmed failure');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-02',22,23,'Asia/Tokyo',array['low_stock:a','low_stock:b']), array['low_stock:a'], 'late retry excludes newly low item');
+select ok(finish_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-02',22,23,'Asia/Tokyo',true,array['low_stock:a']), 'partial channel success is terminal');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-03',22,0,'Asia/Tokyo',array['low_stock:a']), null::text[], 'no spill to next day');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-03',22,22,'Asia/Tokyo',array['low_stock:b']), array['low_stock:b'], 'next day original schedule works');
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}',true);
+select throws_ok($$select * from scheduled_notification_attempts$$, '42501', 'permission denied for table scheduled_notification_attempts', 'authenticated owner cannot read bookkeeping');
+select throws_ok($$select claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-04',8,8,'Asia/Tokyo',array['expiry:a'])$$, '42501', 'permission denied for function claim_scheduled_notification_attempt', 'authenticated cannot claim');
+select throws_ok($$select finish_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-04',8,8,'Asia/Tokyo',true,array['expiry:a'])$$, '42501', 'permission denied for function finish_scheduled_notification_attempt', 'authenticated cannot mark outcomes');
+reset role;
+set local role anon;
+select throws_ok($$select * from scheduled_notification_attempts$$, '42501', 'permission denied for table scheduled_notification_attempts', 'anon cannot read bookkeeping');
+select throws_ok($$select claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-04',8,8,'Asia/Tokyo',array['expiry:a'])$$, '42501', 'permission denied for function claim_scheduled_notification_attempt', 'anon cannot claim');
+
+reset role;
+select * from finish();
+rollback;
