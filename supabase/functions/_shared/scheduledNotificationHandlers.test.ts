@@ -186,14 +186,16 @@ const fixture = (kind: "expiry" | "low_stock") => {
   ]);
   const deps: NotificationHandlerDependencies = {
     env: (name) => env.get(name),
-    createClient: async () =>
-      client as unknown as Awaited<ReturnType<NotificationHandlerDependencies["createClient"]>>,
+    createClient: () =>
+      Promise.resolve(
+        client as unknown as Awaited<ReturnType<NotificationHandlerDependencies["createClient"]>>,
+      ),
     now: () => new Date(Date.UTC(2027, 0, 2, state.localHour - 9)),
-    fetch: async (input, init) => {
+    fetch: (input, init) => {
       assert.equal(String(input), "https://api.resend.com/emails");
       state.deliveredBodies.push(String(init?.body));
-      if (state.emailThrows) throw new Error("response lost after send");
-      return new Response("", { status: state.emailSuccess ? 200 : 503 });
+      if (state.emailThrows) return Promise.reject(new Error("response lost after send"));
+      return Promise.resolve(new Response("", { status: state.emailSuccess ? 200 : 503 }));
     },
   };
   const invoke = async (scheduled = true) => {

@@ -1,6 +1,6 @@
 -- #1619: service-only atomic claims, retries and channel outcome isolation.
 begin;
-select plan(35);
+select plan(36);
 
 insert into auth.users (id,email) values
  ('11111111-1111-1111-1111-111111111111','retry-fixture@example.test');
@@ -8,6 +8,15 @@ set local role service_role;
 
 select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,9,'Asia/Tokyo',array['expiry:a']), null::text[], 'later hour cannot initiate a new notification');
 select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,8,'Asia/Tokyo',array['expiry:a','opened:b']), array['expiry:a','opened:b'], 'exact hour reserves original item categories');
+-- The advisory lock is transaction-scoped and key-independent of settings,
+-- so an overlapping request for another configured hour waits for commit.
+select ok(exists (
+  select 1 from pg_catalog.pg_locks
+  where locktype = 'advisory' and pid = pg_catalog.pg_backend_pid() and granted
+    and classid::bigint = ((pg_catalog.hashtextextended('11111111-1111-1111-1111-111111111111:expiry:2027-01-02',0) >> 32) & 4294967295)
+    and objid::bigint = (pg_catalog.hashtextextended('11111111-1111-1111-1111-111111111111:expiry:2027-01-02',0) & 4294967295)
+    and objsubid = 1
+), 'claim holds the user/type/local-day transaction advisory lock');
 select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,8,'Asia/Tokyo',array['expiry:a']), null::text[], 'overlapping original attempt cannot claim again');
 select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,9,'Asia/Tokyo',array['expiry:a']), null::text[], 'uncertain in-flight delivery cannot retry');
 select ok(finish_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-02',8,8,'Asia/Tokyo',false,array['expiry:a','opened:b']), 'confirmed full failure recorded');

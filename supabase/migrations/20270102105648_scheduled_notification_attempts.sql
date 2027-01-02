@@ -9,14 +9,14 @@ create table public.scheduled_notification_attempts (
   last_attempt_hour smallint not null check (last_attempt_hour between 0 and 23),
   state text not null check (state in ('in_flight', 'failed', 'completed')),
   item_keys text[] not null,
-  primary key (user_id, notification_type, local_date, notify_hour, timezone),
+  -- Expiry is once per day, whereas low-stock follows the user-selected
+  -- schedule and its existing per-item transition claims.
+  schedule_key text not null,
+  primary key (user_id, notification_type, local_date, schedule_key),
+  check (schedule_key = case when notification_type = 'expiry' then 'expiry'
+    else notify_hour::text || ':' || timezone end),
   check (last_attempt_hour between notify_hour and least(23, notify_hour + 2))
 );
-
--- Expiry remains at most one notification per local day even if settings change.
-create unique index scheduled_expiry_attempt_day_idx
-  on public.scheduled_notification_attempts (user_id, local_date)
-  where notification_type = 'expiry';
 
 alter table public.scheduled_notification_attempts enable row level security;
 revoke all on public.scheduled_notification_attempts from public, anon, authenticated, service_role;
@@ -41,6 +41,12 @@ begin
     return null;
   end if;
 
+  -- Serialize even distinct settings keys. The subsequent statement sees
+  -- the prior committed reservation, including an unknown delivery.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    p_user_id::text || ':' || p_type || ':' || p_date::text, 0
+  ));
+
   -- Retain only the recent bookkeeping for this actively notifying user/type.
   delete from public.scheduled_notification_attempts
   where user_id = p_user_id and notification_type = p_type and local_date < p_date - 7;
@@ -62,10 +68,11 @@ begin
     end if;
     insert into public.scheduled_notification_attempts (
       user_id, notification_type, local_date, notify_hour, timezone,
-      last_attempt_hour, state, item_keys
+      last_attempt_hour, state, item_keys, schedule_key
     ) values (
       p_user_id, p_type, p_date, p_notify_hour, p_timezone,
-      p_hour, 'in_flight', p_item_keys
+      p_hour, 'in_flight', p_item_keys,
+      case when p_type = 'expiry' then 'expiry' else p_notify_hour::text || ':' || p_timezone end
     )
     on conflict do nothing
     returning item_keys into claimed;
@@ -108,6 +115,10 @@ as $$
 declare
   affected integer;
 begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    p_user_id::text || ':' || p_type || ':' || p_date::text, 0
+  ));
+
   update public.scheduled_notification_attempts as a
   set state = case
     when not p_delivered and cardinality(p_item_keys) > 0 then 'failed'

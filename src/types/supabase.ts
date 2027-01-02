@@ -1409,6 +1409,7 @@ export interface Database {
           local_date: string;
           notification_type: string;
           notify_hour: number;
+          schedule_key: string;
           state: string;
           timezone: string;
           user_id: string;
@@ -1420,6 +1421,7 @@ export interface Database {
           local_date: string;
           notification_type: string;
           notify_hour: number;
+          schedule_key: string;
           state: string;
           timezone: string;
           user_id: string;
@@ -1430,6 +1432,7 @@ export interface Database {
           local_date?: string;
           notification_type?: string;
           notify_hour?: number;
+          schedule_key?: string;
           state?: string;
           timezone?: string;
           user_id?: string;
