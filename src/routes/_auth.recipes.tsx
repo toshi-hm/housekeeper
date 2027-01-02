@@ -30,7 +30,7 @@ export const RecipesPage = () => {
   const { t: tc } = useTranslation("common");
   const { toast } = useToast();
 
-  const { data: recipes = [], isLoading, error } = useRecipes();
+  const { data: recipes = [], isLoading, isLoadingError, refetch } = useRecipes();
   const { data: loadedItems, isLoadingError: itemsLoadFailed, refetch: refetchItems } = useItems();
   const saveRecipe = useSaveRecipe();
   const deleteRecipe = useDeleteRecipe();
@@ -188,9 +188,15 @@ export const RecipesPage = () => {
             <Skeleton key={i} className="h-16 w-full rounded-lg" />
           ))}
         </div>
-      ) : error ? (
-        <div className="rounded-lg border border-destructive p-4 text-sm text-destructive">
-          {t("loadError")}
+      ) : isLoadingError ? (
+        <div
+          role="alert"
+          className="space-y-4 rounded-lg border border-destructive p-4 text-sm text-destructive"
+        >
+          <p>{t("loadError")}</p>
+          <Button variant="outline" className="min-h-11" onClick={() => void refetch()}>
+            {t("common:retry")}
+          </Button>
         </div>
       ) : recipes.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">

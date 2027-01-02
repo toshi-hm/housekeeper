@@ -18,6 +18,7 @@ import {
   type RawWasteItem,
   type SpendingLotRow,
   type StorePriceLotRow,
+  toBaseUnitLog,
 } from "../../src/types/stats";
 
 // helpers
@@ -908,5 +909,23 @@ describe("computeStorePriceComparisons", () => {
 
   test("データが無ければ空配列を返す", () => {
     expect(computeStorePriceComparisons([], {})).toEqual([]);
+  });
+});
+
+describe("toBaseUnitLog", () => {
+  test("L・kg は mL・g に換算し、月別の合計を 1 つの系列にまとめる", () => {
+    const occurred_at = new Date().toISOString();
+    const log = (delta_amount: number, delta_unit: string) => ({
+      item_id: "item-1",
+      delta_amount,
+      delta_unit,
+      occurred_at,
+    });
+    const logs = [log(800, "mL"), log(1.5, "L"), log(0.2, "kg"), log(2, "個")];
+    expect(computeMonthlyConsumption(logs.map(toBaseUnitLog), 1)[0]?.totals).toEqual([
+      { unit: "mL", total: 2300 },
+      { unit: "g", total: 200 },
+      { unit: "個", total: 2 },
+    ]);
   });
 });

@@ -1342,6 +1342,24 @@ describe("ItemForm — 続けてバーコードを読み取る (#1544)", () => {
     expect(field(view, "unit_price")).toBe("300");
   });
 
+  it("登録済みのアイテムでは、読み取っても商品名を置き換えない", async () => {
+    results = { A: { product: { name: "【24本】おいしい牛乳 送料無料" }, source: "api" } };
+    const view = render(
+      <ItemForm onSubmit={() => {}} keepNameOnScan defaultValues={{ name: "牛乳" }} />,
+      { wrapper },
+    );
+    await scan(view, "A");
+    expect(field(view, "name")).toBe("牛乳");
+    expect(field(view, "barcode")).toBe("A");
+  });
+
+  it("商品名が空なら、登録済みのアイテムでも読み取った名前を入れる", async () => {
+    results = { A: { product: { name: "おいしい牛乳" }, source: "api" } };
+    const view = render(<ItemForm onSubmit={() => {}} keepNameOnScan />, { wrapper });
+    await scan(view, "A");
+    expect(field(view, "name")).toBe("おいしい牛乳");
+  });
+
   it("登録済みの写真があるときは、商品画像に置き換えない (#1594)", async () => {
     const product = { name: "牛乳", image_url: "https://example.com/shop.jpg" };
     results = { A: { product, source: "api" } };

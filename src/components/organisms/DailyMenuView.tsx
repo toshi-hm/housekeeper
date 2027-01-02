@@ -54,7 +54,7 @@ export const DailyMenuView = ({ date, today, onDateChange }: DailyMenuViewProps)
   const { t } = useTranslation("menu");
   const { t: tCommon } = useTranslation("common");
   const qc = useQueryClient();
-  const { data: menuDay, isLoading, isError, refetch } = useMenuDay(date);
+  const { data: menuDay, isLoading, isLoadingError: isError, refetch } = useMenuDay(date);
   const { data: items = [], isSuccess: itemsLoaded } = useItems();
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 

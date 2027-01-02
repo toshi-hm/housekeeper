@@ -25,18 +25,19 @@ import {
   type RawWasteItem,
   type SpendingLotRow,
   type StorePriceLotRow,
+  toBaseUnitLog,
 } from "@/types/stats";
 
 export const useCategoryStats = () => {
   const {
     data: items = [],
     isLoading: itemsLoading,
-    isError: itemsError,
+    isLoadingError: itemsError,
   } = useItems({}, "created_at");
   const {
     data: categories = [],
     isLoading: categoriesLoading,
-    isError: categoriesError,
+    isLoadingError: categoriesError,
   } = useCategories();
   const categoryMap = Object.fromEntries(categories.map((c) => [c.id, c.name]));
   return {
@@ -97,7 +98,7 @@ export const useMonthlySpending = (months = 6, options?: { enabled?: boolean }) 
   const {
     data: lots = [],
     isLoading,
-    isError,
+    isLoadingError: isError,
     refetch,
   } = useQuery<SpendingLotRow[]>({
     queryKey: [...LOTS_KEY, "spending-all"],
@@ -118,7 +119,7 @@ export const useBudgetStatus = () => {
   const {
     data: settings,
     isLoading: settingsLoading,
-    isError: settingsError,
+    isLoadingError: settingsError,
     refetch: refetchSettings,
   } = useUserSettings();
   const {
@@ -145,14 +146,18 @@ export const useCategoryValueStats = () => {
   const {
     data: items = [],
     isLoading: itemsLoading,
-    isError: itemsError,
+    isLoadingError: itemsError,
   } = useItems({}, "created_at");
   const {
     data: categories = [],
     isLoading: categoriesLoading,
-    isError: categoriesError,
+    isLoadingError: categoriesError,
   } = useCategories();
-  const { data: lots = [], isLoading: lotsLoading, isError: lotsError } = useAllLotsForValue();
+  const {
+    data: lots = [],
+    isLoading: lotsLoading,
+    isLoadingError: lotsError,
+  } = useAllLotsForValue();
   const categoryMap = Object.fromEntries(categories.map((c) => [c.id, c.name]));
   const itemCategoryMap = Object.fromEntries(items.map((i) => [i.id, i.category_id ?? null]));
   const itemContentAmountMap = Object.fromEntries(items.map((i) => [i.id, i.content_amount]));
@@ -167,12 +172,12 @@ export const useExpiryDistribution = (warningDays?: number) => {
   const {
     data: items = [],
     isLoading: itemsLoading,
-    isError: itemsError,
+    isLoadingError: itemsError,
   } = useItems({}, "created_at");
   const {
     data: categories = [],
     isLoading: categoriesLoading,
-    isError: categoriesError,
+    isLoadingError: categoriesError,
   } = useCategories();
   // 他画面と同じく、日用品へ切り替えたアイテムに残った期限は数えない (#1467)
   const categoryById = Object.fromEntries(categories.map((c) => [c.id, c]));
@@ -187,8 +192,8 @@ export const useExpiryDistribution = (warningDays?: number) => {
 };
 
 export const useMonthlyConsumption = (months = 6) => {
-  const { data: logs = [], isLoading, isError } = useAllConsumptionLogs();
-  return { data: computeMonthlyConsumption(logs, months), isLoading, isError };
+  const { data: logs = [], isLoading, isLoadingError: isError } = useAllConsumptionLogs();
+  return { data: computeMonthlyConsumption(logs.map(toBaseUnitLog), months), isLoading, isError };
 };
 
 export interface ConsumptionSpeedRankingEntry {
@@ -202,11 +207,15 @@ export interface ConsumptionSpeedRankingEntry {
 
 /** 消費速度ランキング（統計ページ）。直近 windowDays 日間の消費ペースで降順ソートする。 */
 export const useConsumptionSpeedRanking = (windowDays = DEFAULT_FORECAST_LOOKBACK_DAYS) => {
-  const { data: logs = [], isLoading: logsLoading, isError: logsError } = useAllConsumptionLogs();
+  const {
+    data: logs = [],
+    isLoading: logsLoading,
+    isLoadingError: logsError,
+  } = useAllConsumptionLogs();
   const {
     data: items = [],
     isLoading: itemsLoading,
-    isError: itemsError,
+    isLoadingError: itemsError,
   } = useItems({}, "created_at");
   const nameMap = Object.fromEntries(items.map((item) => [item.id, item.name]));
   const unitMap = new Map(items.map((item) => [item.id, item.content_unit]));
@@ -227,7 +236,7 @@ export const useForecastAlerts = (
   thresholdDays: number,
   options?: { enabled?: boolean },
 ) => {
-  const { data: logs = [], isLoading, isError } = useAllConsumptionLogs(options);
+  const { data: logs = [], isLoading, isLoadingError: isError } = useAllConsumptionLogs(options);
   return { alerts: computeForecastAlerts(items, logs, thresholdDays), isLoading, isError };
 };
 
@@ -288,13 +297,17 @@ export const useStorePriceComparisons = () => {
   const {
     data: lots = [],
     isLoading: lotsLoading,
-    isError: lotsError,
+    isLoadingError: lotsError,
   } = useQuery<StorePriceLotRow[]>({
     queryKey: [...LOTS_KEY, "store-price-comparisons-all"],
     queryFn: fetchAllLotsForStorePrice,
     staleTime: 30_000,
   });
-  const { data: items = [], isLoading: itemsLoading, isError: itemsError } = useItemsForExport();
+  const {
+    data: items = [],
+    isLoading: itemsLoading,
+    isLoadingError: itemsError,
+  } = useItemsForExport();
   const itemNameMap = Object.fromEntries(items.map((i) => [i.id, i.name]));
   return {
     data: computeStorePriceComparisons(lots, itemNameMap),
@@ -304,16 +317,24 @@ export const useStorePriceComparisons = () => {
 };
 
 export const useWasteStats = (months = 6) => {
-  const { data: items = [], isLoading: itemsLoading, isError: itemsError } = useAllWasteItems();
+  const {
+    data: items = [],
+    isLoading: itemsLoading,
+    isLoadingError: itemsError,
+  } = useAllWasteItems();
   const {
     data: categories = [],
     isLoading: categoriesLoading,
-    isError: categoriesError,
+    isLoadingError: categoriesError,
   } = useCategories();
   // #1100: 廃棄時点でそのアイテムに残っていたロット（unit_price）から推定金額を
   // 算出する。ソフトデリートはitem_lots行を消さないため、在庫総額計算
   // （useCategoryValueStats）と同じ全ロット取得を再利用できる。
-  const { data: lots = [], isLoading: lotsLoading, isError: lotsError } = useAllLotsForValue();
+  const {
+    data: lots = [],
+    isLoading: lotsLoading,
+    isLoadingError: lotsError,
+  } = useAllLotsForValue();
   const categoryMap = Object.fromEntries(categories.map((c) => [c.id, c.name]));
   return {
     data: computeMonthlyWasteStats(items, lots, categoryMap, months),

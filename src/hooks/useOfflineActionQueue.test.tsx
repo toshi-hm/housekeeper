@@ -1260,4 +1260,56 @@ describe("useOfflineActionQueue - 応答を待つ間に画面を離れた場合 
     });
     expect(reopened.result.current.queueLength).toBe(1);
   });
+
+  const renderQueue = (purchase: (input: PurchaseInput) => Promise<unknown>) =>
+    renderHook(
+      () =>
+        useOfflineActionQueue({
+          householdId: "household-1",
+          getCurrentHouseholdId: async () => "household-1",
+          purchase,
+          addAlert: async () => ({}),
+        }),
+      { wrapper: makeWrapper([]).Wrapper },
+    );
+
+  test("同期中に破棄した分は送らない", async () => {
+    setOnline(false);
+    const sent: string[] = [];
+    const first = Promise.withResolvers<void>();
+    const { result } = renderQueue(async (input) => {
+      sent.push(input.shoppingItemId);
+      if (input.shoppingItemId === "A") await first.promise;
+      return {};
+    });
+    await act(async () => {
+      await result.current.queuePurchase(purchaseInput("A"));
+      await result.current.queuePurchase(purchaseInput("B"));
+      await result.current.queuePurchase(purchaseInput("C"));
+    });
+    setOnline(true);
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(sent).toEqual(["A"]));
+
+    act(() => result.current.discardQueuedAction(result.current.queuedActions[1]!.id));
+    await act(async () => first.resolve());
+
+    await waitFor(() => expect(result.current.queueLength).toBe(0));
+    expect(sent).toEqual(["A", "C"]);
+  });
+
+  test("別のタブが送信済みの分は送らず、表示からも消す", async () => {
+    setOnline(false);
+    const purchase = mock(async () => ({}));
+    const { result } = renderQueue(purchase);
+    await act(async () => {
+      await result.current.queuePurchase(purchaseInput("A"));
+    });
+    window.localStorage.setItem("shopping.offlineActionQueue", "[]");
+
+    setOnline(true);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(result.current.queueLength).toBe(0));
+    expect(purchase).not.toHaveBeenCalled();
+  });
 });

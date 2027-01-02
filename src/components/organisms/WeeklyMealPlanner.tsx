@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/atoms/Skeleton";
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
 import { MealSlot } from "@/components/molecules/MealSlot";
 import type { MealSlotAssignmentValues } from "@/components/molecules/MealSlotRecipePicker";
+import { Button } from "@/components/ui/button";
 import { LOTS_KEY } from "@/hooks/useItemLots";
 import { useItems } from "@/hooks/useItems";
 import { useCategories } from "@/hooks/useMasterData";
@@ -55,7 +56,7 @@ export const WeeklyMealPlanner = () => {
   const { data: recipes = [] } = useRecipes();
   const { data: userSettings } = useUserSettings();
   const warningDays = userSettings?.expiry_warning_days;
-  const { slots, isLoading, error } = useMealPlans(range);
+  const { slots, isLoading, isLoadingError, refetch } = useMealPlans(range);
   const upsertMealPlan = useUpsertMealPlan();
   const executeMealPlan = useExecuteMealPlan();
   const upsertShoppingItem = useUpsertShoppingItem();
@@ -196,10 +197,16 @@ export const WeeklyMealPlanner = () => {
     );
   }
 
-  if (error) {
+  if (isLoadingError) {
     return (
-      <div className="rounded-lg border border-destructive p-4 text-sm text-destructive">
-        {t("loadError")}
+      <div
+        role="alert"
+        className="space-y-4 rounded-lg border border-destructive p-4 text-sm text-destructive"
+      >
+        <p>{t("loadError")}</p>
+        <Button variant="outline" className="min-h-11" onClick={() => void refetch()}>
+          {t("common:retry")}
+        </Button>
       </div>
     );
   }

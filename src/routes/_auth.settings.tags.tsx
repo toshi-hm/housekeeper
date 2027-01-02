@@ -24,7 +24,7 @@ export const TagsPage = () => {
   const { t } = useTranslation("settings");
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
-  const { data: tags = [], isLoading, isError, refetch } = useTags();
+  const { data: tags = [], isLoading, isLoadingError: isError, refetch } = useTags();
   /** #1040: 削除確認ダイアログに使用件数を出すためのヒント表示専用。
    *  タグ削除自体は items_to_tags が ON DELETE CASCADE のためブロックはしない。 */
   const { data: usageCounts = {} } = useTagUsageCounts();

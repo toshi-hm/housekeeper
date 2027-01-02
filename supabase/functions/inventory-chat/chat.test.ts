@@ -77,6 +77,25 @@ Deno.test("buildInventoryContext - includes total_remaining and joins", () => {
   assert.deepStrictEqual(ctx.recently_consumed, []);
 });
 
+Deno.test("buildInventoryContext - 使い切った日は日本の日付で渡す", () => {
+  const consumed = (last_consumed_at: string) => ({
+    item_id: "item-1",
+    item_name: "牛乳",
+    last_consumed_at,
+  });
+  const ctx = JSON.parse(
+    buildInventoryContext(
+      [],
+      [consumed("2027-01-01T22:30:00+00:00"), consumed("2027-01-01T14:59:00+00:00")],
+      TODAY,
+    ),
+  );
+  assert.deepStrictEqual(
+    ctx.recently_consumed.map((c: { last_consumed_at: string }) => c.last_consumed_at),
+    ["2027-01-02", "2027-01-01"],
+  );
+});
+
 Deno.test("buildInventoryContext - opened_remaining reduces total", () => {
   const ctx = JSON.parse(
     buildInventoryContext([makeItem({ units: 2, opened_remaining: 200 })], [], TODAY),

@@ -87,6 +87,7 @@ describe("CategoriesPage — アイコンのみボタンのaria-label (#862)", (
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch,
     } as unknown as ReturnType<typeof useMasterDataModule.useCategories>);
 

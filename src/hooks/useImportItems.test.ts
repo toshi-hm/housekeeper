@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test, vi } from "bun:test";
 
 import { type ImportItemInput, itemsToJSON, jsonToItems } from "@/lib/export";
 import type { Item } from "@/types/item";
@@ -192,14 +192,28 @@ describe("importItems", () => {
     };
     failedItemId = "item-1";
 
-    const result = await importItems({
-      items: [makeImportItem(), makeImportItem()],
-      duplicateStrategy: "skip",
-    });
+    vi.useFakeTimers();
+    try {
+      const onRecovered = mock(() => {});
+      const result = await importItems(
+        { items: [makeImportItem(), makeImportItem()], duplicateStrategy: "skip" },
+        onRecovered,
+      );
 
-    expect(result).toEqual({ createdCount: 2, updatedCount: 0, skippedCount: 0 });
-    expect(lotReadMock).toHaveBeenCalledTimes(2);
-    expect(updatedItemIds).toEqual(["item-2"]);
+      expect(result).toEqual({ createdCount: 2, updatedCount: 0, skippedCount: 0 });
+      expect(lotReadMock).toHaveBeenCalledTimes(2);
+      expect(updatedItemIds).toEqual(["item-2"]);
+      expect(onRecovered).not.toHaveBeenCalled();
+
+      // 集計に失敗した分は後からやり直し、直ったことを知らせる。
+      failedItemId = null;
+      vi.advanceTimersByTime(5_000);
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(updatedItemIds).toEqual(["item-2", "item-1"]);
+      expect(onRecovered).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("warranty_until と purchased_units を追加・上書きの両方で RPC に渡す (#1435)", async () => {

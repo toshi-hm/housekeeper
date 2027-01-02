@@ -190,6 +190,27 @@ export const FloorPlanEditor = ({
     }
   };
 
+  const commitDrawing = (kind: Exclude<typeof tool, "select">, from: Point, to: Point) => {
+    if (kind === "wall") {
+      // 動かさずに離しただけの図形は見えず、選んで消すこともできないため、追加しない。
+      if (from.x === to.x && from.y === to.y) return;
+      dispatch({ type: "add-wall", wall: { id: newId(), start: from, end: to, thickness: 8 } });
+      return;
+    }
+    const rect = normalizeRect(from, to, state.document.gridSize);
+    if (kind !== "label" && (rect.width === 0 || rect.height === 0)) return;
+    dispatch({
+      type: "add-shape",
+      shape: {
+        ...rect,
+        id: newId(),
+        kind,
+        rotation: 0,
+        label: kind === "label" ? t("mapNewShape") : null,
+      },
+    });
+  };
+
   const handlePointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
     if (isMarkerMode) {
       onStorageLocationMarkerChange?.(getPoint(event.clientX, event.clientY));
@@ -244,24 +265,7 @@ export const FloorPlanEditor = ({
     }
     if (!start || tool === "select") return;
     const end = getPoint(event.clientX, event.clientY);
-    if (tool === "wall") {
-      dispatch({
-        type: "add-wall",
-        wall: { id: newId(), start, end, thickness: 8 },
-      });
-    } else {
-      const rect = normalizeRect(start, end, state.document.gridSize);
-      dispatch({
-        type: "add-shape",
-        shape: {
-          ...rect,
-          id: newId(),
-          kind: tool,
-          rotation: 0,
-          label: tool === "label" ? t("mapNewShape") : null,
-        },
-      });
-    }
+    commitDrawing(tool, start, end);
     setStart(null);
     setCurrentPoint(null);
   };
@@ -395,21 +399,7 @@ export const FloorPlanEditor = ({
         setCurrentPoint(point);
         return;
       }
-      if (tool === "wall") {
-        dispatch({ type: "add-wall", wall: { id: newId(), start, end: point, thickness: 8 } });
-      } else {
-        const rect = normalizeRect(start, point, state.document.gridSize);
-        dispatch({
-          type: "add-shape",
-          shape: {
-            ...rect,
-            id: newId(),
-            kind: tool,
-            rotation: 0,
-            label: tool === "label" ? t("mapNewShape") : null,
-          },
-        });
-      }
+      commitDrawing(tool, start, point);
       setStart(null);
       setCurrentPoint(null);
     }

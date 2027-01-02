@@ -207,7 +207,7 @@ describe("WeeklyMealPlanner", () => {
     ],
   };
 
-  const renderToday = (plan: Partial<MealPlanWithRecipe>) => {
+  const renderToday = (plan: Partial<MealPlanWithRecipe>, query: object = {}) => {
     const today = toLocalDateKey(new Date());
     spyOn(useItemsModule, "useItems").mockReturnValue({
       data: [makeItem({ expiry_date: today })],
@@ -258,9 +258,26 @@ describe("WeeklyMealPlanner", () => {
       ],
       isLoading: false,
       error: null,
+      ...query,
     } as unknown as ReturnType<typeof useMealPlansModule.useMealPlans>);
     return render(<WeeklyMealPlanner />, { wrapper });
   };
+
+  it("最初の読み込みに失敗したら、エラーと再試行を出す", () => {
+    const refetch = mock(() => {});
+    const { getByRole } = renderToday({}, { isLoadingError: true, refetch });
+    expect(getByRole("alert").textContent).toContain(i18n.t("mealPlan:loadError"));
+    fireEvent.click(getByRole("button", { name: i18n.t("common:retry") }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("裏での再取得だけが失敗したときは、読み込み済みの献立を出し続ける", () => {
+    const { queryByText } = renderToday(
+      {},
+      { error: new Error("network"), isError: true, isLoadingError: false },
+    );
+    expect(queryByText(i18n.t("mealPlan:loadError"))).toBeNull();
+  });
 
   it("割り当てたレシピが削除された日にも、おすすめを出す (#1531)", () => {
     const { getByText } = renderToday({});

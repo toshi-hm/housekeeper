@@ -97,7 +97,12 @@ export const LocationsPage = () => {
   const { t } = useTranslation("settings");
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
-  const { data: locations = [], isLoading, isError, refetch } = useStorageLocations();
+  const {
+    data: locations = [],
+    isLoading,
+    isLoadingError: isError,
+    refetch,
+  } = useStorageLocations();
   /** #863: 一覧表示の時点で使用中件数を取得し、削除ボタンの事前ヒントに使う。
    *  実際の削除可否は handleDeleteClick 内の checkLocationUsage
    *  （クリック時のレースコンディション対策込みチェック）で改めて判定する。 */

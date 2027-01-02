@@ -23,7 +23,7 @@ export const MapPage = () => {
   const {
     data: items = [],
     isLoading: itemsLoading,
-    isError: itemsError,
+    isLoadingError: itemsError,
   } = useItems({ search: search.trim() || undefined }, "created_at");
   // Unfiltered, for the shared floor plan's item-placement labels (below):
   // `items` narrows to the search query, but placements on the plan can
@@ -34,25 +34,25 @@ export const MapPage = () => {
   const {
     data: locations = [],
     isLoading: locationsLoading,
-    isError: locationsError,
+    isLoadingError: locationsError,
     refetch: refetchLocations,
   } = useStorageLocations();
   const {
     data: floorPlan,
     isLoading: floorPlanLoading,
-    isError: floorPlanError,
+    isLoadingError: floorPlanError,
     refetch: refetchFloorPlan,
   } = useFloorPlan();
   const {
     data: storageLocationMarkers = [],
     isLoading: markersLoading,
-    isError: markersError,
+    isLoadingError: markersError,
     refetch: refetchMarkers,
   } = useFloorPlanStorageLocationMarkers(floorPlan?.id ?? null);
   const {
     data: placements = [],
     isLoading: placementsLoading,
-    isError: placementsError,
+    isLoadingError: placementsError,
     refetch: refetchPlacements,
   } = useFloorPlanPlacements(floorPlan?.id ?? null);
   const locationNames = useMemo(

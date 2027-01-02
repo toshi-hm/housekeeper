@@ -298,16 +298,37 @@ export const STOCKTAKE_NEW_ITEM_GRACE_DAYS = 30;
 export const isAlreadyInStock = (item: Pick<Item, "units" | "opened_remaining">): boolean =>
   item.units > 0 || (item.opened_remaining ?? 0) > 0;
 
+/** まとめるとロットにも既存アイテムにも保存されない任意項目。 */
+const STACK_IGNORED_FIELDS = [
+  "storage_location_id",
+  "category_id",
+  "item_type",
+  "expiry_type",
+  "notes",
+  "minimum_stock",
+  "days_use_after_opening",
+  "auto_reorder",
+  "reorder_threshold",
+  "reorder_lead_days",
+] as const satisfies readonly (keyof Item & keyof ItemFormValues)[];
+
+/** 未入力とみなす値。空欄のままの項目は、既存アイテムの値が残っても入力は失われない。 */
+const isBlankInput = (value: unknown): boolean =>
+  value === null || value === undefined || value === "" || value === false;
+
 /** 既存アイテムにまとめると失われる入力があるか（#1468）。まとめるときはロットだけを追加し、
- *  名前・内容量・単位・保管場所は既存アイテムの値のままになる。 */
+ *  名前・内容量・単位・保管場所・カテゴリ・メモなどは既存アイテムの値のままになる。 */
 export const losesInputWhenStacked = (
-  item: Pick<Item, "name" | "content_amount" | "content_unit" | "storage_location_id">,
+  item: Pick<Item, "name" | "content_amount" | "content_unit"> &
+    Partial<Pick<Item, (typeof STACK_IGNORED_FIELDS)[number]>>,
   values: ItemFormValues,
 ): boolean =>
   values.name.trim() !== item.name.trim() ||
   (values.content_amount ?? 1) !== item.content_amount ||
   (values.content_unit ?? "個") !== item.content_unit ||
-  (!!values.storage_location_id && values.storage_location_id !== item.storage_location_id);
+  STACK_IGNORED_FIELDS.some(
+    (field) => !isBlankInput(values[field]) && values[field] !== item[field],
+  );
 
 /** #650: createItem / purchaseShoppingItem の結果が「新規作成」ではなく、既存アイテムを
  *  スタック（在庫加算）またはソフトデリートから復活させたものかどうか。true の場合、

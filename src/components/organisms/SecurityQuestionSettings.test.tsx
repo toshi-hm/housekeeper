@@ -82,6 +82,7 @@ describe("SecurityQuestionSettings (#850)", () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch: refetchMock,
     } as unknown as ReturnType<typeof useSecurityQuestionModule.useSecurityQuestionStatus>);
 
@@ -90,6 +91,23 @@ describe("SecurityQuestionSettings (#850)", () => {
     expect(queryByText(/未設定です|Not set/i)).toBeNull();
     fireEvent.click(getByRole("button", { name: /再試行|Retry/i }));
     expect(refetchMock).toHaveBeenCalled();
+  });
+
+  it("裏での再取得だけが失敗しても、入力中のフォームを閉じない (#1607)", () => {
+    const loaded = { data: { hasSecurityQuestion: false, question: null }, isLoading: false };
+    statusSpy.mockReturnValue(
+      loaded as unknown as ReturnType<typeof useSecurityQuestionModule.useSecurityQuestionStatus>,
+    );
+    const { container, getByRole, rerender } = render(<SecurityQuestionSettings />, { wrapper });
+    fireEvent.click(getByRole("button", { name: /設定する|Set up/i }));
+
+    statusSpy.mockReturnValue({
+      ...loaded,
+      isError: true,
+      isLoadingError: false,
+    } as unknown as ReturnType<typeof useSecurityQuestionModule.useSecurityQuestionStatus>);
+    rerender(<SecurityQuestionSettings />);
+    expect(container.querySelector("#settingsSecurityQuestion")).not.toBeNull();
   });
 
   it("rejects saving without selecting a question or entering an answer", async () => {

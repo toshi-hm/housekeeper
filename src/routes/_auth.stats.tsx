@@ -170,7 +170,7 @@ const StatsPage = () => {
         title={t("rescuedFood")}
         subtitle={t("rescuedFoodHelp")}
         isLoading={freezingEvents.isLoading}
-        isError={freezingEvents.isError}
+        isError={freezingEvents.isLoadingError}
       >
         <p className="text-2xl font-bold">
           {t("rescuedFoodCount", { count: countRescuedLots(freezingEvents.data ?? []) })}

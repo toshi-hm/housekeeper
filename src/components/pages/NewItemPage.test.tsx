@@ -814,9 +814,26 @@ describe("NewItemPage - 同じバーコードのアイテムがあるときの�
   );
   let spies: { mockRestore: () => void }[] = [];
 
-  const submit = (content_amount: number, find: () => Promise<Item | null>) => {
-    itemFormSpy.mockImplementation((({ onSubmit }: { onSubmit: (v: ItemFormValues) => void }) => (
-      <button onClick={() => onSubmit({ ...submitted, content_amount })}>submit</button>
+  const submit = (
+    content_amount: number,
+    find: () => Promise<Item | null>,
+    extra: { values?: Partial<ItemFormValues>; file?: File } = {},
+  ) => {
+    itemFormSpy.mockImplementation((({
+      onSubmit,
+      onPendingFileChange,
+    }: {
+      onSubmit: (v: ItemFormValues) => void;
+      onPendingFileChange: (file: File | null) => void;
+    }) => (
+      <button
+        onClick={() => {
+          if (extra.file) onPendingFileChange(extra.file);
+          onSubmit({ ...submitted, content_amount, ...extra.values });
+        }}
+      >
+        submit
+      </button>
     )) as unknown as typeof ItemFormModule.ItemForm);
     spies = [
       spyOn(useItemsModule, "useItem").mockReturnValue({
@@ -854,6 +871,20 @@ describe("NewItemPage - 同じバーコードのアイテムがあるときの�
       forceNew: true,
       values: { content_amount: 500 },
     });
+  });
+
+  it("メモだけを変えていても、失われることを確認する", async () => {
+    const view = submit(1000, () => Promise.resolve(stored), { values: { notes: "低脂肪" } });
+    const dialog = await view.findByRole("dialog");
+    expect(dialog.textContent).toContain("1000");
+    expect(createItem).not.toHaveBeenCalled();
+  });
+
+  it("写真を選んでいたら、失われることを確認する", async () => {
+    const view = submit(1000, () => Promise.resolve(stored), { file: new File(["x"], "a.jpg") });
+    const dialog = await view.findByRole("dialog");
+    expect(dialog.textContent).toContain("1000");
+    expect(createItem).not.toHaveBeenCalled();
   });
 
   it("内容が同じなら確認せずにまとめる", async () => {

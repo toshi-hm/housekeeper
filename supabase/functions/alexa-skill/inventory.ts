@@ -180,8 +180,12 @@ export const fetchItemsByLocation = async (
   if (!items) return null;
   return {
     locationNames,
+    // 使い切ったアイテムも行は残るため、在庫のあるものだけに絞る。
     items: items.filter(
-      (item) => item.storage_locations && locationNames.includes(item.storage_locations.name),
+      (item) =>
+        item.storage_locations &&
+        locationNames.includes(item.storage_locations.name) &&
+        (item.units > 0 || (item.opened_remaining ?? 0) > 0),
     ),
   };
 };

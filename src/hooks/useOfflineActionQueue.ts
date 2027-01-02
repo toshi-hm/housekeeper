@@ -219,6 +219,11 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
       let succeeded = 0;
       let discarded = 0;
       for (const action of snapshot) {
+        // 同期中に破棄された分・別のタブが送信済みの分は送らない。
+        const stillQueued = latestOfflineActionQueue(queueRef.current).some(
+          (queued) => queued.id === action.id,
+        );
+        if (!stillQueued) continue;
         try {
           if (action.kind === "purchase") {
             const result = await optionsRef.current.purchase(action.payload);
@@ -257,6 +262,11 @@ export const useOfflineActionQueue = <TPurchaseResult, TAddAlertResult>(
           // よう、保守的にこのアクション・残りをキューに残したままリプレイを打ち切る。
           break;
         }
+      }
+      const latest = [...latestOfflineActionQueue(queueRef.current)];
+      if (latest.length !== queueRef.current.length) {
+        queueRef.current = latest;
+        setQueue(latest);
       }
       if (succeeded > 0) {
         toast(t("offlineQueueReplaySuccess", { count: succeeded }), "success");

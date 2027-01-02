@@ -119,6 +119,11 @@ jobs:
           # ビルド成果物に載らないファイル
           NON_BUNDLE='(\.test\.tsx?|\.stories\.tsx)$|^src/(test|mocks)/'
 
+          # アプリが import している Edge Function 側のファイル（src/types/menu.ts）。
+          # アプリのテストは、ほかの Function のファイルと仕様書も読むため app は広めに取る。
+          SHARED='^supabase/functions/_shared/menu-import-schema\.ts$'
+          APP_TEST_INPUTS='^supabase/functions/|^docs/specs/features/agent-menu\.md$'
+
           # name:regex  (ファイル 1 つでも一致すれば true)
           matches() { grep -Eq "$1" "$files"; }
           matches_excluding() { grep -E "$1" "$files" | grep -Evq "$2"; }
@@ -131,10 +136,10 @@ jobs:
           flag() { if "$@"; then echo 1; else echo 0; fi; }
 
           echo "Result:"
-          result app "$(flag matches "$(wfs '_test|_knip|_quality')|^(src|e2e|public|scripts|\.storybook|\.github/lighthouse)/|$CONFIG|$TOOLING|^deno\.json$")"
-          result bundle "$(flag matches_excluding "$(wfs 'bundle-size|_lighthouse|pr-preview')|^(src|public)/|$CONFIG|^wrangler\.jsonc$" "$NON_BUNDLE")"
-          result e2e "$(flag matches_excluding "$(wfs e2e)|^(src|e2e|public)/|$CONFIG|^playwright\.config\.ts$" '\.test\.tsx?$|\.stories\.tsx$|^src/test/')"
-          result storybook "$(flag matches_excluding "$(wfs '_a11y|chromatic|_quality')|^(src|public|\.storybook)/|$CONFIG" '\.test\.tsx?$|^src/(test|mocks)/')"
+          result app "$(flag matches "$(wfs '_test|_knip|_quality')|^(src|e2e|public|scripts|\.storybook|\.github/lighthouse)/|$CONFIG|$TOOLING|^deno\.json$|$APP_TEST_INPUTS")"
+          result bundle "$(flag matches_excluding "$(wfs 'bundle-size|_lighthouse|pr-preview')|^(src|public)/|$CONFIG|$SHARED|^wrangler\.jsonc$" "$NON_BUNDLE")"
+          result e2e "$(flag matches_excluding "$(wfs e2e)|^(src|e2e|public)/|$CONFIG|$SHARED|^playwright\.config\.ts$" '\.test\.tsx?$|\.stories\.tsx$|^src/test/')"
+          result storybook "$(flag matches_excluding "$(wfs '_a11y|chromatic|_quality')|^(src|public|\.storybook)/|$CONFIG|$SHARED" '\.test\.tsx?$|^src/(test|mocks)/')"
           result functions "$(flag matches "$(wfs _test)|^supabase/functions/|^deno\.json$")"
           result db "$(flag matches "$(wfs _test)|^supabase/(migrations|tests)/|^supabase/config\.toml$")"
           result db_types "$(flag matches "$(wfs db-types)|^supabase/migrations/|^src/types/supabase\.ts$|^scripts/fix-supabase-types\.mjs$|^package\.json$")"

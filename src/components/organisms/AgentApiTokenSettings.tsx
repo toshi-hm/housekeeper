@@ -37,7 +37,7 @@ export const AgentApiTokenSettings = () => {
   const baseId = useId();
   const endpoint = menuApiEndpoint();
 
-  const { data: tokens = [], isLoading, isError, refetch } = useAgentApiTokens();
+  const { data: tokens = [], isLoading, isLoadingError: isError, refetch } = useAgentApiTokens();
   const createToken = useCreateAgentApiToken();
   const revokeToken = useRevokeAgentApiToken();
 

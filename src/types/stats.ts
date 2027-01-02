@@ -1,4 +1,5 @@
 import { getPricedEquivalentUnits } from "@/lib/inventoryValue";
+import { convertUnitExact, findUnitGroup } from "@/lib/units";
 import {
   type ExpiryStatus,
   getExpiryStatus,
@@ -135,6 +136,16 @@ export const computeExpiryDistribution = (
     if (count > 0) result.push({ status, count });
   }
   return result;
+};
+
+/** 換算できる単位（L・kg）を基準単位（mL・g）にそろえる。同じ軸に積むグラフで、1.5 L を
+ *  1.5 として描かないため。換算できない単位はそのまま返す。 */
+export const toBaseUnitLog = <T extends Pick<RawLog, "delta_amount" | "delta_unit">>(log: T): T => {
+  const factors = findUnitGroup(log.delta_unit)?.factors;
+  const baseUnit = factors && Object.keys(factors).find((unit) => factors[unit] === 1);
+  if (!baseUnit) return log;
+  const amount = convertUnitExact(log.delta_amount, log.delta_unit, baseUnit);
+  return amount === null ? log : { ...log, delta_amount: amount, delta_unit: baseUnit };
 };
 
 export const computeMonthlyConsumption = (

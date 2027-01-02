@@ -69,6 +69,7 @@ describe("DailyMenuView", () => {
             data: menuDayState.data,
             isLoading: menuDayState.isLoading ?? false,
             isError: menuDayState.isError ?? false,
+            isLoadingError: (menuDayState.isError ?? false) && !menuDayState.data,
             refetch,
           }) as unknown as ReturnType<typeof useMenusModule.useMenuDay>,
       ),
@@ -200,6 +201,12 @@ describe("DailyMenuView", () => {
     expect(getByRole("alert").textContent).toContain(i18n.t("menu:loadError"));
     fireEvent.click(getByRole("button", { name: i18n.t("common:retry") }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("裏での再取得だけが失敗したときは、読み込み済みの献立を出し続ける", () => {
+    menuDayState = { data: menuFixtureDay, isError: true };
+    const { queryByRole } = renderView();
+    expect(queryByRole("alert")).toBeNull();
   });
 
   it("< > ボタンで前日・翌日へ", () => {

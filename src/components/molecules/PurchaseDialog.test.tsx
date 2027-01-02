@@ -557,6 +557,18 @@ describe("PurchaseDialog", () => {
       return unitsValue;
     };
 
+    it("新しく作るアイテムには、設定のデフォルト単位を使う", () => {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      qc.setQueryData(["settings"], { user_id: "user-1", default_unit: "g" });
+      const onSubmit = mock((_: ItemFormValues) => {});
+      const { container } = render(
+        <PurchaseDialog open itemName="小麦粉" onSubmit={onSubmit} onClose={() => {}} />,
+        { wrapper: makeWrapper(qc) },
+      );
+      fireEvent.submit(container.querySelector("form")!);
+      expect(onSubmit.mock.calls[0]?.[0].content_unit).toBe("g");
+    });
+
     it("購入日は今日を初期値にする (#1562)", () => {
       const existingItem = { id: "item-1", name: "牛乳", content_amount: 1, content_unit: "本" };
       const today = toLocalDateKey(new Date());

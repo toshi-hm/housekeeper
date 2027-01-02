@@ -201,6 +201,7 @@ describe("MapPage", () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch,
     } as unknown as ReturnType<typeof useFloorPlansModule.useFloorPlan>);
 
@@ -221,6 +222,7 @@ describe("MapPage", () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch: mock(() => Promise.resolve()),
     } as unknown as ReturnType<typeof useMasterDataModule.useStorageLocations>);
 
