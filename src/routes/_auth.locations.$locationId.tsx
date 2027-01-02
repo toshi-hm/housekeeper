@@ -63,13 +63,13 @@ export const LocationMapPage = () => {
   const {
     data: locations = [],
     isLoading: isLoadingLocations,
-    isError: isLocationsError,
+    isLoadingError: isLocationsError,
   } = useStorageLocations();
   const location = locations.find((l) => l.id === locationId);
   const {
     data: items = [],
     isLoading: isLoadingItems,
-    isError: isItemsError,
+    isLoadingError: isItemsError,
   } = useItems({ storageLocationId: locationId }, "created_at");
   // 間取りにはほかの保管場所のアイテムも載るため、名前の表示には絞り込まない一覧を使う
   const { data: allItems = [] } = useItems({}, "created_at");
@@ -78,19 +78,19 @@ export const LocationMapPage = () => {
   const {
     data: floorPlan,
     isLoading: isLoadingFloorPlan,
-    isError: isFloorPlanError,
+    isLoadingError: isFloorPlanError,
     refetch: refetchFloorPlan,
   } = useFloorPlan(view !== "photo");
   const {
     data: storageLocationMarkers = [],
     isLoading: isLoadingStorageLocationMarkers,
-    isError: isMarkersError,
+    isLoadingError: isMarkersError,
     refetch: refetchMarkers,
   } = useFloorPlanStorageLocationMarkers(floorPlan?.id ?? null);
   const {
     data: placements = [],
     isLoading: isLoadingPlacements,
-    isError: isPlacementsError,
+    isLoadingError: isPlacementsError,
     refetch: refetchPlacements,
   } = useFloorPlanPlacements(floorPlan?.id ?? null);
   // #1223: 取得エラーを「間取り未作成」の空状態と区別する（作成ボタンで既存間取りを

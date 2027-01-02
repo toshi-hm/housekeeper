@@ -37,7 +37,7 @@ export const CategoriesPage = () => {
   const { t: tc } = useTranslation("common");
   const { t: ti } = useTranslation("items");
   const navigate = useNavigate();
-  const { data: categories = [], isLoading, isError, refetch } = useCategories();
+  const { data: categories = [], isLoading, isLoadingError: isError, refetch } = useCategories();
   /** #863: 一覧表示の時点で使用中件数を取得し、削除ボタンの事前ヒントに使う。
    *  あくまでUI表示用の目安で、実際の削除可否は handleDeleteClick 内の
    *  checkCategoryUsage（クリック時のレースコンディション対策込みチェック）

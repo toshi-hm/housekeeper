@@ -64,7 +64,7 @@ Deno.test("matchLocationNames - 完全一致を優先し、なければ部分一
 });
 
 Deno.test("fetchItemsByLocation - 合う保管場所の在庫だけを返す (#1602)", async () => {
-  const row = (id: string, location: string | null) => ({
+  const row = (id: string, location: string | null, stock = {}) => ({
     id,
     name: id,
     category_id: null,
@@ -78,6 +78,7 @@ Deno.test("fetchItemsByLocation - 合う保管場所の在庫だけを返す (#1
     item_type: null,
     categories: null,
     storage_locations: location ? { name: location } : null,
+    ...stock,
   });
   const itemQuery = {
     select: () => itemQuery,
@@ -85,7 +86,14 @@ Deno.test("fetchItemsByLocation - 合う保管場所の在庫だけを返す (#1
     order: () => itemQuery,
     range: () =>
       Promise.resolve({
-        data: [row("牛乳", "冷蔵庫（上段）"), row("米", "棚"), row("電池", null)],
+        data: [
+          row("牛乳", "冷蔵庫（上段）"),
+          row("使い切った卵", "冷蔵庫（上段）", { units: 0 }),
+          row("空のソース", "冷蔵庫（上段）", { units: 0, opened_remaining: 0 }),
+          row("開封中のみそ", "冷蔵庫（上段）", { units: 0, opened_remaining: 0.5 }),
+          row("米", "棚"),
+          row("電池", null),
+        ],
         error: null,
       }),
   };
@@ -103,7 +111,7 @@ Deno.test("fetchItemsByLocation - 合う保管場所の在庫だけを返す (#1
   assert.deepStrictEqual(found?.locationNames, ["冷蔵庫（上段）"]);
   assert.deepStrictEqual(
     found?.items.map((item) => item.name),
-    ["牛乳"],
+    ["牛乳", "開封中のみそ"],
   );
   assert.deepStrictEqual(await fetchItemsByLocation(client, "車庫"), {
     locationNames: [],

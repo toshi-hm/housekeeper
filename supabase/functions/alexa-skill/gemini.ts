@@ -6,6 +6,7 @@ import type {
   InventoryItem,
   RecentlyConsumedItem,
 } from "./types.ts";
+import { todayInJapan } from "../_shared/today.ts";
 import { formatTotalRemaining } from "./inventory.ts";
 
 const CONFIDENCE_VALUES = new Set(["exact", "fuzzy", "none"]);
@@ -79,7 +80,7 @@ const SYSTEM_PROMPT = `あなたは家庭の在庫管理アシスタントです
 - 類似品がある場合(confidence="fuzzy"): そのまま回答する
 - 必ず指定のJSONスキーマで返すこと。それ以外のテキストは含めないこと。`;
 
-const buildInventoryContext = (
+export const buildInventoryContext = (
   items: InventoryItem[],
   recentlyConsumed: RecentlyConsumedItem[],
 ): string => {
@@ -98,7 +99,8 @@ const buildInventoryContext = (
   const consumedList = recentlyConsumed.map((c) => ({
     item_id: c.item_id,
     item_name: c.item_name,
-    last_consumed_at: c.last_consumed_at,
+    // UTC のまま渡すと、日本時間の 0〜9 時の記録が前日として読まれる。
+    last_consumed_at: todayInJapan(new Date(c.last_consumed_at)),
   }));
   return JSON.stringify({ inventory: inventoryList, recently_consumed: consumedList });
 };

@@ -780,9 +780,31 @@ describe("losesInputWhenStacked", () => {
       { content_amount: 500 },
       { content_unit: "L" },
       { storage_location_id: "loc-2" },
+      { category_id: "cat-1" },
+      { item_type: "daily_goods" as const },
+      { expiry_type: "use_by" as const },
+      { notes: "低脂肪" },
+      { minimum_stock: 2 },
+      { days_use_after_opening: 3 },
+      { auto_reorder: true },
+      { reorder_threshold: 1 },
+      { reorder_lead_days: 2 },
     ]) {
       expect(losesInputWhenStacked(stored, { ...values, ...change })).toBe(true);
     }
+  });
+
+  test("空欄のままの項目と、登録済みの値と同じ項目は数えない", () => {
+    const detailed = { ...stored, notes: "低脂肪", minimum_stock: 2, auto_reorder: true };
+    expect(
+      losesInputWhenStacked(detailed, {
+        ...values,
+        notes: "",
+        minimum_stock: null,
+        auto_reorder: false,
+      }),
+    ).toBe(false);
+    expect(losesInputWhenStacked(detailed, { ...values, ...detailed })).toBe(false);
   });
 });
 

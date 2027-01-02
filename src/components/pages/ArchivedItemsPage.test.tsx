@@ -184,6 +184,7 @@ describe("ArchivedItemsPage — 取得エラー表示 (#1230)", () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch,
     } as unknown as ReturnType<typeof useItemsModule.useDeletedItems>);
     spyOn(useItemsModule, "useRestoreItem").mockReturnValue({

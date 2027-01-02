@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useDialogA11y } from "@/hooks/useDialogA11y";
 import { useItemLots } from "@/hooks/useItemLots";
 import { useCreateTag, useItemTagIds, useTags } from "@/hooks/useTags";
+import { useUserSettings } from "@/hooks/useUserSettings";
 import { toLocalDateKey } from "@/lib/dateUtils";
 import type { Item, ItemFormValues } from "@/types/item";
 
@@ -76,6 +77,7 @@ const PurchaseDialogContent = ({
   });
   const { data: tags = [] } = useTags();
   const createTag = useCreateTag();
+  const { data: userSettings } = useUserSettings();
   const itemTagsQuery = useItemTagIds(existingItem?.id ?? "");
   // 購入店は items ではなくロット単位の値なので、直近の購入店を初期値にする。
   const lotsQuery = useItemLots(existingItem?.id ?? "");
@@ -121,7 +123,13 @@ const PurchaseDialogContent = ({
         units: initialUnits,
         purchase_date: today,
       }
-    : { name: itemName ?? "", units: initialUnits, purchase_date: today };
+    : {
+        name: itemName ?? "",
+        units: initialUnits,
+        purchase_date: today,
+        // 新規登録画面と同じく、設定のデフォルト単位を使う。
+        ...(userSettings?.default_unit ? { content_unit: userSettings.default_unit } : undefined),
+      };
 
   return (
     <div
@@ -171,6 +179,7 @@ const PurchaseDialogContent = ({
               onSubmit(values, existingItem && tagsInitialized ? selectedTagIds : undefined)
             }
             disableContentAmount={!!existingItem}
+            keepNameOnScan={!!existingItem}
             extraFields={
               existingItem ? (
                 <div className="space-y-2">

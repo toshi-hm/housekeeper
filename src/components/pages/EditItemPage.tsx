@@ -325,6 +325,7 @@ export const EditItemPage = ({ itemId }: EditItemPageProps) => {
         </div>
       )}
       <ItemForm
+        keepNameOnScan
         key={item.id}
         lotKey={selectedLot?.id}
         defaultValues={{

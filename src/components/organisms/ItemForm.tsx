@@ -76,6 +76,8 @@ interface ItemFormProps {
   onBarcodeEdited?: () => void;
   /** true のとき、DB ヒットした過去商品の設定を値へ引き継ぐ（新規登録フロー専用, #1106） */
   prefillFromBarcode?: boolean;
+  /** 登録済みのアイテムを扱う画面で、読み取った商品名に置き換えない。 */
+  keepNameOnScan?: boolean;
   /** Called when the name field loses focus with a non-empty value (#735) */
   onNameBlur?: (name: string) => void;
   /** カテゴリ・保管場所の下に差し込む追加フィールド（タグ選択など） */
@@ -137,6 +139,7 @@ export const ItemForm = ({
   onBarcodeScanned,
   onBarcodeEdited,
   prefillFromBarcode = false,
+  keepNameOnScan = false,
   onNameBlur,
   extraFields,
   disableContentAmount = false,
@@ -371,9 +374,13 @@ export const ItemForm = ({
       setLookupResult(result.product);
       setLookupSource(result.source);
       if (prefillFromBarcode) resetBarcodePrefill();
-      if (result.product?.name) {
-        set("name", result.product.name);
-        barcodePrefillRef.current = { name: result.product.name };
+      const scannedName = result.product?.name;
+      if (scannedName) {
+        setValues((previous) =>
+          keepNameOnScan && previous.name.trim() ? previous : { ...previous, name: scannedName },
+        );
+        setNameError("");
+        barcodePrefillRef.current = { name: scannedName };
       }
       if (prefillFromBarcode && result.itemDefaults) {
         const { units: _units, ...defaults } = result.itemDefaults;

@@ -160,6 +160,7 @@ describe("LocationMapPage", () => {
       data: [],
       isLoading: false,
       isError: true,
+      isLoadingError: true,
     } as ReturnType<typeof useMasterDataModule.useStorageLocations>);
     const { getByText, queryByRole } = renderPage();
     expect(
@@ -173,6 +174,7 @@ describe("LocationMapPage", () => {
       data: [],
       isLoading: false,
       isError: true,
+      isLoadingError: true,
     } as ReturnType<typeof useItemsModule.useItems>);
     const { getByText, queryByRole } = renderPage();
     expect(
@@ -380,6 +382,7 @@ describe("LocationMapPage — 3D WebGL auto-fallback (#919)", () => {
       data: undefined,
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch,
     } as unknown as ReturnType<typeof useFloorPlansModule.useFloorPlan>);
 

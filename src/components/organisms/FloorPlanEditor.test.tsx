@@ -61,6 +61,29 @@ describe("FloorPlanEditor", () => {
       </I18nextProvider>,
     );
 
+  it("動かさずに離しただけの図形は追加せず、ラベルだけを置く", () => {
+    const onSave = mock((_: { walls: unknown[]; shapes: { kind: string }[] }) => undefined);
+    const { getByRole } = render(
+      <I18nextProvider i18n={i18n}>
+        <FloorPlanEditor initialDocument={createEmptyFloorPlanDocument()} onSave={onSave} />
+      </I18nextProvider>,
+    );
+    const svg = getByRole("application");
+    Object.defineProperty(svg, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({ left: 0, top: 0, width: 600, height: 400 }),
+    });
+    for (const tool of ["mapToolWall", "mapToolRectangle", "mapToolCircle", "mapToolLabel"]) {
+      fireEvent.click(getByRole("button", { name: i18n.t(`common:${tool}`) }));
+      fireEvent.pointerDown(svg, { clientX: 100, clientY: 100, pointerId: 1 });
+      fireEvent.pointerUp(svg, { clientX: 100, clientY: 100, pointerId: 1 });
+    }
+    fireEvent.click(getByRole("button", { name: i18n.t("common:save") }));
+    const saved = onSave.mock.calls[0]![0];
+    expect(saved.walls).toEqual([]);
+    expect(saved.shapes.map((shape) => shape.kind)).toEqual(["label"]);
+  });
+
   it("円は楕円で描く (#1528)", () => {
     const { getByRole } = renderWithCircle();
     const circle = getByRole("button", { name: `${i18n.t("common:mapToolCircle")} 1` });
@@ -458,6 +481,7 @@ describe("FloorPlanEditor", () => {
     fireEvent.keyDown(svg, { key: "Enter" });
     fireEvent.keyDown(svg, { key: "ArrowDown" });
     fireEvent.keyDown(svg, { key: "ArrowDown" });
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
     fireEvent.keyDown(svg, { key: "Enter" });
 
     expect(container.querySelector('[data-testid="floor-plan-drawing-preview"]')).toBeNull();
@@ -465,7 +489,7 @@ describe("FloorPlanEditor", () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         shapes: [
-          expect.objectContaining({ x: 300, y: 190, width: 0, height: 20, kind: "rectangle" }),
+          expect.objectContaining({ x: 300, y: 190, width: 10, height: 20, kind: "rectangle" }),
         ],
       }),
     );

@@ -33,6 +33,14 @@ import jaShelfScan from "@/locales/ja/shelfScan.json";
 import jaShopping from "@/locales/ja/shopping.json";
 import jaStats from "@/locales/ja/stats.json";
 
+// 読み上げの声や翻訳の提案が表示中の言語に合うよう、ページの言語をそろえる。
+const syncDocumentLanguage = () => {
+  if (typeof document !== "undefined" && i18n.resolvedLanguage)
+    document.documentElement.lang = i18n.resolvedLanguage;
+};
+i18n.on("initialized", syncDocumentLanguage);
+i18n.on("languageChanged", syncDocumentLanguage);
+
 void i18n
   .use(LanguageDetector)
   .use(initReactI18next)

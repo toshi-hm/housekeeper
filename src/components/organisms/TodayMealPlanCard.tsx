@@ -43,7 +43,7 @@ export const TodayMealPlanCard = () => {
   const { data: loadedItems } = useItems();
   const rawItems = loadedItems ?? [];
   const { data: categories = [] } = useCategories();
-  const { slots, isLoading, error } = useMealPlans([today]);
+  const { slots, isLoading, isLoadingError, refetch } = useMealPlans([today]);
   const executeMealPlan = useExecuteMealPlan();
   const upsertShoppingItem = useUpsertShoppingItem();
 
@@ -130,13 +130,16 @@ export const TodayMealPlanCard = () => {
 
   if (isLoading) return <Skeleton className="h-28 w-full rounded-lg" />;
 
-  if (error) {
+  if (isLoadingError) {
     return (
       <div
         role="alert"
-        className="rounded-lg border border-destructive p-4 text-sm text-destructive"
+        className="space-y-4 rounded-lg border border-destructive p-4 text-sm text-destructive"
       >
-        {t("loadError")}
+        <p>{t("loadError")}</p>
+        <Button variant="outline" className="min-h-11" onClick={() => void refetch()}>
+          {t("common:retry")}
+        </Button>
       </div>
     );
   }

@@ -130,6 +130,7 @@ describe("TodayMealPlanCard (#1035)", () => {
       slots: [],
       isLoading: false,
       error: new Error("boom"),
+      isLoadingError: true,
     } as unknown as ReturnType<typeof useMealPlansModule.useMealPlans>);
     spyOn(useMealPlansModule, "useExecuteMealPlan").mockReturnValue({
       mutateAsync: mock(() => Promise.resolve()),

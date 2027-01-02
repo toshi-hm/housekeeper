@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { groundMatchedItems } from "./gemini.ts";
+import { buildInventoryContext, groundMatchedItems } from "./gemini.ts";
 import type { GeminiMatchResult, InventoryItem } from "./types.ts";
 
 const milk: InventoryItem = {
@@ -44,4 +44,14 @@ Deno.test("groundMatchedItems - 在庫にない id は除く", () => {
 Deno.test("groundMatchedItems - 在庫にない前提の回答はそのまま返す", () => {
   const result = answer("item-9", "recently_consumed");
   assert.strictEqual(groundMatchedItems(result, [milk]), result);
+});
+
+Deno.test("buildInventoryContext - 使い切った日は日本の日付で渡す", () => {
+  const context = JSON.parse(
+    buildInventoryContext(
+      [],
+      [{ item_id: "item-1", item_name: "牛乳", last_consumed_at: "2027-01-01T22:30:00+00:00" }],
+    ),
+  );
+  assert.strictEqual(context.recently_consumed[0].last_consumed_at, "2027-01-02");
 });

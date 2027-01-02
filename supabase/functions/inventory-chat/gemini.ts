@@ -1,4 +1,4 @@
-import { daysUntil } from "../_shared/today.ts";
+import { daysUntil, todayInJapan } from "../_shared/today.ts";
 import type {
   ChatHistoryTurn,
   ChatLanguage,
@@ -57,7 +57,8 @@ export const buildInventoryContext = (
   const consumedList = recentlyConsumed.map((c) => ({
     item_id: c.item_id,
     item_name: c.item_name,
-    last_consumed_at: c.last_consumed_at,
+    // UTC のまま渡すと、日本時間の 0〜9 時の記録が前日として読まれる。
+    last_consumed_at: todayInJapan(new Date(c.last_consumed_at)),
   }));
   return JSON.stringify({ today, inventory: inventoryList, recently_consumed: consumedList });
 };

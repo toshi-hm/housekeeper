@@ -14,7 +14,7 @@ export const ArchivedItemsPage = () => {
   const { t: ti } = useTranslation("items");
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
-  const { data: items = [], isLoading, isError, refetch } = useDeletedItems();
+  const { data: items = [], isLoading, isLoadingError: isError, refetch } = useDeletedItems();
   const restoreItem = useRestoreItem();
   const deleteItemPermanently = useDeleteItemPermanently();
   /** #1099: 完全削除の確認ダイアログ対象アイテム。確認メッセージに名前を埋め込むため

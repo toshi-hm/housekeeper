@@ -86,6 +86,8 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
   const prefilledTagIdsRef = useRef<string[]>([]);
   // スタック確認ダイアログの対象の既存アイテム（null なら閉じている）
   const [stackTarget, setStackTarget] = useState<Item | null>(null);
+  /** まとめると入力が失われるか。写真とタグも含めて登録ボタンを押した時点で決める。 */
+  const [stackLosesInput, setStackLosesInput] = useState(false);
   const closeStackDialog = () => setStackTarget(null);
   const stackDialogTitleId = useId();
   const stackDialogContainerRef = useDialogA11y<HTMLDivElement>({
@@ -324,6 +326,12 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
     }
   };
 
+  // まとめると写真とタグも既存アイテムのまま残す（#650）。読み取りで自動的に入った分は数えない。
+  const losesInput = (item: Item, values: ItemFormValues): boolean =>
+    losesInputWhenStacked(item, values) ||
+    pendingFileRef.current !== null ||
+    selectedTagIds.some((id) => !prefilledTagIdsRef.current.includes(id));
+
   const handleSubmit = async (values: ItemFormValues) => {
     let target = existingItem;
     if (!target && values.barcode) {
@@ -332,8 +340,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
       setIsSubmitting(true);
       try {
         const found = await findStackTargetByBarcode(values.barcode);
-        if (found && found.id !== registrationId && losesInputWhenStacked(found, values))
-          target = found;
+        if (found && found.id !== registrationId && losesInput(found, values)) target = found;
       } catch {
         toast(navigator.onLine ? tc("unknownError") : tc("offlineError"), "error");
         return;
@@ -343,6 +350,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
     }
     if (target) {
       setPendingValues(values);
+      setStackLosesInput(losesInput(target, values));
       setStackTarget(target);
       return;
     }
@@ -508,7 +516,7 @@ export const NewItemPage = ({ cloneFrom, prefillName }: NewItemPageProps) => {
                 {t("stackDialogTitle")}
               </h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                {pendingValues && losesInputWhenStacked(stackTarget, pendingValues)
+                {stackLosesInput
                   ? t("stackDialogBodyDifferent", {
                       name: stackTarget.name,
                       amount: stackTarget.content_amount,

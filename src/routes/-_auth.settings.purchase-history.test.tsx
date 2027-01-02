@@ -93,6 +93,7 @@ describe("PurchaseHistoryPage", () => {
       data: [],
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch: mock(() => Promise.resolve()),
     } as unknown as ReturnType<typeof usePurchaseHistoryModule.usePurchaseHistory>);
 
@@ -109,6 +110,7 @@ describe("PurchaseHistoryPage", () => {
       data: [],
       isLoading: false,
       isError: true,
+      isLoadingError: true,
       refetch,
     } as unknown as ReturnType<typeof usePurchaseHistoryModule.usePurchaseHistory>);
 

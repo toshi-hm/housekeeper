@@ -331,15 +331,20 @@ const AGGREGATE_RETRY_DELAYS_MS = [5_000, 30_000, 120_000];
  * ロットの更新が終わった後の集計。ここで失敗しても在庫はすでに変わっているため、操作の失敗には
  * しない。失敗と伝えると、押し直しで二重に消費される（#1543）。集計は後からやり直す。
  */
-export const syncItemAggregateAfterCommit = async (itemId: string, attempt = 0): Promise<void> => {
+export const syncItemAggregateAfterCommit = async (
+  itemId: string,
+  attempt = 0,
+  onRecovered?: () => void,
+): Promise<void> => {
   try {
     await syncItemAggregate(itemId);
+    if (attempt > 0) onRecovered?.();
   } catch (error) {
     // oxlint-disable-next-line no-console
     console.warn("syncItemAggregate failed after the lot was updated", error);
     const delay = AGGREGATE_RETRY_DELAYS_MS[attempt];
     if (delay === undefined) return;
-    setTimeout(() => void syncItemAggregateAfterCommit(itemId, attempt + 1), delay);
+    setTimeout(() => void syncItemAggregateAfterCommit(itemId, attempt + 1, onRecovered), delay);
   }
 };
 

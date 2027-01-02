@@ -220,6 +220,27 @@ describe("useMonthlySpending", () => {
   });
 });
 
+describe("裏での再取得の失敗", () => {
+  test("読み込み済みなら isError にせず、集計を出し続ける", async () => {
+    resolver = (table) =>
+      table === "item_lots"
+        ? {
+            data: [{ unit_price: 800, purchased_units: 1, purchase_date: thisMonthDate }],
+            error: null,
+          }
+        : EMPTY;
+    const { result } = renderHook(() => useMonthlySpending(1), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.data[0]?.total).toBe(800));
+
+    resolver = () => ({ data: null, error: { message: "network" } });
+    const refetched = await result.current.refetch();
+
+    expect(refetched.isError).toBe(true);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.data[0]?.total).toBe(800);
+  });
+});
+
 describe("useBudgetStatus", () => {
   test("予算が未設定なら status は null（バナー非表示の合図）", async () => {
     resolver = (table) => (table === "user_settings" ? { data: null, error: null } : EMPTY);

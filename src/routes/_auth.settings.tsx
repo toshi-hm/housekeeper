@@ -79,7 +79,7 @@ export const SettingsPage = () => {
   const {
     data: customUnits = [],
     isLoading: isLoadingCustomUnits,
-    isError: isCustomUnitsError,
+    isLoadingError: isCustomUnitsError,
     refetch: refetchCustomUnits,
   } = useCustomUnits();
   const createCustomUnit = useCreateCustomUnit();

@@ -43,7 +43,7 @@ export const HouseholdSettingsPage = () => {
   const { t: tCommon } = useTranslation("common");
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { data, isLoading, isError } = useHousehold();
+  const { data, isLoading, isLoadingError: isError } = useHousehold();
   const createInvite = useCreateHouseholdInvite();
   const redeemInvite = useRedeemHouseholdInvite();
   const renameHousehold = useRenameHousehold();

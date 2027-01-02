@@ -17,7 +17,12 @@ export const PurchaseHistoryPage = () => {
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { data: archivedItems = [], isLoading, isError, refetch } = usePurchaseHistory();
+  const {
+    data: archivedItems = [],
+    isLoading,
+    isLoadingError: isError,
+    refetch,
+  } = usePurchaseHistory();
   const upsert = useUpsertShoppingItem();
   const [restockingId, setRestockingId] = useState<string | null>(null);
 

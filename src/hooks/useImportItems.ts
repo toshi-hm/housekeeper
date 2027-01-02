@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { LOTS_KEY, syncItemAggregate } from "@/hooks/useItemLots";
+import { LOTS_KEY, syncItemAggregateAfterCommit } from "@/hooks/useItemLots";
 import type { ImportItemInput } from "@/lib/export";
 import { OfflineError, requireOnline } from "@/lib/requireOnline";
 import { supabase } from "@/lib/supabase";
@@ -22,6 +22,9 @@ export interface ImportItemsResult {
   skippedCount: number;
 }
 
+/** 集計を同時に実行する件数。大きなバックアップで一度に数百件の通信を始めない。 */
+const AGGREGATE_CONCURRENCY = 10;
+
 interface ImportBatchRow {
   item_id: string;
   action: "created" | "updated" | "skipped";
@@ -38,12 +41,13 @@ interface ImportBatchRow {
  * （`import_items_batch`）にまとめることで、失敗時は何も反映されない
  * （＝再試行が常に安全）ようにする。アイテム集約値の再計算
  * （syncItemAggregate）だけは他のミューテーションと同様に別ステップとして
- * 実行する（失敗しても在庫自体は正しく作成済みで、非致命的）。
+ * 実行する。失敗しても在庫自体は正しく作成済みだが、そのままでは一覧の個数が
+ * 古い値で残るため、間を置いてやり直し、直ったら `onRecovered` を呼ぶ。
  */
-export const importItems = async ({
-  items,
-  duplicateStrategy,
-}: ImportItemsInput): Promise<ImportItemsResult> => {
+export const importItems = async (
+  { items, duplicateStrategy }: ImportItemsInput,
+  onRecovered?: () => void,
+): Promise<ImportItemsResult> => {
   requireOnline();
 
   const { data, error } = await supabase.rpc("import_items_batch", {
@@ -65,10 +69,16 @@ export const importItems = async ({
 
   // items.units / expiry_date 等はロットからの集約値のため、バッチ本体の
   // トランザクションとは別に再計算する。1件の失敗が他のアイテムの結果に
-  // 波及しないよう Promise.allSettled で並列に実行する（在庫自体はすでに
-  // 正しくコミット済みなので、集約再計算の失敗は非致命的）。
+  // 波及しないよう、失敗した分だけを後からやり直す（在庫自体はすでに
+  // 正しくコミット済みなので、取り込みの失敗にはしない）。
   const affectedIds = rows.filter((row) => row.action !== "skipped").map((row) => row.item_id);
-  await Promise.allSettled(affectedIds.map((id) => syncItemAggregate(id)));
+  for (let i = 0; i < affectedIds.length; i += AGGREGATE_CONCURRENCY) {
+    await Promise.all(
+      affectedIds
+        .slice(i, i + AGGREGATE_CONCURRENCY)
+        .map((id) => syncItemAggregateAfterCommit(id, 0, onRecovered)),
+    );
+  }
 
   return { createdCount, updatedCount, skippedCount };
 };
@@ -79,7 +89,8 @@ export const useImportItems = () => {
   const { t } = useTranslation("common");
 
   return useMutation({
-    mutationFn: importItems,
+    mutationFn: (input: ImportItemsInput) =>
+      importItems(input, () => void qc.invalidateQueries({ queryKey: ["items"] })),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["items"] }),

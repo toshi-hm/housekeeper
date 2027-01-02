@@ -744,6 +744,7 @@ describe("SettingsPage 取得エラー表示 (#1259)", () => {
         data: undefined,
         isLoading: false,
         isError: opts.unitsError,
+        isLoadingError: opts.unitsError,
         refetch: refetchUnits,
       } as unknown as ReturnType<typeof useCustomUnitsModule.useCustomUnits>),
       ...mockMfaHooks(),
