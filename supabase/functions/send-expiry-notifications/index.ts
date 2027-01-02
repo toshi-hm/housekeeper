@@ -123,7 +123,8 @@ export const handler = async (
   const results = await Promise.allSettled(
     prefs.map(async (pref) => {
       const timezone = pref.timezone ?? "Asia/Tokyo";
-      const zoned = zonedNow(timezone, deps.now());
+      const now = deps.now();
+      const zoned = zonedNow(timezone, now);
 
       // 定期実行時は、ユーザーが設定した通知時刻(そのユーザーのtimezone基準)の
       // 指定時・同日の次の2時間だけ候補を確認する。後者は失敗済み試行だけ予約可能。
@@ -139,7 +140,7 @@ export const handler = async (
       };
 
       // Calculate the threshold date (ユーザーのtimezone基準)
-      const thresholdStr = zonedDateString(timezone, pref.threshold_days, deps.now());
+      const thresholdStr = zonedDateString(timezone, pref.threshold_days, now);
 
       // #1210: items は世帯単位で共有されるため、作成者(user_id)ではなく世帯で絞る。
       const householdId = await resolveHouseholdId(
@@ -313,6 +314,7 @@ export const handler = async (
 
       // Send push notifications
       let pushDelivered = false;
+      let deliveryUncertain = false;
       if (pref.push_enabled) {
         const vapidPublicKey = deps.env("VAPID_PUBLIC_KEY");
         const vapidPrivateKey = deps.env("VAPID_PRIVATE_KEY");
@@ -358,6 +360,7 @@ export const handler = async (
                   return true;
                 } catch (err: unknown) {
                   const status = (err as { statusCode?: number }).statusCode;
+                  if (typeof status !== "number" || status < 400) deliveryUncertain = true;
                   if (status === 410 || status === 404) {
                     // Subscription expired — remove it
                     await supabase.from("push_subscriptions").delete().eq("id", sub.id);
@@ -448,6 +451,7 @@ export const handler = async (
               );
             }
           } catch (error) {
+            deliveryUncertain = true; // no definitive provider response
             console.error("Email send failed", error);
             await recordNotificationFailure(
               (failure) => supabase.from("notification_failures").insert(failure),
@@ -481,16 +485,21 @@ export const handler = async (
             );
           if (error) console.error("Failed to save successful notification log", error);
         }
-        const { error } = await supabase.rpc("finish_scheduled_notification_attempt", {
-          ...attempt,
-          p_delivered: delivered,
-          p_item_keys: [
-            ...items.map((item) => notificationItemKey("expiry", item.id)),
-            ...openedAlertItems.map((item) => notificationItemKey("opened", item.id)),
-            ...warrantyItems.map((item) => notificationItemKey("warranty", item.id)),
-          ],
-        });
-        if (error) console.error("Failed to finish scheduled expiry attempt", error);
+        if (!delivered && deliveryUncertain) return;
+        const { data: finished, error } = await supabase.rpc(
+          "finish_scheduled_notification_attempt",
+          {
+            ...attempt,
+            p_delivered: delivered,
+            p_item_keys: [
+              ...items.map((item) => notificationItemKey("expiry", item.id)),
+              ...openedAlertItems.map((item) => notificationItemKey("opened", item.id)),
+              ...warrantyItems.map((item) => notificationItemKey("warranty", item.id)),
+            ],
+          },
+        );
+        if (error || finished !== true)
+          console.error("Failed to finish scheduled expiry attempt", error);
       }
     }),
   );

@@ -46,6 +46,20 @@ begin
   where user_id = p_user_id and notification_type = p_type and local_date < p_date - 7;
 
   if p_hour = p_notify_hour then
+    -- A changed low-stock schedule may send newly eligible items, but not
+    -- items whose earlier delivery outcome is still unknown on this date.
+    if p_type = 'low_stock' then
+      p_item_keys := array(
+        select unnest(p_item_keys)
+        except
+        select unnest(a.item_keys) from public.scheduled_notification_attempts as a
+        where a.user_id = p_user_id and a.notification_type = p_type
+          and a.local_date = p_date and a.state = 'in_flight'
+      );
+      if cardinality(p_item_keys) = 0 then
+        return null;
+      end if;
+    end if;
     insert into public.scheduled_notification_attempts (
       user_id, notification_type, local_date, notify_hour, timezone,
       last_attempt_hour, state, item_keys
@@ -55,6 +69,18 @@ begin
     )
     on conflict do nothing
     returning item_keys into claimed;
+    -- If the user explicitly changes the configured send time after a confirmed
+    -- failure, preserve the old exact-hour behavior (not a retry). A delivered
+    -- or ambiguous in-flight notification still blocks expiry for that day.
+    if claimed is null and p_type = 'expiry' then
+      update public.scheduled_notification_attempts as a
+      set notify_hour = p_notify_hour, timezone = p_timezone,
+        last_attempt_hour = p_hour, state = 'in_flight', item_keys = p_item_keys
+      where a.user_id = p_user_id and a.notification_type = p_type and a.local_date = p_date
+        and a.state = 'failed'
+        and (a.notify_hour <> p_notify_hour or a.timezone <> p_timezone)
+      returning a.item_keys into claimed;
+    end if;
   else
     update public.scheduled_notification_attempts as a
     set state = 'in_flight', last_attempt_hour = p_hour,
@@ -84,8 +110,7 @@ declare
 begin
   update public.scheduled_notification_attempts as a
   set state = case
-    when not p_delivered and p_hour < least(23, a.notify_hour + 2)
-      and cardinality(p_item_keys) > 0 then 'failed'
+    when not p_delivered and cardinality(p_item_keys) > 0 then 'failed'
     else 'completed'
   end,
   item_keys = case

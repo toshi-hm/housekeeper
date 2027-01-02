@@ -1,6 +1,6 @@
 -- #1619: service-only atomic claims, retries and channel outcome isolation.
 begin;
-select plan(26);
+select plan(35);
 
 insert into auth.users (id,email) values
  ('11111111-1111-1111-1111-111111111111','retry-fixture@example.test');
@@ -27,6 +27,17 @@ select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-11111111
 select ok(finish_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-02',22,23,'Asia/Tokyo',true,array['low_stock:a']), 'partial channel success is terminal');
 select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-03',22,0,'Asia/Tokyo',array['low_stock:a']), null::text[], 'no spill to next day');
 select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-03',22,22,'Asia/Tokyo',array['low_stock:b']), array['low_stock:b'], 'next day original schedule works');
+
+-- Explicitly changed expiry hour after confirmed failure retains normal exact-hour behavior.
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-03',8,8,'Asia/Tokyo',array['expiry:a']), array['expiry:a'], 'next day new expiry');
+select ok(finish_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-03',8,8,'Asia/Tokyo',false,array['expiry:a']), 'confirmed failure before setting change');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-03',11,11,'Asia/Tokyo',array['expiry:new']), array['expiry:new'], 'explicitly changed exact hour can start after confirmed failure');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-03',12,12,'Asia/Tokyo',array['expiry:new']), null::text[], 'changed hour cannot repeat unknown delivery');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-03',23,23,'Asia/Tokyo',array['low_stock:b','low_stock:c']), array['low_stock:c'], 'changed low-stock hour cannot repeat uncertain original item');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','low_stock','2027-01-04',22,22,'Asia/Tokyo',array['low_stock:b']), array['low_stock:b'], 'unknown item may notify on a new day');
+select is(claim_scheduled_notification_attempt('11111111-1111-1111-1111-111111111111','expiry','2027-01-12',8,8,'Asia/Tokyo',array['expiry:a']), array['expiry:a'], 'new active-day expiry claim');
+select is((select count(*) from scheduled_notification_attempts where notification_type='expiry' and local_date < '2027-01-05')::int, 0, 'active expiry claim prunes its stale rows');
+select is((select count(*) from scheduled_notification_attempts where notification_type='low_stock' and local_date < '2027-01-05')::int, 4, 'prune does not touch other notification types');
 
 reset role;
 set local role authenticated;

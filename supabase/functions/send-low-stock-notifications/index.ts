@@ -197,12 +197,16 @@ export const handler = async (
       const claimedIds = (claimedRows ?? []).map((row: { item_id: string }) => row.item_id);
       if (claimedIds.length === 0) {
         if (scheduled) {
-          const { error } = await supabase.rpc("finish_scheduled_notification_attempt", {
-            ...attempt,
-            p_delivered: false,
-            p_item_keys: [],
-          });
-          if (error) console.error("Failed to close empty scheduled low-stock attempt", error);
+          const { data: finished, error } = await supabase.rpc(
+            "finish_scheduled_notification_attempt",
+            {
+              ...attempt,
+              p_delivered: false,
+              p_item_keys: [],
+            },
+          );
+          if (error || finished !== true)
+            console.error("Failed to close empty scheduled low-stock attempt", error);
         }
         return;
       }
@@ -214,6 +218,7 @@ export const handler = async (
       );
 
       let delivered = false;
+      let deliveryUncertain = false;
       if (pref.push_enabled) {
         try {
           const vapidPublicKey = deps.env("VAPID_PUBLIC_KEY");
@@ -267,6 +272,7 @@ export const handler = async (
                   typeof error === "object" && error !== null && "statusCode" in error
                     ? (error as { statusCode: number }).statusCode
                     : undefined;
+                if (typeof statusCode !== "number" || statusCode < 400) deliveryUncertain = true;
                 if (statusCode === 404 || statusCode === 410) {
                   await supabase.from("push_subscriptions").delete().eq("id", subscription.id);
                 } else {
@@ -298,6 +304,7 @@ export const handler = async (
             );
           }
         } catch (error) {
+          deliveryUncertain = true;
           console.error("Failed to prepare push delivery", pref.user_id, error);
           await recordNotificationFailure(
             (failure) => supabase.from("notification_failures").insert(failure),
@@ -347,9 +354,21 @@ export const handler = async (
                 text: message.emailText,
               }),
             });
-            if (!response.ok) throw new Error(`Resend returned ${response.status}`);
-            delivered = true;
+            if (response.ok) delivered = true;
+            else {
+              console.error("Email delivery failed", pref.user_id, response.status);
+              await recordNotificationFailure(
+                (failure) => supabase.from("notification_failures").insert(failure),
+                {
+                  user_id: pref.user_id,
+                  notification_type: "low_stock",
+                  channel: "email",
+                  failure_code: "email_delivery_failed",
+                },
+              );
+            }
           } catch (error) {
+            deliveryUncertain = true;
             console.error("Email delivery failed", pref.user_id, error);
             await recordNotificationFailure(
               (failure) => supabase.from("notification_failures").insert(failure),
@@ -375,13 +394,18 @@ export const handler = async (
           return; // ambiguous claim state: fail closed and do not retry
         }
       }
+      if (scheduled && !delivered && deliveryUncertain) return;
       if (scheduled) {
-        const { error } = await supabase.rpc("finish_scheduled_notification_attempt", {
-          ...attempt,
-          p_delivered: delivered,
-          p_item_keys: claimedItems.map((item) => notificationItemKey("low_stock", item.id)),
-        });
-        if (error) console.error("Failed to finish scheduled low-stock attempt", error);
+        const { data: finished, error } = await supabase.rpc(
+          "finish_scheduled_notification_attempt",
+          {
+            ...attempt,
+            p_delivered: delivered,
+            p_item_keys: claimedItems.map((item) => notificationItemKey("low_stock", item.id)),
+          },
+        );
+        if (error || finished !== true)
+          console.error("Failed to finish scheduled low-stock attempt", error);
       }
     }),
   );
